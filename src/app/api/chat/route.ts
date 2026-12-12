@@ -24,7 +24,8 @@ advance: target,amount (inteiro positivo)
 material: title,kind (Livro, Documento ou Link),url? (https obrigatório para Link),description?
 space: title,icon? (projetos, ideias, metas ou leitura)
 note: target (espaço),text
-Exemplo: {"content":"Confira as duas sugestões.","actions":[{"type":"task","title":"Reunião","date":"${getTodayISO()}","time":"14:30"},{"type":"habit","title":"Ler diariamente"}]}`;
+Exemplo sem ações: {"content":"Qual horário você prefere para essa tarefa?","actions":[]}
+Exemplo com ações: {"content":"Confira as duas sugestões.","actions":[{"type":"task","title":"Reunião","date":"${getTodayISO()}","time":"14:30"},{"type":"habit","title":"Ler diariamente"}]}`;
 }
 
 function limited(seconds: number) {
@@ -133,8 +134,13 @@ export async function POST(request: NextRequest) {
     ? contextSummary(snapshot(user).state, context === "full") : "";
   const quota = reserveChatCall();
   if (quota.retry) return limited(quota.retry);
-  try {
-    const result = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+  const baseMessages = [
+    { role: "system", content: instructions(summary ? (context === "today" ? "dia" : "Caderno") : "") },
+    ...(summary ? [{ role: "user", content: "Dados do dia (resumo limitado): " + summary }] : []),
+    ...messages.map(({ role, content }) => ({ role, content })),
+  ];
+  const callProvider = (providerMessages: { role: string; content: string }[]) =>
+    fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(25000),
@@ -143,13 +149,11 @@ export async function POST(request: NextRequest) {
         stream: false,
         max_tokens: 1800,
         ...(model === chatModels.ultra.id ? { chat_template_kwargs: { enable_thinking: false } } : {}),
-        messages: [
-          { role: "system", content: instructions(summary ? (context === "today" ? "dia" : "Caderno") : "") },
-          ...(summary ? [{ role: "user", content: "Dados do dia (resumo limitado): " + summary }] : []),
-          ...messages.map(({ role, content }) => ({ role, content })),
-        ],
+        messages: providerMessages,
       }),
     });
+  try {
+    const result = await callProvider(baseMessages);
     if (result.status === 429) {
       const retry = result.headers.get("retry-after");
       const seconds = Number(retry) || (Date.parse(retry ?? "") - Date.now()) / 1000;
@@ -169,6 +173,20 @@ export async function POST(request: NextRequest) {
     try {
       return Response.json({ ...parseReply(rawContent), remaining: quota.remaining });
     } catch (parseErr) {
+      if (parseErr instanceof SyntaxError && !rawContent.includes("{") && rawContent.trim().length > 20) {
+        const retryResult = await callProvider([
+          ...baseMessages,
+          { role: "assistant", content: rawContent },
+          { role: "user", content: 'Converta sua resposta anterior para JSON válido em uma única linha: {"content":"...","actions":[]}' },
+        ]);
+        if (retryResult.ok) {
+          const retryData = await retryResult.json();
+          const retryContent = retryData?.choices?.[0]?.message?.content;
+          if (typeof retryContent === "string") {
+            return Response.json({ ...parseReply(retryContent), remaining: quota.remaining });
+          }
+        }
+      }
       if (parseErr instanceof SyntaxError) {
         const trimmed = rawContent.trim();
         console.warn(`[/api/chat] JSON inválido na resposta do modelo (model=${model}, finish=${finishReason}, len=${trimmed.length}, hasBrace=${trimmed.includes("{")})`);
