@@ -23,10 +23,10 @@ export interface FeatureResource {
 }
 
 export interface ColorRoleDoc {
-  id: string;
+  id: "focus" | "work" | "personal" | "habit" | "done" | "urgent";
   name: string;
   description: string;
   example: string;
-  dotColor: string;
+  task: string;
   exampleColor: string;
 }

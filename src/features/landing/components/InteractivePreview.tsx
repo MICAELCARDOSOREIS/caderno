@@ -1,51 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, Circle, Droplets, Pause, Play } from "lucide-react";
+import { useState } from "react";
+import { Check, Circle, Droplets } from "lucide-react";
 import {
-  INITIAL_FOCUS_SECONDS,
   INITIAL_PREVIEW_AGENDA,
   INITIAL_PREVIEW_HABITS,
 } from "../data/landing-data";
 import type { PreviewAgendaItem, PreviewFilter, PreviewHabit } from "../types";
 
-function formatTimer(totalSeconds: number): string {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-}
+import { FocusTimer } from "./FocusTimer";
 
 export function InteractivePreview() {
-  const [secondsLeft, setSecondsLeft] = useState(INITIAL_FOCUS_SECONDS);
-  const [isRunning, setIsRunning] = useState(false);
   const [filter, setFilter] = useState<PreviewFilter>("tudo");
   const [habits, setHabits] = useState<PreviewHabit[]>(INITIAL_PREVIEW_HABITS);
   const [agenda, setAgenda] = useState<PreviewAgendaItem[]>(
     INITIAL_PREVIEW_AGENDA
   );
-
-  useEffect(() => {
-    if (!isRunning) return;
-
-    const intervalId = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setIsRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => window.clearInterval(intervalId);
-  }, [isRunning]);
-
-  const handleToggleTimer = () => {
-    if (secondsLeft === 0) {
-      setSecondsLeft(INITIAL_FOCUS_SECONDS);
-    }
-    setIsRunning((prev) => !prev);
-  };
 
   const handleToggleHabit = (habitId: string) => {
     setHabits((prev) =>
@@ -88,31 +58,7 @@ export function InteractivePreview() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-center">
-          <span
-            aria-label="Tempo restante de foco"
-            className="tabular-nums rounded-md bg-[#F5E6D6] px-3 py-1.5 text-[13px] font-semibold text-[#91430C]"
-          >
-            {formatTimer(secondsLeft)}
-          </span>
-          <button
-            type="button"
-            onClick={handleToggleTimer}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#A94B10] px-3.5 py-2 text-[12px] font-medium text-white transition-colors hover:bg-[#B25416] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94B10]"
-          >
-            {isRunning ? (
-              <>
-                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Pausar</span>
-              </>
-            ) : (
-              <>
-                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>Iniciar foco</span>
-              </>
-            )}
-          </button>
-        </div>
+        <FocusTimer />
       </div>
 
       {/* Filtros da Agenda e Chips de Hábitos */}
@@ -237,7 +183,7 @@ export function InteractivePreview() {
                     aria-hidden="true"
                     className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
                       item.completed
-                        ? "bg-[#111111] text-white"
+                        ? "bg-[#60605E] text-white"
                         : "border border-[#D4D4D0] bg-white"
                     }`}
                   >
@@ -259,7 +205,7 @@ export function InteractivePreview() {
                       {item.title}
                     </p>
                     <p className={`text-xs ${roleTextColor}`}>
-                      {item.completed && item.id !== "agenda-1"
+                      {item.completed
                         ? `Concluída • ${item.category === "trabalho" ? "Trabalho" : "Pessoal"}`
                         : item.subtitle}
                     </p>

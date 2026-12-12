@@ -130,3 +130,19 @@ describe("LandingPage (Feature F1)", () => {
     expect(timerDisplay).toHaveTextContent("24:57");
   });
 });
+
+it("sincroniza o cronômetro da abertura com a prévia", () => {
+  render(<LandingPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar foco na abertura" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pausar" }));
+  expect(screen.getByRole("button", { name: "Iniciar foco na abertura" })).toBeInTheDocument();
+});
+
+it("apresenta os exemplos de urgência e conclusão", () => {
+  render(<LandingPage />);
+  fireEvent.click(screen.getByText("Carmesim — Urgente"));
+  expect(screen.getByText("Renovar matrícula até as 17h")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Grafite — Concluído"));
+  expect(screen.getByText("Itens finalizados que recuam da vista")).toBeInTheDocument();
+  expect(screen.queryByText("Renovar matrícula até as 17h")).toBeNull();
+});

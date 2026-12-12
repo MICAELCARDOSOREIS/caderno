@@ -11,7 +11,7 @@ export const INITIAL_PREVIEW_AGENDA: PreviewAgendaItem[] = [
   {
     id: "agenda-1",
     title: "Reunião de produto",
-    subtitle: "Concluída • Sala 2",
+    subtitle: "Trabalho • Sala 2",
     time: "09:30",
     category: "trabalho",
     completed: true,
@@ -84,7 +84,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     name: "Âmbar — Foco do Dia",
     description: "Prioridade ativa e cronômetro",
     example: "25:00",
-    dotColor: "#E89B54",
+    task: "Revisar proposta",
     exampleColor: "#99460E",
   },
   {
@@ -92,7 +92,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     name: "Azul — Trabalho",
     description: "Reuniões, entregas e prazos",
     example: "14:00",
-    dotColor: "#5B8DEF",
+    task: "Enviar relatório semanal",
     exampleColor: "#2957AB",
   },
   {
@@ -100,7 +100,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     name: "Violeta — Pessoal",
     description: "Rotina da casa e compromissos fora do trabalho",
     example: "18:30",
-    dotColor: "#9B7EDE",
+    task: "Passar no mercado",
     exampleColor: "#6743AC",
   },
   {
@@ -108,7 +108,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     name: "Celeste — Hábitos",
     description: "Constância diária e pequenas metas",
     example: "7 dias",
-    dotColor: "#67B7DC",
+    task: "Ler por 20 minutos",
     exampleColor: "#145E81",
   },
   {
@@ -116,7 +116,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     name: "Grafite — Concluído",
     description: "Itens finalizados que recuam da vista",
     example: "09:30",
-    dotColor: "#60605E",
+    task: "Reunião de produto",
     exampleColor: "#60605E",
   },
   {
@@ -124,7 +124,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     name: "Carmesim — Urgente",
     description: "Alertas reais e prazos críticos",
     example: "Hoje",
-    dotColor: "#D95B5B",
+    task: "Renovar matrícula até as 17h",
     exampleColor: "#AD3030",
   },
 ];
