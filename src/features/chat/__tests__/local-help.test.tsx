@@ -57,4 +57,23 @@ describe("Conversa de suporte local", () => {
     expect(screen.queryByRole("log")).toBeNull();
     expect(screen.getByText("Como posso ajudar?")).toBeInTheDocument();
   });
+  it("responde saudações e pedidos gerais de explicação sem repetir a mensagem padrão", () => {
+    render(<LocalHelp />);
+    send("oi");
+    finish();
+    const log = within(screen.getByRole("log"));
+    expect(log.getByText(/Sou a Ajuda local do Caderno/)).toBeInTheDocument();
+
+    send("como");
+    finish();
+    expect(
+      log.getByText(/O Caderno organiza seu dia em um só lugar/),
+    ).toBeInTheDocument();
+
+    send("Como usar o foco?");
+    finish();
+    send("me explique");
+    finish();
+    expect(log.getByText(/Confira se a sessão está pausada/)).toBeInTheDocument();
+  });
 });

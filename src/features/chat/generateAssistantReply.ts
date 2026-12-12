@@ -140,6 +140,14 @@ export function supportReply(prompt: string, previous?: Reply): Reply {
     return {
       text: "Que bom que resolveu! Se tiver outra dúvida sobre o Caderno, pode perguntar.",
     };
+  if (
+    /^(oi+|ola+|e ai|fala|bom dia|boa tarde|boa noite|tudo bem|td bem|hey|hello)[!?., ]*$/.test(
+      query,
+    )
+  )
+    return {
+      text: "Olá! Sou a Ajuda local do Caderno. Posso explicar como usar qualquer tela (Agenda, Foco, Hábitos, Ideias, Metas, Biblioteca, Espaços ou Conta) e ajudar a resolver erros. Sobre o que você quer saber?",
+    };
   const issue =
     /nao (?:deu|funcion|consigo|aparece|abre|encontrei|salv)|ainda nao|erro|falha|travou|problema|sumiu|nao resolveu|indisponivel/.test(
       query,
@@ -147,21 +155,30 @@ export function supportReply(prompt: string, previous?: Reply): Reply {
   const matched = (Object.keys(guides) as Topic[]).find((k) =>
     guides[k].match.test(query),
   );
-  const topic =
-    matched ??
-    (issue ||
-    /^(e |como |onde |repet|editar|excluir|apagar|mais detalhes|proximo)/.test(
+  const followUp =
+    /^(e\b|como\b|onde\b|me explique|expli|detalh|repet|editar|excluir|apagar|mais detalhes|proximo)/.test(
       query,
+    );
+  const topic = matched ?? (issue || followUp ? previous?.topic : undefined);
+  if (!topic) {
+    if (
+      !issue &&
+      /^(como|me explique|explica|como funciona|como usar|por onde comecar|comecar|o que e( o caderno)?|ajuda|visao geral|tutorial)[?!., ]*$/.test(
+        query,
+      )
     )
-      ? previous?.topic
-      : undefined);
-  if (!topic)
+      return {
+        text: "O Caderno organiza seu dia em um só lugar: use Hoje para ver tarefas, foco e hábitos; Agenda para planejar horários e recorrências; Foco para sessões com cronômetro; Hábitos e Metas para acompanhar rotina e progresso; Ideias e Biblioteca para notas, PDFs e materiais; e Espaços para agrupar tudo por projeto. Para conversar com IA, troque “Ajuda local” por um modelo no seletor acima.",
+        route: "/hoje",
+        label: "Hoje",
+      };
     return {
       text:
         issue || /suporte/.test(query)
           ? "Em qual tela apareceu o problema? Informe o nome do recurso e a mensagem de erro, sem dados pessoais, senhas ou códigos."
           : "Posso explicar como usar o Caderno e ajudar a resolver problemas. Pergunte sobre Agenda, Foco, Hábitos, Ideias, Metas, Biblioteca, Espaços, Chat IA ou acesso à conta. Para outros assuntos, escolha um modelo de IA.",
     };
+  }
   const guide = guides[topic];
   let text = issue ? guide.fix : guide.answer;
   if (
@@ -185,6 +202,8 @@ export function supportReply(prompt: string, previous?: Reply): Reply {
     else if (/subtaref/.test(query))
       text =
         "Na Agenda, abra Subtarefas no compromisso desejado. Digite o título da etapa e clique em Adicionar.";
+  } else if (!matched && previous?.topic === topic && previous.text === text) {
+    text = guide.fix;
   }
   return {
     text,
