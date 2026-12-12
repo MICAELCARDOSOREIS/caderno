@@ -6,6 +6,11 @@ import { planSchema } from "@/shared/lib/assistant-actions";
 import { getTodayISO } from "@/shared/lib/date";
 import { db, digest, snapshot } from "@/shared/server/session";
 import { listSection, sections } from "@/shared/server/assistant-context";
+import {
+  consumeRateLimit,
+  rateLimitHeaders,
+  tooManyRequestsResponse,
+} from "@/shared/server/rate-limit";
 
 export const runtime = "nodejs";
 const textResult = (data: unknown, isError = false) => ({
@@ -24,6 +29,8 @@ export async function POST(request: Request) {
   if (!row) return new Response(null, { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
   if (Number(request.headers.get("content-length")) > 64000) return new Response(null, { status: 413 });
   const user = { id: String(row.id), name: String(row.name), email: String(row.email) };
+  const rl = consumeRateLimit({ key: `mcp-rpc:${user.id}`, limit: 60, windowMs: 60_000 });
+  if (!rl.allowed) return tooManyRequestsResponse(rl);
   const server = new McpServer({ name: "caderno", version: "1.0.0" });
   if (row.can_read) {
     server.registerTool("consultar_caderno", {
@@ -57,6 +64,9 @@ export async function POST(request: Request) {
     await server.connect(transport);
     const response = await transport.handleRequest(request);
     response.headers.set("Cache-Control", "no-store");
+    for (const [k, v] of Object.entries(rateLimitHeaders(rl))) {
+      response.headers.set(k, v);
+    }
     return response;
   } finally {
     await server.close();

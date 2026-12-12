@@ -7,6 +7,11 @@ import { contextSummary } from "@/shared/server/assistant-context";
 import { getAiCredentials, isLoopbackUrl, validateAiEndpoint } from "@/shared/server/ai-config";
 import { fetchLinksContext } from "@/shared/server/fetch-link-preview";
 import { planSchema } from "@/shared/lib/assistant-actions";
+import {
+  consumeRateLimit,
+  rateLimitHeaders,
+  type RateLimitResult,
+} from "@/shared/server/rate-limit";
 
 function instructions(context: string, linksSummary = "") {
   const now = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date());
@@ -30,8 +35,15 @@ Exemplo sem ações: {"content":"Qual horário você prefere para essa tarefa?",
 Exemplo com ações: {"content":"Confira as duas sugestões.","actions":[{"type":"task","title":"Reunião","date":"${getTodayISO()}","time":"14:30"},{"type":"habit","title":"Ler diariamente"}]}`;
 }
 
-function limited(seconds: number) {
-  return new Response(null, { status: 429, headers: { "Retry-After": String(seconds) } });
+function limited(seconds: number, rateLimit?: RateLimitResult) {
+  return new Response(null, {
+    status: 429,
+    headers: {
+      ...(rateLimit ? rateLimitHeaders(rateLimit) : {}),
+      "Retry-After": String(seconds),
+      "Cache-Control": "no-store",
+    },
+  });
 }
 
 function extractJson(text: string): string {
@@ -149,8 +161,24 @@ export async function POST(request: NextRequest) {
   const context = request.headers.get("x-caderno-context");
   const summary = context === "today" || context === "full"
     ? contextSummary(snapshot(user).state, context === "full") : "";
-  const quota = reserveChatCall();
-  if (quota.retry) return limited(quota.retry);
+  const usingSharedServerKey = !userAi.apiKey && !localEndpoint;
+  const rateLimit: RateLimitResult = usingSharedServerKey
+    ? (() => {
+        const quota = reserveChatCall();
+        return {
+          allowed: quota.retry === 0,
+          limit: quota.limit,
+          remaining: quota.remaining,
+          resetAt: quota.resetAt,
+          retryAfterSeconds: quota.retry,
+        };
+      })()
+    : consumeRateLimit({
+        key: `chat-own:${user.id}`,
+        limit: 60,
+        windowMs: 60_000,
+      });
+  if (!rateLimit.allowed) return limited(rateLimit.retryAfterSeconds, rateLimit);
   const allUserText = [...messages].reverse().filter((m) => m.role === "user").map((m) => m.content).join("\n");
   const linksSummary = library ? "" : await fetchLinksContext(allUserText);
   const baseMessages = [
@@ -229,8 +257,11 @@ export async function POST(request: NextRequest) {
       console.warn(`[/api/chat] Fallback para ${chatModels.lightning.id} após falha em ${model}`);
       outcome = await runModel(chatModels.lightning.id);
     }
-    if (outcome.limitedSeconds) return limited(outcome.limitedSeconds);
-    return Response.json({ ...outcome.payload, remaining: quota.remaining });
+    if (outcome.limitedSeconds) return limited(outcome.limitedSeconds, rateLimit);
+    return Response.json(
+      { ...outcome.payload, remaining: rateLimit.remaining },
+      { headers: { ...rateLimitHeaders(rateLimit), "Cache-Control": "no-store" } },
+    );
   } catch (err) {
     if (!(err instanceof SyntaxError)) {
       console.warn(`[/api/chat] Falha ao consultar modelo (model=${model}): ${err instanceof Error ? err.name : "erro"}`);

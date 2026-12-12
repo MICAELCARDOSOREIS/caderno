@@ -36,5 +36,9 @@ it("compartilha 40 chamadas em 60 segundos entre contas e modelos, sem cobrar o 
   expect(await (await send("local")).json()).toEqual({ local: true });
   expect(provider).toHaveBeenCalledTimes(1);
   vi.advanceTimersByTime(500);
-  expect((await send("lightning")).status).toBe(200);
+  const ok = await send("lightning");
+  expect(ok.status).toBe(200);
+  expect(ok.headers.get("x-ratelimit-limit")).toBe("40");
+  expect(ok.headers.get("x-ratelimit-remaining")).toBe("39");
+  expect(ok.headers.get("cache-control")).toBe("no-store");
 });

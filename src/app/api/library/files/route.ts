@@ -38,10 +38,18 @@ export async function POST(request: NextRequest) {
     request.headers.get("sec-fetch-site") !== "same-origin"
   )
     return new Response(null, { status: 403 });
-  const size = Number(request.headers.get("content-length"));
-  if (!size || size > limit) return new Response(null, { status: 413 });
+  const headerLength = request.headers.get("content-length");
+  const declaredSize = headerLength !== null ? Number(headerLength) : null;
+  if (declaredSize !== null && (!Number.isFinite(declaredSize) || declaredSize <= 0 || declaredSize > limit)) {
+    return new Response(null, { status: 413 });
+  }
   const data = Buffer.from(await request.arrayBuffer());
-  if (data.length !== size) return new Response(null, { status: 400 });
+  if (!data.length) return new Response(null, { status: 400 });
+  if (data.length > limit) return new Response(null, { status: 413 });
+  if (declaredSize !== null && data.length !== declaredSize) {
+    return new Response(null, { status: 400 });
+  }
+  const size = data.length;
   const id = createHash("sha256").update(data).digest("hex");
   const conn = files();
   const added = conn

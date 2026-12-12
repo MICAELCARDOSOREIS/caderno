@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { db, digest, getSession, hashPassword, validMutation } from "@/shared/server/session";
+import { consumeRateLimit, tooManyRequestsResponse } from "@/shared/server/rate-limit";
 
 const denied = () => new Response(null, { status: 403 });
 const reply = (data: unknown) => Response.json(data, { headers: { "Cache-Control": "no-store" } });
@@ -29,6 +30,8 @@ export async function POST(request: NextRequest) {
     return reply({ ok: true });
   }
   if (body?.action !== "issue" || typeof body.password !== "string" || body.password.length > 256) return denied();
+  const rl = consumeRateLimit({ key: `mcp-issue:${user.id}`, limit: 10, windowMs: 600_000 });
+  if (!rl.allowed) return tooManyRequestsResponse(rl);
   const row = database.prepare("SELECT salt,hash FROM users WHERE id=?").get(user.id)!;
   const proof = await hashPassword(body.password, String(row.salt));
   if (!timingSafeEqual(proof, row.hash as Uint8Array) || getSession(request)?.id !== user.id) return denied();

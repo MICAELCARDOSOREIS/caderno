@@ -30,7 +30,20 @@ export async function POST(request: NextRequest) {
     INSERT INTO attempts VALUES (?, 1, ?)
     ON CONFLICT(email) DO UPDATE SET count = count + 1 RETURNING count
   `).get(email, Date.now() + 600000);
-  if (Number(attempt?.count) > 10) return error("Tente novamente em 10 minutos.", 429);
+  if (Number(attempt?.count) > 10) {
+    return NextResponse.json(
+      { error: "Tente novamente em 10 minutos." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": "600",
+          "X-RateLimit-Limit": "10",
+          "X-RateLimit-Remaining": "0",
+          "Cache-Control": "no-store",
+        },
+      },
+    );
+  }
 
   const row = database.prepare("SELECT * FROM users WHERE email = ?").get(email);
   const salt = !name && row ? String(row.salt) : randomBytes(16).toString("hex");

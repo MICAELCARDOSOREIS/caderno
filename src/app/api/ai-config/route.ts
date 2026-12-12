@@ -5,7 +5,7 @@ import { aiConfigInputSchema, getAiConfig, saveAiConfig } from "@/shared/server/
 export async function GET(request: NextRequest) {
   const user = getSession(request);
   if (!user) return new Response(null, { status: 401 });
-  return Response.json(getAiConfig(user.id));
+  return Response.json(getAiConfig(user.id), { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function PUT(request: NextRequest) {
@@ -13,7 +13,16 @@ export async function PUT(request: NextRequest) {
   if (!user) return new Response(null, { status: 401 });
   if (!validMutation(request)) return new Response(null, { status: 403 });
 
-  const body = await request.json().catch(() => null);
+  const raw = await request.text();
+  if (Buffer.byteLength(raw) > 32_768) {
+    return Response.json({ error: "Configuração excede o tamanho permitido." }, { status: 413 });
+  }
+  let body: unknown = null;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    body = null;
+  }
   const parsed = aiConfigInputSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json({ error: "Dados de configuração inválidos." }, { status: 400 });
@@ -21,7 +30,7 @@ export async function PUT(request: NextRequest) {
 
   try {
     const saved = await saveAiConfig(user.id, parsed.data);
-    return Response.json(saved);
+    return Response.json(saved, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return Response.json(
       { error: err instanceof Error ? err.message : "Não foi possível salvar." },

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getSession, validMutation } from "@/shared/server/session";
+import { consumeRateLimit, tooManyRequestsResponse } from "@/shared/server/rate-limit";
 import {
   aiConfigInputSchema,
   getAiCredentials,
@@ -58,6 +59,11 @@ export async function POST(request: NextRequest) {
   const user = getSession(request);
   if (!user) return new Response(null, { status: 401 });
   if (!validMutation(request)) return new Response(null, { status: 403 });
+
+  const rl = consumeRateLimit({ key: `ai-discover:${user.id}`, limit: 15, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return tooManyRequestsResponse(rl, "Muitas buscas de modelos seguidas. Aguarde alguns segundos.");
+  }
 
   const body = await request.json().catch(() => ({}));
   const parsed = aiConfigInputSchema.safeParse(body);

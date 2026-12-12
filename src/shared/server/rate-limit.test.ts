@@ -1,0 +1,51 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  consumeRateLimit,
+  rateLimitHeaders,
+  tooManyRequestsResponse,
+} from "./rate-limit";
+
+vi.stubEnv("CADERNO_DB_PATH", ":memory:");
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("consumeRateLimit", () => {
+  it("aplica janela móvel por chave, retorna cabeçalhos padrão e libera após expiração", () => {
+    const start = 1_700_000_000_000;
+    const first = consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start });
+    expect(first.allowed).toBe(true);
+    expect(first.remaining).toBe(1);
+    expect(rateLimitHeaders(first)).toEqual({
+      "X-RateLimit-Limit": "2",
+      "X-RateLimit-Remaining": "1",
+      "X-RateLimit-Reset": String(Math.ceil((start + 60_000) / 1000)),
+    });
+
+    const second = consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 1_000 });
+    expect(second.allowed).toBe(true);
+    expect(second.remaining).toBe(0);
+
+    const blocked = consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 2_000 });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.remaining).toBe(0);
+    expect(blocked.retryAfterSeconds).toBe(58);
+
+    const res = tooManyRequestsResponse(blocked, "Limite atingido.");
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("58");
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("2");
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+
+    const otherKey = consumeRateLimit({ key: "k2", limit: 2, windowMs: 60_000, now: start + 2_000 });
+    expect(otherKey.allowed).toBe(true);
+    expect(otherKey.remaining).toBe(1);
+
+    const afterWindow = consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 60_000 });
+    expect(afterWindow.allowed).toBe(true);
+    expect(afterWindow.remaining).toBe(0);
+  });
+});

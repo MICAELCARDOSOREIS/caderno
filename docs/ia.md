@@ -23,7 +23,7 @@ Sem provedor disponível, o Chat orienta a configurar a IA. Com chave, o servido
 
 ## Limite compartilhado
 
-A aplicação reserva até 40 chamadas em uma janela móvel de 60 segundos no banco SQLite. Todas as contas e modelos remotos compartilham essa cota. O modo local não consome chamadas. Uma tentativa já enviada conta mesmo se falhar. O contador é uma estimativa local no momento do envio e não inclui outros aplicativos que usem a chave. Instâncias com bancos diferentes não compartilham a contagem.
+A aplicação reserva até 40 chamadas em uma janela móvel de 60 segundos no banco SQLite para contas que utilizam a chave compartilhada do servidor. Contas configuradas com chave própria ou endpoint local possuem limite isolado por conta (60 chamadas/minuto), sem consumir a cota compartilhada. O modo local não consome chamadas. As respostas de API retornam cabeçalhos padrão `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` e `Retry-After` em caso de `429`.
 
 Ao receber HTTP 429, o Chat orienta o usuário a aguardar o tempo indicado antes de reenviar. Não há reenvio automático.
 
