@@ -33,6 +33,26 @@ export const aiConfigInputSchema = z.object({
   models: z.array(modelSchema).max(12).optional(),
 });
 
+export function isLoopbackUrl(rawUrl: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase();
+  if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]") {
+    return url;
+  }
+  return null;
+}
+
+export async function validateAiEndpoint(rawUrl: string): Promise<URL | null> {
+  const loopback = isLoopbackUrl(rawUrl);
+  if (loopback) return loopback;
+  return isSafePublicUrl(rawUrl);
+}
 function ensureAiTable() {
   db().exec(`
     CREATE TABLE IF NOT EXISTS user_ai_config (
@@ -96,9 +116,9 @@ export async function saveAiConfig(
     if (!input.apiBaseUrl) {
       nextUrl = "";
     } else {
-      const safe = await isSafePublicUrl(input.apiBaseUrl);
+      const safe = await validateAiEndpoint(input.apiBaseUrl);
       if (!safe) {
-        throw new Error("Informe um endpoint HTTPS público válido.");
+        throw new Error("Informe um endpoint HTTPS público ou local (http://localhost:...).");
       }
       nextUrl = safe.toString();
     }

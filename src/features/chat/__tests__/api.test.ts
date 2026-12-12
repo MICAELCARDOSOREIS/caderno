@@ -174,7 +174,14 @@ describe("F11 — integração do Chat", () => {
   it("salva modelos personalizados e chave secreta do usuário sem expô-la e usa no chat", async () => {
     db().prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
 
-    await expect(saveAiConfig("1", { apiBaseUrl: "http://127.0.0.1:8080" })).rejects.toThrow();
+    await expect(saveAiConfig("1", { apiBaseUrl: "http://192.168.1.10:8080" })).rejects.toThrow();
+
+    const localSaved = await saveAiConfig("1", {
+      apiBaseUrl: "http://localhost:11434/v1/chat/completions",
+      apiKey: "",
+      models: [{ id: "ollama-1", label: "Ollama Local", modelId: "llama3.1" }],
+    });
+    expect(localSaved.apiBaseUrl).toBe("http://localhost:11434/v1/chat/completions");
 
     const saved = await saveAiConfig("1", {
       apiBaseUrl: "https://api.exemplo.com/v1/chat/completions",

@@ -208,7 +208,7 @@ export function ConfiguracoesView() {
                 Modelos de IA e API própria
               </h2>
               <p className="mt-0.5 text-sm text-[var(--text-dark-secondary)]">
-                Adicione modelos extras para o seletor do Chat e, se quiser, informe seu próprio endpoint HTTPS e chave secreta.
+                Adicione modelos extras para o seletor do Chat e, se quiser, informe seu próprio endpoint (HTTPS público ou local como <code className="text-[var(--text-dark-primary)]">http://localhost:11434/v1/chat/completions</code>) e chave secreta.
               </p>
 
               <div className="mt-5 space-y-4">
@@ -271,12 +271,12 @@ export function ConfiguracoesView() {
                   </h3>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block text-xs">
-                      <span className="mb-1 block text-[var(--text-dark-secondary)]">Endpoint da API (HTTPS)</span>
+                      <span className="mb-1 block text-[var(--text-dark-secondary)]">Endpoint da API (HTTPS ou localhost)</span>
                       <input
                         type="url"
                         value={apiBaseUrl}
                         onChange={(e) => setApiBaseUrl(e.target.value)}
-                        placeholder="https://integrate.api.nvidia.com/v1/chat/completions"
+                        placeholder="https://integrate.api.nvidia.com/v1/chat/completions ou http://localhost:11434/v1/chat/completions"
                         className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2 text-xs text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)]"
                       />
                     </label>
