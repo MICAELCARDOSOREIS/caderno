@@ -1,9 +1,10 @@
 "use client";
 
 import React from "react";
-import { CalendarPlus, Check } from "lucide-react";
+import { CalendarPlus, Check, X } from "lucide-react";
 import { Badge, Button } from "@/shared/ui";
 import { getCategoryLabel } from "@/shared/lib/caderno-store";
+import { describeAction } from "@/shared/lib/assistant-actions";
 import type { ChatConversation, ChatMessage } from "@/shared/types/domain";
 
 interface ChatMessageListProps {
@@ -14,6 +15,8 @@ interface ChatMessageListProps {
     messageId: string,
     suggestedTask: NonNullable<ChatMessage["suggestedTask"]>
   ) => void;
+  onApplyProposal?: (conversationId: string, messageId: string, index: number) => void;
+  onDismissProposal?: (conversationId: string, messageId: string, index: number) => void;
   onQuickPrompt: (prompt: string) => void;
 }
 
@@ -27,6 +30,8 @@ export function ChatMessageList({
   conversation,
   pending = false,
   onApplySuggestion,
+  onApplyProposal,
+  onDismissProposal,
   onQuickPrompt,
 }: ChatMessageListProps) {
   const log = React.useRef<HTMLDivElement>(null);
@@ -139,6 +144,59 @@ export function ChatMessageList({
                         </Button>
                       )}
                     </div>
+                  </div>
+                ) : null}
+
+                {message.proposals?.length ? (
+                  <div className="mt-3 space-y-2">
+                    {message.proposals.map((proposal, index) => (
+                      <div
+                        key={index}
+                        className="rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-3"
+                      >
+                        <p className="text-xs font-medium text-[var(--text-dark-primary)]">
+                          {describeAction(proposal.action)}
+                        </p>
+                        {proposal.error ? (
+                          <p role="alert" className="mt-1.5 text-xs text-[var(--role-urgent)]">
+                            {proposal.error}
+                          </p>
+                        ) : null}
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {proposal.status === "applied" ? (
+                            <Button type="button" variant="secondary" size="sm" disabled className="gap-1.5 opacity-80">
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Aplicado</span>
+                            </Button>
+                          ) : proposal.status === "dismissed" ? (
+                            <span className="text-xs text-[var(--text-dark-secondary)]">Descartado</span>
+                          ) : (
+                            <>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => onApplyProposal?.(conversation.id, message.id, index)}
+                                className="gap-1.5"
+                              >
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Aplicar</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => onDismissProposal?.(conversation.id, message.id, index)}
+                                className="gap-1.5"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Descartar</span>
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 ) : null}
               </div>
