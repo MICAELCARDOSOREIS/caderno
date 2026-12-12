@@ -1,0 +1,112 @@
+export type SemanticRole =
+  | "focus"
+  | "work"
+  | "personal"
+  | "habit"
+  | "done"
+  | "urgent";
+
+export type TaskCategory = "work" | "personal";
+
+export interface UserProfile {
+  name: string;
+  email: string;
+  authenticated: boolean;
+}
+
+export interface AgendaTask {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: TaskCategory;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm (24h)
+  completed: boolean;
+  urgent?: boolean;
+}
+
+export interface FocusSessionState {
+  priorityTitle: string;
+  priorityDescription: string;
+  durationMinutes: number;
+}
+
+export interface HabitItem {
+  id: string;
+  title: string;
+  description: string;
+  frequency: "Diário" | "Semanal";
+  completedToday: boolean;
+}
+
+export interface IdeaItem {
+  id: string;
+  title: string;
+  content: string;
+  category: TaskCategory;
+  pinned: boolean;
+  draft: boolean;
+  dateLabel: string;
+}
+
+export interface GoalItem {
+  id: string;
+  title: string;
+  description: string;
+  badgeLabel: "Projeto" | "Foco" | "Leitura";
+  role: "work" | "focus" | "personal";
+  current: number;
+  target: number;
+  unitLabel: string;
+}
+
+export interface LibraryItem {
+  id: string;
+  type: "Documento" | "Livro" | "Link";
+  title: string;
+  subtitle: string;
+  addedLabel: string;
+  url?: string;
+}
+
+export type SpaceIconName = "projetos" | "ideias" | "metas" | "leitura";
+
+export interface CustomSpace {
+  id: string;
+  slug: string;
+  name: string;
+  icon: SpaceIconName;
+}
+
+export interface ChatMessage {
+  id: string;
+  sender: "user" | "assistant";
+  content: string;
+  timestamp: string;
+  suggestedTask?: {
+    title: string;
+    subtitle: string;
+    category: TaskCategory;
+    time: string;
+    applied?: boolean;
+  };
+}
+
+export interface ChatConversation {
+  id: string;
+  title: string;
+  dateLabel: string;
+  messages: ChatMessage[];
+}
+
+export interface CadernoState {
+  user: UserProfile;
+  tasks: AgendaTask[];
+  focus: FocusSessionState;
+  habits: HabitItem[];
+  ideas: IdeaItem[];
+  goals: GoalItem[];
+  library: LibraryItem[];
+  spaces: CustomSpace[];
+  conversations: ChatConversation[];
+}

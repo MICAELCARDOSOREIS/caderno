@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+:root {
+  /* Superfícies Claras (Landing & Auth) */
+  --surface-light-bg: #ffffff;
+  --surface-light-subtle: #f6f6f5;
+  --surface-light-border: #e4e4e2;
+  --text-light-primary: #111111;
+  --text-light-secondary: #5c5c5a;
+
+  /* Superfícies Escuras (App Autenticado & Hero Editorial) */
+  --surface-dark-bg: #121212;
+  --surface-dark-sidebar: #161616;
+  --surface-dark-card: #1a1a1a;
+  --surface-dark-elevated: #222222;
+  --surface-dark-border: #2a2a2a;
+  --text-dark-primary: #f5f5f5;
+  --text-dark-secondary: #9a9a98;
+  --text-dark-muted: #6b6b69;
+
+  /* 6 Papéis Semânticos Exclusivos */
+  --role-focus: #e89b54;
+  --role-focus-bg: #241b14;
+  --role-work: #5b8def;
+  --role-work-bg: #162033;
+  --role-personal: #9b7ede;
+  --role-personal-bg: #201a2e;
+  --role-habit: #67b7dc;
+  --role-habit-bg: #15232b;
+  --role-done: #7a7a78;
+  --role-urgent: #d95b5b;
+  --role-urgent-bg: #2c1616;
+}
+
+body {
+  font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  background-color: var(--surface-dark-bg);
+  color: var(--text-dark-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
