@@ -29,7 +29,7 @@ const TYPE_ROLE_MAP: Record<LibraryItem["type"], SemanticRole> = {
 };
 
 export function BibliotecaView() {
-  const { state, addLibraryItem, deleteLibraryItem } = useCaderno();
+  const { state, addLibraryItem, updateLibraryItem, deleteLibraryItem } = useCaderno();
   const [activeFilter, setActiveFilter] = useState<LibraryFilter>("Todos");
   const [searchQuery, setSearchQuery] = useState("");
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -238,6 +238,7 @@ export function BibliotecaView() {
       <LibraryItemDetailModal
         item={selectedItem}
         onClose={() => setSelectedItem(null)}
+        onUpdate={updateLibraryItem}
       />
     </AppShell>
   );

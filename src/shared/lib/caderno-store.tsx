@@ -63,10 +63,12 @@ export interface CadernoContextValue {
   logout: () => void;
   toggleTask: (taskId: string) => void;
   addTask: (input: Omit<AgendaTask, "id" | "completed">) => void;
+  updateTask: (taskId: string, patch: Partial<Omit<AgendaTask, "id">>) => void;
   deleteTask: (taskId: string) => void;
   updateFocusPriority: (priorityTitle: string, priorityDescription: string) => void;
   toggleHabit: (habitId: string) => void;
   addHabit: (input: Omit<HabitItem, "id" | "completedToday">) => void;
+  updateHabit: (habitId: string, patch: Partial<Omit<HabitItem, "id">>) => void;
   deleteHabit: (habitId: string) => void;
   addIdea: (input: Omit<IdeaItem, "id" | "dateLabel">) => void;
   togglePinIdea: (ideaId: string) => void;
@@ -74,11 +76,14 @@ export interface CadernoContextValue {
   deleteIdea: (ideaId: string) => void;
   addGoal: (input: Omit<GoalItem, "id">) => void;
   incrementGoal: (goalId: string) => void;
+  updateGoal: (goalId: string, patch: Partial<Omit<GoalItem, "id">>) => void;
   deleteGoal: (goalId: string) => void;
   addLibraryItem: (input: Omit<LibraryItem, "id" | "addedLabel">) => void;
+  updateLibraryItem: (itemId: string, patch: Partial<Omit<LibraryItem, "id">>) => void;
   deleteLibraryItem: (itemId: string) => void;
   addSpace: (name: string, icon: SpaceIconName) => CustomSpace;
   deleteSpace: (slug: string) => void;
+  importBackup: (backup: Omit<CadernoState, "user">) => void;
   addChatMessage: (
     conversationId: string,
     message: Omit<ChatMessage, "id">
@@ -290,6 +295,15 @@ export function CadernoProvider({ children, initialState }: {
     []
   );
 
+  const updateTask = useCallback((taskId: string, patch: Partial<Omit<AgendaTask, "id">>) => {
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks
+        .map((t) => (t.id === taskId ? { ...t, ...patch } : t))
+        .sort((a, b) => a.time.localeCompare(b.time)),
+    }));
+  }, []);
+
   const deleteTask = useCallback((taskId: string) => {
     setState((prev) => ({
       ...prev,
@@ -338,6 +352,13 @@ export function CadernoProvider({ children, initialState }: {
     },
     []
   );
+
+  const updateHabit = useCallback((habitId: string, patch: Partial<Omit<HabitItem, "id">>) => {
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => (h.id === habitId ? { ...h, ...patch } : h)),
+    }));
+  }, []);
 
   const deleteHabit = useCallback((habitId: string) => {
     setState((prev) => ({
@@ -411,6 +432,22 @@ export function CadernoProvider({ children, initialState }: {
     }));
   }, []);
 
+  const updateGoal = useCallback((goalId: string, patch: Partial<Omit<GoalItem, "id">>) => {
+    setState((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => {
+        if (g.id !== goalId) return g;
+        const nextTarget = patch.target !== undefined ? Math.max(1, patch.target) : g.target;
+        return {
+          ...g,
+          ...patch,
+          target: nextTarget,
+          current: Math.min(nextTarget, patch.current ?? g.current),
+        };
+      }),
+    }));
+  }, []);
+
   const deleteGoal = useCallback((goalId: string) => {
     setState((prev) => ({
       ...prev,
@@ -432,6 +469,13 @@ export function CadernoProvider({ children, initialState }: {
     },
     []
   );
+
+  const updateLibraryItem = useCallback((itemId: string, patch: Partial<Omit<LibraryItem, "id">>) => {
+    setState((prev) => ({
+      ...prev,
+      library: prev.library.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
+    }));
+  }, []);
 
   const deleteLibraryItem = useCallback((itemId: string) => {
     setState((prev) => ({
@@ -459,6 +503,20 @@ export function CadernoProvider({ children, initialState }: {
     setState((prev) => ({
       ...prev,
       spaces: prev.spaces.filter((s) => s.slug !== slug),
+    }));
+  }, []);
+
+  const importBackup = useCallback((backup: Omit<CadernoState, "user">) => {
+    setState((prev) => ({
+      ...prev,
+      tasks: backup.tasks,
+      habits: backup.habits,
+      ideas: backup.ideas,
+      goals: backup.goals,
+      library: backup.library,
+      spaces: backup.spaces,
+      conversations: backup.conversations,
+      focus: backup.focus,
     }));
   }, []);
 
@@ -627,10 +685,12 @@ export function CadernoProvider({ children, initialState }: {
       logout,
       toggleTask,
       addTask,
+      updateTask,
       deleteTask,
       updateFocusPriority,
       toggleHabit,
       addHabit,
+      updateHabit,
       deleteHabit,
       addIdea,
       togglePinIdea,
@@ -638,11 +698,14 @@ export function CadernoProvider({ children, initialState }: {
       deleteIdea,
       addGoal,
       incrementGoal,
+      updateGoal,
       deleteGoal,
       addLibraryItem,
+      updateLibraryItem,
       deleteLibraryItem,
       addSpace,
       deleteSpace,
+      importBackup,
       addChatMessage,
       createConversation,
       deleteConversation,
@@ -665,10 +728,12 @@ export function CadernoProvider({ children, initialState }: {
       logout,
       toggleTask,
       addTask,
+      updateTask,
       deleteTask,
       updateFocusPriority,
       toggleHabit,
       addHabit,
+      updateHabit,
       deleteHabit,
       addIdea,
       togglePinIdea,
@@ -676,11 +741,14 @@ export function CadernoProvider({ children, initialState }: {
       deleteIdea,
       addGoal,
       incrementGoal,
+      updateGoal,
       deleteGoal,
       addLibraryItem,
+      updateLibraryItem,
       deleteLibraryItem,
       addSpace,
       deleteSpace,
+      importBackup,
       addChatMessage,
       createConversation,
       deleteConversation,

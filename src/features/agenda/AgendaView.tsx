@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
-import type { TaskCategory } from "@/shared/types/domain";
-import { Badge, Button, Card, Checkbox } from "@/shared/ui";
+import type { AgendaTask, TaskCategory } from "@/shared/types/domain";
+import { Badge, Button, Card, Checkbox, Modal } from "@/shared/ui";
 import {
   addDays,
   formatFullDatePtBr,
@@ -25,13 +25,41 @@ const FILTER_OPTIONS: Array<{ value: CategoryFilter; label: string }> = [
 ];
 
 export function AgendaView() {
-  const { state, toggleTask, deleteTask } = useCaderno();
+  const { state, toggleTask, updateTask, deleteTask } = useCaderno();
   const [selectedDate, setSelectedDate] = useState<string>(getTodayISO());
   const [weekStart, setWeekStart] = useState<string>(() =>
     getWeekStartMonday(getTodayISO())
   );
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
   const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<AgendaTask | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editSubtitle, setEditSubtitle] = useState("");
+  const [editTime, setEditTime] = useState("09:00");
+  const [editDate, setEditDate] = useState(getTodayISO());
+  const [editCategory, setEditCategory] = useState<TaskCategory>("work");
+
+  const startEditTask = (task: AgendaTask) => {
+    setEditingTask(task);
+    setEditTitle(task.title);
+    setEditSubtitle(task.subtitle);
+    setEditTime(task.time);
+    setEditDate(task.date);
+    setEditCategory(task.category);
+  };
+
+  const handleSaveEditTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTask || !editTitle.trim()) return;
+    updateTask(editingTask.id, {
+      title: editTitle.trim(),
+      subtitle: editSubtitle.trim(),
+      time: editTime,
+      date: editDate,
+      category: editCategory,
+    });
+    setEditingTask(null);
+  };
 
   const weekDays = useMemo(() => getWeekDays(weekStart), [weekStart]);
   const weekRangeLabel = useMemo(
@@ -294,6 +322,15 @@ export function AgendaView() {
                           />
                           <button
                             type="button"
+                            onClick={() => startEditTask(task)}
+                            aria-label={`Editar tarefa ${task.title}`}
+                            title="Editar tarefa"
+                            className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => deleteTask(task.id)}
                             aria-label={`Excluir tarefa ${task.title}`}
                             title="Excluir tarefa"
@@ -376,6 +413,46 @@ export function AgendaView() {
         onClose={() => setNewTaskOpen(false)}
         defaultDate={selectedDate}
       />
+
+      <Modal open={editingTask !== null} onClose={() => setEditingTask(null)} title="Editar tarefa">
+        <form onSubmit={handleSaveEditTask} className="space-y-4">
+          <label className="block text-sm">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">Título</span>
+            <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">Detalhes</span>
+            <input value={editSubtitle} onChange={(e) => setEditSubtitle(e.target.value)} className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-sm">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">Data</span>
+              <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} required className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">Horário</span>
+              <input type="time" value={editTime} onChange={(e) => setEditTime(e.target.value)} required className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
+            </label>
+          </div>
+          <label className="block text-sm">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">
+              Categoria
+            </span>
+            <select
+              value={editCategory}
+              onChange={(e) => setEditCategory(e.target.value as TaskCategory)}
+              className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]"
+            >
+              <option value="work">Trabalho</option>
+              <option value="personal">Pessoal</option>
+            </select>
+          </label>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="secondary" onClick={() => setEditingTask(null)}>Cancelar</Button>
+            <Button type="submit" variant="primary">Salvar alterações</Button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

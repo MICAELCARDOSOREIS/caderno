@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Check, Trash2 } from "lucide-react";
+import { Check, Pencil, Trash2 } from "lucide-react";
 import { Badge, Button, Card } from "@/shared/ui";
 import type { GoalItem } from "@/shared/types/domain";
 import { GOAL_ROLE_COLOR, getGoalPercentage } from "../constants";
@@ -9,10 +9,11 @@ import { GOAL_ROLE_COLOR, getGoalPercentage } from "../constants";
 interface GoalCardProps {
   goal: GoalItem;
   onIncrement: (goalId: string) => void;
+  onEdit?: (goal: GoalItem) => void;
   onDelete?: (goalId: string) => void;
 }
 
-export function GoalCard({ goal, onIncrement, onDelete }: GoalCardProps) {
+export function GoalCard({ goal, onIncrement, onEdit, onDelete }: GoalCardProps) {
   const percent = getGoalPercentage(goal);
   const completed = goal.current >= goal.target;
   const roleColor = GOAL_ROLE_COLOR[goal.role];
@@ -23,17 +24,30 @@ export function GoalCard({ goal, onIncrement, onDelete }: GoalCardProps) {
       <div>
         <div className="flex items-center justify-between gap-2">
           <Badge role={goal.role}>{goal.badgeLabel}</Badge>
-          {onDelete ? (
-            <button
-              type="button"
-              onClick={() => onDelete(goal.id)}
-              aria-label={`Excluir meta ${goal.title}`}
-              title="Excluir meta"
-              className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : null}
+          <div className="flex items-center gap-1">
+            {onEdit ? (
+              <button
+                type="button"
+                onClick={() => onEdit(goal)}
+                aria-label={`Editar meta ${goal.title}`}
+                title="Editar meta"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+            {onDelete ? (
+              <button
+                type="button"
+                onClick={() => onDelete(goal.id)}
+                aria-label={`Excluir meta ${goal.title}`}
+                title="Excluir meta"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
         <h3 className="mt-4 text-lg font-semibold leading-snug text-[var(--text-dark-primary)]">
           {goal.title}
