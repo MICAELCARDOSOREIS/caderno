@@ -8,6 +8,7 @@ import type { ChatConversation, ChatMessage } from "@/shared/types/domain";
 
 interface ChatMessageListProps {
   conversation: ChatConversation | undefined;
+  pending?: boolean;
   onApplySuggestion: (
     conversationId: string,
     messageId: string,
@@ -24,13 +25,14 @@ const QUICK_PROMPTS = [
 
 export function ChatMessageList({
   conversation,
+  pending = false,
   onApplySuggestion,
   onQuickPrompt,
 }: ChatMessageListProps) {
   const log = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [conversation?.id, conversation?.messages.length]);
+  }, [conversation?.id, conversation?.messages.length, pending]);
 
   if (!conversation || conversation.messages.length === 0) {
     return (
@@ -147,6 +149,25 @@ export function ChatMessageList({
             </div>
           );
         })}
+
+        {pending ? (
+          <div
+            className="flex flex-col items-start"
+            aria-live="polite"
+            aria-label="Assistente pensando"
+          >
+            <div className="max-w-[85%] rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-4 py-3 text-sm text-[var(--text-dark-secondary)] md:max-w-[75%]">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex gap-1" aria-hidden="true">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--text-dark-secondary)]" />
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:150ms]" />
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:300ms]" />
+                </span>
+                <span>Pensando…</span>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
