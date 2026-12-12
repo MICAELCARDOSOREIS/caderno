@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { Trash2 } from "lucide-react";
 import { Badge, Button, Card, Checkbox } from "@/shared/ui";
 import { getTodayISO } from "@/shared/lib/date";
 import type { HabitItem } from "@/shared/types/domain";
@@ -8,9 +9,10 @@ import type { HabitItem } from "@/shared/types/domain";
 interface HabitCardProps {
   habit: HabitItem;
   onToggle: (habitId: string) => void;
+  onDelete?: (habitId: string) => void;
 }
 
-export function HabitCard({ habit, onToggle }: HabitCardProps) {
+export function HabitCard({ habit, onToggle, onDelete }: HabitCardProps) {
   const isCompleted = habit.completedToday;
   const today = getTodayISO();
   const dates = new Set(habit.dates ?? (isCompleted ? [today] : []));
@@ -36,7 +38,20 @@ export function HabitCard({ habit, onToggle }: HabitCardProps) {
           <h3 className="text-xl font-semibold text-[var(--text-dark-primary)]">
             {habit.title}
           </h3>
-          <Badge>{habit.frequency}</Badge>
+          <div className="flex items-center gap-1.5">
+            <Badge>{habit.frequency}</Badge>
+            {onDelete ? (
+              <button
+                type="button"
+                onClick={() => onDelete(habit.id)}
+                aria-label={`Excluir hábito ${habit.title}`}
+                title="Excluir hábito"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <p className="mt-2 text-sm text-[var(--text-dark-secondary)]">

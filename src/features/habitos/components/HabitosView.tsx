@@ -11,7 +11,7 @@ import { HabitCard } from "./HabitCard";
 import { NewHabitModal } from "./NewHabitModal";
 
 export function HabitosView() {
-  const { state, toggleHabit } = useCaderno();
+  const { state, toggleHabit, deleteHabit } = useCaderno();
   const [modalOpen, setModalOpen] = useState(false);
 
   const progress = useMemo(
@@ -65,7 +65,7 @@ export function HabitosView() {
             className="grid grid-cols-1 gap-4 md:grid-cols-2"
           >
             {state.habits.map((habit) => (
-              <HabitCard key={habit.id} habit={habit} onToggle={toggleHabit} />
+              <HabitCard key={habit.id} habit={habit} onToggle={toggleHabit} onDelete={deleteHabit} />
             ))}
           </section>
         )}

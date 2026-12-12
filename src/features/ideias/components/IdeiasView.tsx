@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { Badge, Button, Card } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
@@ -17,7 +17,7 @@ const FILTER_OPTIONS: { value: IdeaFilter; label: string }[] = [
 ];
 
 export function IdeiasView() {
-  const { state } = useCaderno();
+  const { state, deleteIdea } = useCaderno();
   const [list, setList] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<IdeaFilter>("all");
@@ -154,6 +154,7 @@ export function IdeiasView() {
                       key={idea.id}
                       idea={idea}
                       onOpen={() => setSelectedIdeaId(idea.id)}
+                      onDelete={() => deleteIdea(idea.id)}
                     />
                   ))}
                 </div>
@@ -174,6 +175,7 @@ export function IdeiasView() {
                       key={idea.id}
                       idea={idea}
                       onOpen={() => setSelectedIdeaId(idea.id)}
+                      onDelete={() => deleteIdea(idea.id)}
                     />
                   ))}
                 </div>
@@ -198,9 +200,11 @@ export function IdeiasView() {
 function PinnedIdeaCard({
   idea,
   onOpen,
+  onDelete,
 }: {
   idea: IdeaItem;
   onOpen: () => void;
+  onDelete: () => void;
 }) {
   return (
     <Card className="border-[var(--role-work)]/25 bg-[var(--role-work-bg)]/80 p-6">
@@ -220,14 +224,24 @@ function PinnedIdeaCard({
           </p>
         </div>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onOpen}
-          className="shrink-0 self-start sm:self-center"
-        >
-          Abrir ideia →
-        </Button>
+        <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onOpen}
+          >
+            Abrir ideia →
+          </Button>
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Excluir ideia ${idea.title}`}
+            title="Excluir ideia"
+            className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </Card>
   );
@@ -236,9 +250,11 @@ function PinnedIdeaCard({
 function RecentIdeaCard({
   idea,
   onOpen,
+  onDelete,
 }: {
   idea: IdeaItem;
   onOpen: () => void;
+  onDelete: () => void;
 }) {
   return (
     <Card className="flex min-h-[188px] flex-col justify-between p-5">
@@ -258,9 +274,20 @@ function RecentIdeaCard({
         <span className="text-xs text-[var(--text-dark-secondary)]">
           {idea.dateLabel}
         </span>
-        <Button variant="secondary" size="sm" onClick={onOpen}>
-          Abrir →
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button variant="secondary" size="sm" onClick={onOpen}>
+            Abrir →
+          </Button>
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Excluir ideia ${idea.title}`}
+            title="Excluir ideia"
+            className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </Card>
   );

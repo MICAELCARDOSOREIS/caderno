@@ -31,6 +31,78 @@ export const planSchema = z.array(actionSchema).min(1).max(8);
 export type Action = z.infer<typeof actionSchema>;
 export type Proposal = { action: Action; status?: "applied" | "dismissed"; error?: string };
 
+export type ActionRole = "focus" | "work" | "personal" | "habit";
+
+export interface ActionMeta {
+  role: ActionRole;
+  label: string;
+  title: string;
+  detail: string;
+  route: string;
+  routeLabel: string;
+  color: string;
+  bg: string;
+}
+
+const ROLE_COLORS: Record<ActionRole, { color: string; bg: string }> = {
+  focus: { color: "var(--role-focus)", bg: "#241B14" },
+  work: { color: "var(--role-work)", bg: "#162033" },
+  personal: { color: "var(--role-personal)", bg: "#201A2E" },
+  habit: { color: "var(--role-habit)", bg: "#15232B" },
+};
+
+export function getActionMeta(a: Action): ActionMeta {
+  const when = "date" in a ? a.date.split("-").reverse().join("/") : "";
+  const desc = "description" in a && a.description ? a.description : "";
+  const pick = (role: ActionRole, label: string, titleText: string, detail: string, route: string, routeLabel: string): ActionMeta => ({
+    role,
+    label,
+    title: titleText,
+    detail,
+    route,
+    routeLabel,
+    ...ROLE_COLORS[role],
+  });
+
+  switch (a.type) {
+    case "task": {
+      const role: ActionRole = a.category === "personal" ? "personal" : "work";
+      return pick(role, a.category === "personal" ? "Tarefa · Pessoal" : "Tarefa · Trabalho", a.title, [ `${when} às ${a.time}`, desc ].filter(Boolean).join(" · "), "/agenda", "Agenda");
+    }
+    case "reschedule":
+      return pick("work", "Reagendar tarefa", a.target, `Novo horário: ${when} às ${a.time}`, "/agenda", "Agenda");
+    case "complete":
+      return pick("work", a.done ? "Concluir tarefa" : "Reabrir tarefa", a.target, a.done ? "Marcar como concluída" : "Voltar para pendente", "/agenda", "Agenda");
+    case "focus":
+      return pick("focus", "Foco do Dia", a.title, desc || "Definir como prioridade principal", "/foco", "Foco do Dia");
+    case "habit":
+      return pick("habit", a.weekly ? "Hábito semanal" : "Hábito diário", a.title, desc || "Acompanhar constância", "/habitos", "Hábitos");
+    case "check":
+      return pick("habit", a.done ? "Check-in de hábito" : "Desmarcar hábito", a.target, `${when}`, "/habitos", "Hábitos");
+    case "idea": {
+      const role: ActionRole = a.category === "work" ? "work" : "personal";
+      return pick(role, a.category === "work" ? "Ideia · Trabalho" : "Ideia · Pessoal", a.title, desc || "Salvar em Ideias", "/ideias", "Ideias");
+    }
+    case "pin":
+      return pick("personal", a.pinned ? "Fixar ideia" : "Desafixar ideia", a.target, a.pinned ? "Destacar no topo" : "Remover destaque", "/ideias", "Ideias");
+    case "goal":
+      return pick("work", "Nova meta", a.title, [`Meta: ${a.total} ${a.unit}`, desc].filter(Boolean).join(" · "), "/metas", "Metas");
+    case "advance":
+      return pick("work", "Avançar meta", a.target, `Adicionar +${a.amount}`, "/metas", "Metas");
+    case "material": {
+      const role: ActionRole = a.kind === "Livro" ? "personal" : "work";
+      return pick(role, `Biblioteca · ${a.kind}`, a.title, [desc, a.url].filter(Boolean).join(" · ") || "Salvar material", "/biblioteca", "Biblioteca");
+    }
+    case "space": {
+      const icon = a.icon ?? "projetos";
+      const role: ActionRole = icon === "ideias" || icon === "leitura" ? "personal" : "work";
+      return pick(role, "Novo espaço", a.title, `Ícone: ${icon}`, "/hoje", "Espaços");
+    }
+    case "note":
+      return pick("work", `Nota em ${a.target}`, a.text, "Adicionar anotação ao espaço", "/hoje", "Espaços");
+  }
+}
+
 export function describeAction(a: Action) {
   const detail = "description" in a && a.description ? " · " + a.description : "";
   const when = "date" in a ? a.date.split("-").reverse().join("/") : "";

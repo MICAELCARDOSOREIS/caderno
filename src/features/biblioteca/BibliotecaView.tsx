@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import type { LibraryItem, SemanticRole } from "@/shared/types/domain";
@@ -29,7 +29,7 @@ const TYPE_ROLE_MAP: Record<LibraryItem["type"], SemanticRole> = {
 };
 
 export function BibliotecaView() {
-  const { state, addLibraryItem } = useCaderno();
+  const { state, addLibraryItem, deleteLibraryItem } = useCaderno();
   const [activeFilter, setActiveFilter] = useState<LibraryFilter>("Todos");
   const [searchQuery, setSearchQuery] = useState("");
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -199,13 +199,24 @@ export function BibliotecaView() {
                             {item.addedLabel}
                           </td>
                           <td className="py-4 pl-4 pr-6 text-right align-middle whitespace-nowrap">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => setSelectedItem(item)}
-                            >
-                              Abrir →
-                            </Button>
+                            <div className="inline-flex items-center gap-2">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setSelectedItem(item)}
+                              >
+                                Abrir →
+                              </Button>
+                              <button
+                                type="button"
+                                onClick={() => deleteLibraryItem(item.id)}
+                                aria-label={`Excluir material ${item.title}`}
+                                title="Excluir material"
+                                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

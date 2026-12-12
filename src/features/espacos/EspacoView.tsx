@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
@@ -56,7 +57,8 @@ const SPACE_META: Record<
 };
 
 export function EspacoView({ slug }: EspacoViewProps) {
-  const { state, updateNotes, changeSpaceIcon } = useCaderno();
+  const router = useRouter();
+  const { state, updateNotes, changeSpaceIcon, deleteSpace } = useCaderno();
   const space = state.spaces.find((item) => item.slug === slug);
   const notes = space?.notes ?? [];
   const setNotes = (update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => updateNotes(slug, update);
@@ -183,13 +185,29 @@ export function EspacoView({ slug }: EspacoViewProps) {
               </p>
             </div>
           </div>
-          <label className="flex items-center gap-2 text-sm text-[var(--text-dark-secondary)]">
-            Tipo
-            <select value={space.icon} className="rounded-xl border border-white/15 bg-[var(--surface-dark-card)] p-2 text-white"
-              onChange={event => changeSpaceIcon(slug, event.target.value as SpaceIconName)}>
-              {Object.entries(SPACE_META).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm text-[var(--text-dark-secondary)]">
+              Tipo
+              <select value={space.icon} className="rounded-xl border border-white/15 bg-[var(--surface-dark-card)] p-2 text-white"
+                onChange={event => changeSpaceIcon(slug, event.target.value as SpaceIconName)}>
+                {Object.entries(SPACE_META).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
+              </select>
+            </label>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                deleteSpace(slug);
+                router.push("/hoje");
+              }}
+              aria-label={`Excluir espaço ${space.name}`}
+              className="gap-1.5 text-[var(--role-urgent)]"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Excluir espaço</span>
+            </Button>
+          </div>
         </header>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

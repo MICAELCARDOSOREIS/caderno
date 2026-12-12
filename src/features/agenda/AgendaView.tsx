@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
@@ -25,7 +25,7 @@ const FILTER_OPTIONS: Array<{ value: CategoryFilter; label: string }> = [
 ];
 
 export function AgendaView() {
-  const { state, toggleTask } = useCaderno();
+  const { state, toggleTask, deleteTask } = useCaderno();
   const [selectedDate, setSelectedDate] = useState<string>(getTodayISO());
   const [weekStart, setWeekStart] = useState<string>(() =>
     getWeekStartMonday(getTodayISO())
@@ -260,7 +260,7 @@ export function AgendaView() {
                     return (
                       <li
                         key={task.id}
-                        className="grid grid-cols-[68px_1fr_56px] items-center gap-2 py-4"
+                        className="grid grid-cols-[68px_1fr_auto] items-center gap-2 py-4"
                       >
                         <span
                           className={`text-sm tabular-nums ${timeColor}`}
@@ -284,7 +284,7 @@ export function AgendaView() {
                           </p>
                         </div>
 
-                        <div className="flex justify-end">
+                        <div className="flex items-center justify-end gap-2">
                           <Checkbox
                             checked={task.completed}
                             onChange={() => toggleTask(task.id)}
@@ -292,6 +292,15 @@ export function AgendaView() {
                               task.completed ? "pendente" : "concluída"
                             }`}
                           />
+                          <button
+                            type="button"
+                            onClick={() => deleteTask(task.id)}
+                            aria-label={`Excluir tarefa ${task.title}`}
+                            title="Excluir tarefa"
+                            className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         </div>
                       </li>
                     );

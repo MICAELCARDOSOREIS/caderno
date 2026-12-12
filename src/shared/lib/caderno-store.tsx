@@ -27,7 +27,17 @@ import type {
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 
 import { getShortDateLabel, getTodayISO } from "@/shared/lib/date";
-import { applyAction } from "@/shared/lib/assistant-actions";
+import { applyAction, type ActionRole } from "@/shared/lib/assistant-actions";
+
+export interface ActionCue {
+  id: string;
+  label: string;
+  detail: string;
+  role: ActionRole;
+  color: string;
+  route: string;
+  routeLabel: string;
+}
 
 type Snapshot = { state: CadernoState; revision: number };
 const headers = { "Content-Type": "application/json" };
@@ -44,27 +54,37 @@ export interface CadernoContextValue {
   hydrated: boolean;
   syncStatus: SyncStatus;
   revertUnsaved: () => void;
+  actionCue: ActionCue | null;
+  triggerActionCue: (cue: Omit<ActionCue, "id">) => void;
+  clearActionCue: () => void;
   login: (email: string, password: string, name?: string) => Promise<void>;
   changeSpaceIcon: (slug: string, icon: SpaceIconName) => void;
   updateNotes: (slug: string, update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => void;
   logout: () => void;
   toggleTask: (taskId: string) => void;
   addTask: (input: Omit<AgendaTask, "id" | "completed">) => void;
+  deleteTask: (taskId: string) => void;
   updateFocusPriority: (priorityTitle: string, priorityDescription: string) => void;
   toggleHabit: (habitId: string) => void;
   addHabit: (input: Omit<HabitItem, "id" | "completedToday">) => void;
+  deleteHabit: (habitId: string) => void;
   addIdea: (input: Omit<IdeaItem, "id" | "dateLabel">) => void;
   togglePinIdea: (ideaId: string) => void;
   updateIdea: (ideaId: string, patch: Partial<IdeaItem>) => void;
+  deleteIdea: (ideaId: string) => void;
   addGoal: (input: Omit<GoalItem, "id">) => void;
   incrementGoal: (goalId: string) => void;
+  deleteGoal: (goalId: string) => void;
   addLibraryItem: (input: Omit<LibraryItem, "id" | "addedLabel">) => void;
+  deleteLibraryItem: (itemId: string) => void;
   addSpace: (name: string, icon: SpaceIconName) => CustomSpace;
+  deleteSpace: (slug: string) => void;
   addChatMessage: (
     conversationId: string,
     message: Omit<ChatMessage, "id">
   ) => void;
   createConversation: (title: string) => string;
+  deleteConversation: (conversationId: string) => void;
   markSuggestionApplied: (conversationId: string, messageId: string) => void;
   applyProposal: (conversationId: string, messageId: string, index: number) => void;
   dismissProposal: (conversationId: string, messageId: string, index: number) => void;
@@ -91,7 +111,9 @@ export function CadernoProvider({ children, initialState }: {
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
+  const [actionCue, setActionCue] = useState<ActionCue | null>(null);
   const [retry, setRetry] = useState(0);
+  const cueTimer = useRef<number | null>(null);
   const current = useRef({ state, revision: 0 });
   const pending = useRef(Promise.resolve());
   const channel = useRef<BroadcastChannel | null>(null);
@@ -110,6 +132,23 @@ export function CadernoProvider({ children, initialState }: {
     setState(current.current.state);
     setSaveError("");
     setSyncStatus("idle");
+  }, []);
+
+  const clearActionCue = useCallback(() => {
+    if (cueTimer.current) {
+      window.clearTimeout(cueTimer.current);
+      cueTimer.current = null;
+    }
+    setActionCue(null);
+  }, []);
+
+  const triggerActionCue = useCallback((cue: Omit<ActionCue, "id">) => {
+    if (cueTimer.current) window.clearTimeout(cueTimer.current);
+    setActionCue({ ...cue, id: `cue-${Date.now()}` });
+    cueTimer.current = window.setTimeout(() => {
+      setActionCue(null);
+      cueTimer.current = null;
+    }, 3600);
   }, []);
 
   useEffect(() => {
@@ -251,6 +290,13 @@ export function CadernoProvider({ children, initialState }: {
     []
   );
 
+  const deleteTask = useCallback((taskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.filter((t) => t.id !== taskId),
+    }));
+  }, []);
+
   const updateFocusPriority = useCallback(
     (priorityTitle: string, priorityDescription: string) => {
       setState((prev) => ({
@@ -293,6 +339,13 @@ export function CadernoProvider({ children, initialState }: {
     []
   );
 
+  const deleteHabit = useCallback((habitId: string) => {
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.filter((h) => h.id !== habitId),
+    }));
+  }, []);
+
   const addIdea = useCallback(
     (input: Omit<IdeaItem, "id" | "dateLabel">) => {
       const newIdea: IdeaItem = {
@@ -329,6 +382,13 @@ export function CadernoProvider({ children, initialState }: {
     []
   );
 
+  const deleteIdea = useCallback((ideaId: string) => {
+    setState((prev) => ({
+      ...prev,
+      ideas: prev.ideas.filter((i) => i.id !== ideaId),
+    }));
+  }, []);
+
   const addGoal = useCallback((input: Omit<GoalItem, "id">) => {
     const newGoal: GoalItem = {
       ...input,
@@ -351,6 +411,13 @@ export function CadernoProvider({ children, initialState }: {
     }));
   }, []);
 
+  const deleteGoal = useCallback((goalId: string) => {
+    setState((prev) => ({
+      ...prev,
+      goals: prev.goals.filter((g) => g.id !== goalId),
+    }));
+  }, []);
+
   const addLibraryItem = useCallback(
     (input: Omit<LibraryItem, "id" | "addedLabel">) => {
       const newItem: LibraryItem = {
@@ -366,6 +433,13 @@ export function CadernoProvider({ children, initialState }: {
     []
   );
 
+  const deleteLibraryItem = useCallback((itemId: string) => {
+    setState((prev) => ({
+      ...prev,
+      library: prev.library.filter((item) => item.id !== itemId),
+    }));
+  }, []);
+
   const addSpace = useCallback((name: string, icon: SpaceIconName) => {
     const baseSlug = slugify(name) || "espaco";
     const space: CustomSpace = {
@@ -379,6 +453,13 @@ export function CadernoProvider({ children, initialState }: {
       spaces: [...prev.spaces, space],
     }));
     return space;
+  }, []);
+
+  const deleteSpace = useCallback((slug: string) => {
+    setState((prev) => ({
+      ...prev,
+      spaces: prev.spaces.filter((s) => s.slug !== slug),
+    }));
   }, []);
 
   const addChatMessage = useCallback(
@@ -414,6 +495,13 @@ export function CadernoProvider({ children, initialState }: {
       ],
     }));
     return id;
+  }, []);
+
+  const deleteConversation = useCallback((conversationId: string) => {
+    setState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.filter((c) => c.id !== conversationId),
+    }));
   }, []);
 
   const markSuggestionApplied = useCallback(
@@ -530,24 +618,34 @@ export function CadernoProvider({ children, initialState }: {
       hydrated,
       syncStatus,
       revertUnsaved,
+      actionCue,
+      triggerActionCue,
+      clearActionCue,
       login,
       changeSpaceIcon,
       updateNotes,
       logout,
       toggleTask,
       addTask,
+      deleteTask,
       updateFocusPriority,
       toggleHabit,
       addHabit,
+      deleteHabit,
       addIdea,
       togglePinIdea,
       updateIdea,
+      deleteIdea,
       addGoal,
       incrementGoal,
+      deleteGoal,
       addLibraryItem,
+      deleteLibraryItem,
       addSpace,
+      deleteSpace,
       addChatMessage,
       createConversation,
+      deleteConversation,
       markSuggestionApplied,
       applyProposal,
       dismissProposal,
@@ -558,24 +656,34 @@ export function CadernoProvider({ children, initialState }: {
       hydrated,
       syncStatus,
       revertUnsaved,
+      actionCue,
+      triggerActionCue,
+      clearActionCue,
       login,
       changeSpaceIcon,
       updateNotes,
       logout,
       toggleTask,
       addTask,
+      deleteTask,
       updateFocusPriority,
       toggleHabit,
       addHabit,
+      deleteHabit,
       addIdea,
       togglePinIdea,
       updateIdea,
+      deleteIdea,
       addGoal,
       incrementGoal,
+      deleteGoal,
       addLibraryItem,
+      deleteLibraryItem,
       addSpace,
+      deleteSpace,
       addChatMessage,
       createConversation,
+      deleteConversation,
       markSuggestionApplied,
       applyProposal,
       dismissProposal,

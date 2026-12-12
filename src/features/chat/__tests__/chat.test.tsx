@@ -252,4 +252,30 @@ describe("F11 — Chat IA (/chat)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(screen.getByText("Descartado")).toBeInTheDocument();
   });
+
+  it("permite fechar o painel de conversas, limpar busca, apagar conversa e anexar link", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ content: "Link recebido!", actions: [] })));
+    renderChatWithProvider();
+
+    const searchInput = screen.getByLabelText("Pesquisar conversas");
+    fireEvent.change(searchInput, { target: { value: "Roteiro" } });
+    fireEvent.click(screen.getByRole("button", { name: "Limpar pesquisa" }));
+    expect(searchInput).toHaveValue("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Apagar conversa Lista de leituras" }));
+    expect(screen.queryByText("Lista de leituras")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar conversas" }));
+    expect(screen.getByRole("button", { name: "Abrir conversas" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir conversas" }));
+    expect(screen.getByLabelText("Pesquisar conversas")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Anexar link" }));
+    fireEvent.change(screen.getByLabelText("URL do link"), { target: { value: "https://exemplo.com/artigo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
+    expect(screen.getByText("https://exemplo.com/artigo")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByText("[Link: https://exemplo.com/artigo]")).toBeInTheDocument();
+  });
 });

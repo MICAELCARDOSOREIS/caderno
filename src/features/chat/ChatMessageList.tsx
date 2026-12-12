@@ -1,11 +1,34 @@
 "use client";
 
 import React from "react";
-import { CalendarPlus, Check, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, Calendar, CalendarPlus, Check, CheckSquare, Flame, FolderPlus, Lightbulb, Target, X } from "lucide-react";
 import { Badge, Button } from "@/shared/ui";
 import { getCategoryLabel } from "@/shared/lib/caderno-store";
-import { describeAction } from "@/shared/lib/assistant-actions";
+import { getActionMeta, type ActionRole } from "@/shared/lib/assistant-actions";
 import type { ChatConversation, ChatMessage } from "@/shared/types/domain";
+
+function ActionIcon({ type }: { type: string }) {
+  switch (type) {
+    case "focus": return <Flame className="h-3.5 w-3.5" aria-hidden="true" />;
+    case "habit":
+    case "check": return <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />;
+    case "idea":
+    case "pin": return <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />;
+    case "goal":
+    case "advance": return <Target className="h-3.5 w-3.5" aria-hidden="true" />;
+    case "material": return <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />;
+    case "space":
+    case "note": return <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />;
+    default: return <Calendar className="h-3.5 w-3.5" aria-hidden="true" />;
+  }
+}
+
+const ROLE_BORDER: Record<ActionRole, string> = {
+  focus: "border-[var(--role-focus)]/40",
+  work: "border-[var(--role-work)]/40",
+  personal: "border-[var(--role-personal)]/40",
+  habit: "border-[var(--role-habit)]/40",
+};
 
 interface ChatMessageListProps {
   conversation: ChatConversation | undefined;
@@ -16,6 +39,7 @@ interface ChatMessageListProps {
     suggestedTask: NonNullable<ChatMessage["suggestedTask"]>
   ) => void;
   onApplyProposal?: (conversationId: string, messageId: string, index: number) => void;
+  onApplyAndOpenProposal?: (conversationId: string, messageId: string, index: number) => void;
   onDismissProposal?: (conversationId: string, messageId: string, index: number) => void;
   onQuickPrompt: (prompt: string) => void;
 }
@@ -31,6 +55,7 @@ export function ChatMessageList({
   pending = false,
   onApplySuggestion,
   onApplyProposal,
+  onApplyAndOpenProposal,
   onDismissProposal,
   onQuickPrompt,
 }: ChatMessageListProps) {
@@ -148,55 +173,91 @@ export function ChatMessageList({
                 ) : null}
 
                 {message.proposals?.length ? (
-                  <div className="mt-3 space-y-2">
-                    {message.proposals.map((proposal, index) => (
-                      <div
-                        key={index}
-                        className="rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-3"
-                      >
-                        <p className="text-xs font-medium text-[var(--text-dark-primary)]">
-                          {describeAction(proposal.action)}
-                        </p>
-                        {proposal.error ? (
-                          <p role="alert" className="mt-1.5 text-xs text-[var(--role-urgent)]">
-                            {proposal.error}
+                  <div className="mt-3 space-y-2.5">
+                    {message.proposals.map((proposal, index) => {
+                      const meta = getActionMeta(proposal.action);
+                      return (
+                        <div
+                          key={index}
+                          style={{
+                            backgroundColor: meta.bg,
+                            borderLeftColor: meta.color,
+                          }}
+                          className={`rounded-xl border border-l-4 ${ROLE_BORDER[meta.role]} p-3.5 transition-colors`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              style={{ color: meta.color }}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.04em]"
+                            >
+                              <ActionIcon type={proposal.action.type} />
+                              <span>{meta.label}</span>
+                            </span>
+                            <span className="text-[11px] text-[var(--text-dark-secondary)]">
+                              {meta.routeLabel}
+                            </span>
+                          </div>
+
+                          <p className="mt-1.5 text-sm font-semibold text-[var(--text-dark-primary)]">
+                            {meta.title}
                           </p>
-                        ) : null}
-                        <div className="mt-2.5 flex flex-wrap gap-2">
-                          {proposal.status === "applied" ? (
-                            <Button type="button" variant="secondary" size="sm" disabled className="gap-1.5 opacity-80">
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Aplicado</span>
-                            </Button>
-                          ) : proposal.status === "dismissed" ? (
-                            <span className="text-xs text-[var(--text-dark-secondary)]">Descartado</span>
-                          ) : (
-                            <>
-                              <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                onClick={() => onApplyProposal?.(conversation.id, message.id, index)}
-                                className="gap-1.5"
-                              >
+                          {meta.detail ? (
+                            <p className="tabular-nums mt-0.5 text-xs text-[var(--text-dark-secondary)]">
+                              {meta.detail}
+                            </p>
+                          ) : null}
+
+                          {proposal.error ? (
+                            <p role="alert" className="mt-2 text-xs text-[var(--role-urgent)]">
+                              {proposal.error}
+                            </p>
+                          ) : null}
+
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            {proposal.status === "applied" ? (
+                              <Button type="button" variant="secondary" size="sm" disabled className="gap-1.5 opacity-85">
                                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Aplicar</span>
+                                <span>Aplicado</span>
                               </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => onDismissProposal?.(conversation.id, message.id, index)}
-                                className="gap-1.5"
-                              >
-                                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Descartar</span>
-                              </Button>
-                            </>
-                          )}
+                            ) : proposal.status === "dismissed" ? (
+                              <span className="text-xs text-[var(--text-dark-muted)]">Descartado</span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  style={{ backgroundColor: meta.color }}
+                                  onClick={() => onApplyProposal?.(conversation.id, message.id, index)}
+                                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#111111] transition-opacity hover:opacity-90 cursor-pointer"
+                                >
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Aplicar</span>
+                                </button>
+                                {onApplyAndOpenProposal ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onApplyAndOpenProposal(conversation.id, message.id, index)}
+                                    className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-dark-primary)] transition-colors hover:bg-[var(--surface-dark-elevated)] cursor-pointer"
+                                  >
+                                    <span>Aplicar e abrir</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                ) : null}
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => onDismissProposal?.(conversation.id, message.id, index)}
+                                  className="gap-1"
+                                >
+                                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Descartar</span>
+                                </Button>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : null}
               </div>
