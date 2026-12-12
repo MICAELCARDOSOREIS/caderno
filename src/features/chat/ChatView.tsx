@@ -2,7 +2,7 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, FileText, History, Link2, PanelLeftOpen, Paperclip, Plus, X } from "lucide-react";
+import { ArrowUp, FileText, History, Link2, PanelLeftOpen, Paperclip, X } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getActionMeta } from "@/shared/lib/assistant-actions";
@@ -454,16 +454,6 @@ export function ChatView() {
                 onSubmit={handleSubmit}
                 className="relative flex items-center gap-1 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2 focus-within:border-[var(--text-dark-secondary)]"
               >
-                <button
-                  type="button"
-                  onClick={handleNewConversation}
-                  aria-label="Iniciar nova conversa"
-                  title="Nova conversa"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                </button>
-
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
