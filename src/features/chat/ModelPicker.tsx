@@ -58,7 +58,9 @@ export function ModelPicker({ value, custom, onChange }: Props) {
         className="inline-flex min-h-10 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-sm font-medium hover:bg-[var(--surface-dark-elevated)]"
       >
         <span className="truncate">
-          {value === "local" ? "Ajuda local" : selected?.label}
+          {value === "local"
+            ? "Ajuda local"
+            : selected?.label ?? (value.startsWith("custom:") ? "Meu modelo" : chatModels.ultra.label)}
         </span>
         <ChevronDown size={16} className="shrink-0" aria-hidden />
       </button>

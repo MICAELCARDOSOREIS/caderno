@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Modal, RichTextContent } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
+import { getSavedChatModel } from "@/shared/lib/chat-models";
 import { getTodayISO } from "@/shared/lib/date";
 import type { LibraryItem } from "@/shared/types/domain";
 import styles from "./library.module.css";
@@ -92,6 +93,7 @@ export function Study({
         headers: {
           "Content-Type": "application/json",
           "X-Caderno-Context": "library",
+          "X-Caderno-Model": getSavedChatModel(),
         },
         body: JSON.stringify([
           {
@@ -107,12 +109,16 @@ export function Study({
           },
         ]),
       });
-      if (!response.ok)
+      if (!response.ok) {
+        const waitSec = Number(response.headers.get("Retry-After"));
         throw Error(
           response.status === 429
-            ? "Cota atingida. Tente novamente em instantes."
+            ? waitSec > 0
+              ? `Cota atingida. Tente novamente em ${waitSec}s.`
+              : "Cota atingida. Tente novamente em instantes."
             : "Falha ao consultar o Chat. Tente novamente.",
         );
+      }
       const data = await response.json();
       if (data.local || !data.content)
         throw Error(

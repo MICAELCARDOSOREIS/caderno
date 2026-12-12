@@ -2,14 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Loader2, Send, Sparkles, X } from "lucide-react";
+import { chatModels, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
 import { RichTextContent } from "@/shared/ui";
 
 const QUICK_ACTIONS = [
+  {
+    label: "Ajeitar tudo",
+    instruction:
+      "Transforme este texto livre em um documento bem estruturado, corrigindo ortografia e pontuação, dividindo em seções claras com títulos (##) e listas objetivas quando útil, mantendo 100% das ideias originais.",
+  },
+  {
+    label: "Estilo TCC",
+    instruction:
+      "Reescreva em tom acadêmico/profissional (estilo TCC), com títulos numerados (## 1. Introdução, etc.), parágrafos coesos, correção gramatical e zero clichês.",
+  },
   { label: "Melhorar", instruction: "Melhore a clareza, fluidez e gramática do texto mantendo o sentido original." },
   { label: "Resumir", instruction: "Resuma os pontos principais de forma objetiva com tópicos." },
-  { label: "Expandir", instruction: "Expanda e aprofunde o texto com mais detalhes e exemplos práticos." },
   { label: "Corrigir", instruction: "Corrija ortografia, pontuação e concordância sem alterar o estilo." },
-  { label: "Tópicos", instruction: "Organize o conteúdo em uma lista estruturada de tópicos em Markdown." },
   { label: "Continuar", instruction: "Continue escrevendo a partir do final do texto mantendo o mesmo tom e tema." },
 ] as const;
 
@@ -18,6 +27,7 @@ interface ReaderAiPanelProps {
   content: string;
   selectedText: string;
   editable: boolean;
+  autoInstruction?: { id: number; instruction: string } | null;
   onReplaceSelection?: (text: string) => void;
   onReplaceAll?: (text: string) => void;
   onInsert?: (text: string) => void;
@@ -29,6 +39,7 @@ export function ReaderAiPanel({
   content,
   selectedText,
   editable,
+  autoInstruction,
   onReplaceSelection,
   onReplaceAll,
   onInsert,
@@ -39,9 +50,31 @@ export function ReaderAiPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [model, setModel] = useState("ultra");
+  const [customModels, setCustomModels] = useState<{ id: string; label: string; modelId: string }[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const lastAutoId = useRef<number | null>(null);
+
+  useEffect(() => {
+    setModel(getSavedChatModel());
+    if (process.env.NODE_ENV === "test") return;
+    fetch("/api/ai-config", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.models)) setCustomModels(data.models);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (autoInstruction && autoInstruction.id !== lastAutoId.current) {
+      lastAutoId.current = autoInstruction.id;
+      void runInstruction(autoInstruction.instruction);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoInstruction]);
 
   const hasSelection = selectedText.trim().length > 0;
   const targetText = (hasSelection ? selectedText : content).slice(0, 18000);
@@ -70,6 +103,7 @@ export function ReaderAiPanel({
         headers: {
           "Content-Type": "application/json",
           "X-Caderno-Context": "library",
+          "X-Caderno-Model": model,
         },
         body: JSON.stringify([{ role: "user", content: fullPrompt }]),
       });
@@ -80,7 +114,9 @@ export function ReaderAiPanel({
             ? waitSec > 0
               ? `Cota atingida. Tente novamente em ${waitSec}s.`
               : "Cota atingida. Tente novamente em instantes."
-            : "Não foi possível consultar a IA. Verifique suas configurações ou tente novamente.",
+            : response.status === 502
+              ? "O provedor de IA não respondeu (502). Troque o modelo acima ou confira Configurações → Modelos de IA."
+              : "Não foi possível consultar a IA. Verifique suas configurações ou tente novamente.",
         );
       }
       const data = (await response.json()) as { content?: string };
@@ -103,7 +139,7 @@ export function ReaderAiPanel({
   return (
     <aside
       aria-label="Assistente de IA do editor"
-      className="flex h-full min-h-[20rem] w-full flex-col border-t border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] lg:w-[24rem] lg:shrink-0 lg:border-l lg:border-t-0"
+      className="flex max-h-[45dvh] w-full flex-col border-t border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] md:h-full md:max-h-none md:w-[22rem] md:shrink-0 md:border-l md:border-t-0"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--surface-dark-border)] px-4 py-3">
         <div className="flex items-center gap-2">
@@ -121,6 +157,37 @@ export function ReaderAiPanel({
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm">
+        <label className="block space-y-1 text-xs text-[var(--text-dark-secondary)]">
+          <span>Modelo de IA</span>
+          <select
+            aria-label="Modelo de IA"
+            value={model}
+            onChange={(e) => {
+              const next = e.target.value;
+              setModel(next);
+              saveChatModel(next);
+            }}
+            className="w-full cursor-pointer rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-2.5 py-2 text-xs text-[var(--text-dark-primary)]"
+          >
+            {customModels.length > 0 && (
+              <optgroup label="Meus modelos">
+                {customModels.map((m) => (
+                  <option key={m.id} value={"custom:" + m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="NVIDIA">
+              {Object.entries(chatModels).map(([key, m]) => (
+                <option key={key} value={key}>
+                  {m.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+
         <div className="space-y-2">
           <p className="text-xs text-[var(--text-dark-secondary)]">
             {hasSelection

@@ -8,7 +8,7 @@ import { useCaderno } from "@/shared/lib/caderno-store";
 import { getActionMeta } from "@/shared/lib/assistant-actions";
 import { getTodayISO } from "@/shared/lib/date";
 import type { ChatMessage } from "@/shared/types/domain";
-import { chatLimit } from "@/shared/lib/chat-models";
+import { chatLimit, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
 import styles from "./chat.module.css";
 import { Dictation } from "./Dictation";
 import { ChatMessageList } from "./ChatMessageList";
@@ -18,12 +18,11 @@ import { ModelPicker } from "./ModelPicker";
 import { SlidesPreviewModal } from "./SlidesPreviewModal";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
 import {
-  buildConversationPdfHtml,
   downloadTextFile,
   parseContentToSlides,
-  printHtmlAsPdf,
   type SlideItem,
 } from "./exportArtifacts";
+import { downloadConversationPdf } from "@/shared/lib/pdf-generator";
 
 const SLASH_COMMANDS = [
   { cmd: "/plano", label: "Plano de 7 dias", template: "Monte um plano de 7 dias com sessões diárias às 19:00 para " },
@@ -90,6 +89,7 @@ export function ChatView() {
   }, [draft]);
 
   React.useEffect(() => {
+    setRemoteModel(getSavedChatModel());
     try {
       const prefill = sessionStorage.getItem("caderno-chat-prefill");
       if (prefill) {
@@ -387,7 +387,10 @@ export function ChatView() {
               <ModelPicker value={help ? "local" : remoteModel} custom={customModels}
                 onChange={key => {
                   setHelp(key === "local");
-                  if (key !== "local") setRemoteModel(key);
+                  if (key !== "local") {
+                    setRemoteModel(key);
+                    saveChatModel(key);
+                  }
                   setIncludeDay(false);
                   setHistoryOpen(false);
                 }} />
@@ -426,14 +429,13 @@ export function ChatView() {
                   <button
                     type="button"
                     onClick={() => {
-                      const html = buildConversationPdfHtml(
+                      downloadConversationPdf(
                         activeConversation.title,
                         activeConversation.messages
                       );
-                      printHtmlAsPdf(html);
                     }}
-                    aria-label="Exportar conversa em PDF"
-                    title="Salvar conversa em PDF"
+                    aria-label="Baixar conversa em PDF"
+                    title="Baixar conversa em PDF"
                     className="inline-flex min-h-9 items-center gap-2 px-3 text-xs hover:bg-[var(--surface-dark-elevated)] text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
                   >
                     <Printer className="h-3.5 w-3.5" aria-hidden="true" />
@@ -466,14 +468,22 @@ export function ChatView() {
               inputRef.current?.focus();
             }}
             onCreateSlides={(content) => {
-              const title = activeConversation?.title || "Apresentação";
+              const rawTitle = activeConversation?.title;
+              const title =
+                rawTitle && rawTitle !== "Nova conversa"
+                  ? rawTitle
+                  : "Apresentação";
               setSlidesDeck({
                 title,
                 slides: parseContentToSlides(title, content),
               });
             }}
             onCreateDocument={(content) => {
-              const title = activeConversation?.title || "Documento";
+              const rawTitle = activeConversation?.title;
+              const title =
+                rawTitle && rawTitle !== "Nova conversa"
+                  ? rawTitle
+                  : "Documento";
               setDocPreview({ title, content });
             }}
           />
