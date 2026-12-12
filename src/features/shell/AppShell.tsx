@@ -19,7 +19,6 @@ import {
   Target,
   LogOut, KeyRound, PanelLeft,
   Menu,
-  MousePointer2,
   X,
 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
@@ -73,7 +72,6 @@ export function AppShell({
   const [remindersOn, setRemindersOn] = useState(false);
   const notifiedTasks = useRef<Set<string>>(new Set());
   const prevFocusStatus = useRef(focusStatus);
-  const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     try {
@@ -146,27 +144,6 @@ export function AppShell({
     try { localStorage.setItem("caderno-reminders", next ? "on" : "off"); } catch { /* Preferência opcional */ }
   };
 
-  useEffect(() => {
-    if (!actionCue) {
-      setCursorPos(null);
-      return;
-    }
-    const startX = Math.round(window.innerWidth * 0.56);
-    const startY = Math.round(window.innerHeight * 0.62);
-    setCursorPos({ x: startX, y: startY });
-
-    const raf = window.requestAnimationFrame(() => {
-      const target = document.querySelector(`aside.app-nav a[href="${actionCue.route}"]`);
-      if (target) {
-        const rect = target.getBoundingClientRect();
-        setCursorPos({ x: Math.round(rect.left + rect.width - 20), y: Math.round(rect.top + rect.height / 2) });
-      } else {
-        setCursorPos({ x: 24, y: 84 });
-      }
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [actionCue]);
-
   const [recovery, setRecovery] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -227,10 +204,8 @@ export function AppShell({
           title="Busca rápida (Ctrl+K)"
           className="mb-3 flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
         >
-          <span className="flex items-center gap-2 truncate">
-            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">Busca rápida</span>
-          </span>
+          <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1 truncate text-left">Busca rápida</span>
           <kbd className="hidden rounded border border-[var(--surface-dark-border)] px-1.5 py-0.5 text-[10px] sm:inline">Ctrl+K</kbd>
         </button>
         {[NAV_ITEMS, spaces].map((group, index) => (
@@ -386,51 +361,35 @@ export function AppShell({
           key={actionCue.id}
           role="status"
           aria-live="polite"
-          style={{
-            left: cursorPos ? `${cursorPos.x}px` : "56vw",
-            top: cursorPos ? `${cursorPos.y}px` : "62vh",
-            transition: "left 750ms cubic-bezier(0.22, 1, 0.36, 1), top 750ms cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
-          className="fixed z-50 flex items-start gap-2"
+          style={{ borderLeftColor: actionCue.color }}
+          className="fixed bottom-5 right-5 z-50 flex w-[calc(100vw-2.5rem)] max-w-xs items-start gap-2.5 rounded-2xl border border-l-4 border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-3.5 text-xs text-[var(--text-dark-primary)] shadow-xl"
         >
-          <span
-            aria-hidden="true"
-            style={{ color: actionCue.color, filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.65))" }}
-            className="-mt-1 -ml-1 shrink-0"
-          >
-            <MousePointer2 className="h-6 w-6 fill-current" />
-          </span>
-          <div
-            style={{ borderColor: actionCue.color }}
-            className="action-cue-float flex max-w-[16rem] items-start gap-2 rounded-2xl border bg-[var(--surface-dark-card)] p-3 text-xs text-[var(--text-dark-primary)] shadow-xl"
-          >
-            <div className="min-w-0 flex-1">
-              <p style={{ color: actionCue.color }} className="font-semibold">
-                {actionCue.label}
-              </p>
-              <p className="mt-0.5 truncate text-[var(--text-dark-secondary)]">
-                {actionCue.detail}
-              </p>
-              {pathname !== actionCue.route && (
-                <Link
-                  href={actionCue.route}
-                  onClick={clearActionCue}
-                  style={{ color: actionCue.color }}
-                  className="mt-1.5 inline-block font-medium underline underline-offset-4 hover:opacity-80"
-                >
-                  Ver em {actionCue.routeLabel} →
-                </Link>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={clearActionCue}
-              aria-label="Fechar aviso"
-              className="rounded-full p-1 text-[var(--text-dark-secondary)] hover:text-white cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-[var(--text-dark-primary)]">
+              {actionCue.label}
+            </p>
+            <p className="mt-0.5 truncate text-[var(--text-dark-secondary)]">
+              {actionCue.detail}
+            </p>
+            {pathname !== actionCue.route && (
+              <Link
+                href={actionCue.route}
+                onClick={clearActionCue}
+                style={{ color: actionCue.color }}
+                className="mt-2 inline-block font-medium underline underline-offset-4 hover:opacity-80"
+              >
+                Ver em {actionCue.routeLabel} →
+              </Link>
+            )}
           </div>
+          <button
+            type="button"
+            onClick={clearActionCue}
+            aria-label="Fechar aviso"
+            className="rounded-full p-1 text-[var(--text-dark-secondary)] hover:text-white cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
     </div>
