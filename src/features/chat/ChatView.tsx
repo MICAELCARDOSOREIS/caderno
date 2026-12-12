@@ -26,6 +26,8 @@ export function ChatView() {
     createConversation,
     addTask,
     markSuggestionApplied,
+    applyProposal,
+    dismissProposal,
   } = useCaderno();
 
   const [selectedId, setSelectedId] = useState<string>(
@@ -139,7 +141,9 @@ export function ChatView() {
       } else {
         addChatMessage(targetId, {
           sender: "assistant", content: data.content,
-          suggestedTask: data.suggestedTask, timestamp: formatNowTime(),
+          suggestedTask: data.suggestedTask,
+          proposals: data.proposals,
+          timestamp: formatNowTime(),
         });
       }
     } catch {
@@ -230,6 +234,8 @@ export function ChatView() {
             conversation={activeConversation}
             pending={pending}
             onApplySuggestion={handleApplySuggestion}
+            onApplyProposal={applyProposal}
+            onDismissProposal={dismissProposal}
             onQuickPrompt={(prompt) => sendMessageText(prompt)}
           />
 

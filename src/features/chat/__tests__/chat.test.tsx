@@ -208,4 +208,48 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(await screen.findByText("Blocos prontos!")).toBeInTheDocument();
     expect(screen.queryByText("Pensando…")).not.toBeInTheDocument();
   });
+
+  it("exibe e aplica propostas de ações do assistente de forma otimista", async () => {
+    const provider = vi.fn().mockResolvedValue(
+      Response.json({
+        content: "Confira as duas sugestões.",
+        proposals: [
+          {
+            action: {
+              type: "task",
+              title: "Bloco de estudo",
+              date: "2026-12-12",
+              time: "15:00",
+              category: "personal",
+            },
+          },
+          {
+            action: {
+              type: "habit",
+              title: "Beber água",
+            },
+          },
+        ],
+      })
+    );
+    vi.stubGlobal("fetch", provider);
+    renderChatWithProvider();
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    fireEvent.change(screen.getByLabelText("Mensagem"), {
+      target: { value: "Organizar estudo e hábito" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    expect(await screen.findByText("Confira as duas sugestões.")).toBeInTheDocument();
+    const applyButtons = screen.getAllByRole("button", { name: "Aplicar" });
+    expect(applyButtons).toHaveLength(2);
+
+    fireEvent.click(applyButtons[0]);
+    expect(screen.getByTestId("tasks-probe")).toHaveTextContent("Bloco de estudo@15:00");
+    expect(screen.getByRole("button", { name: "Aplicado" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    expect(screen.getByText("Descartado")).toBeInTheDocument();
+  });
 });

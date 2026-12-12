@@ -27,6 +27,7 @@ import type {
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 
 import { getShortDateLabel, getTodayISO } from "@/shared/lib/date";
+import { applyAction } from "@/shared/lib/assistant-actions";
 
 type Snapshot = { state: CadernoState; revision: number };
 const headers = { "Content-Type": "application/json" };
@@ -65,6 +66,8 @@ export interface CadernoContextValue {
   ) => void;
   createConversation: (title: string) => string;
   markSuggestionApplied: (conversationId: string, messageId: string) => void;
+  applyProposal: (conversationId: string, messageId: string, index: number) => void;
+  dismissProposal: (conversationId: string, messageId: string, index: number) => void;
 }
 
 const CadernoContext = createContext<CadernoContextValue | null>(null);
@@ -437,6 +440,76 @@ export function CadernoProvider({ children, initialState }: {
     []
   );
 
+  const applyProposal = useCallback(
+    (conversationId: string, messageId: string, index: number) => {
+      setState((prev) => {
+        const conv = prev.conversations.find((c) => c.id === conversationId);
+        const msg = conv?.messages.find((m) => m.id === messageId);
+        const proposal = msg?.proposals?.[index];
+        if (!proposal || proposal.status === "applied") return prev;
+        let nextState = prev;
+        let errorMsg: string | undefined;
+        try {
+          const generatedId = `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          nextState = applyAction(prev, proposal.action, generatedId);
+        } catch (err) {
+          errorMsg = err instanceof Error ? err.message : "Não foi possível aplicar esta ação.";
+        }
+        return {
+          ...nextState,
+          conversations: nextState.conversations.map((c) =>
+            c.id === conversationId
+              ? {
+                  ...c,
+                  messages: c.messages.map((m) =>
+                    m.id === messageId && m.proposals
+                      ? {
+                          ...m,
+                          proposals: m.proposals.map((p, i) =>
+                            i === index
+                              ? errorMsg
+                                ? { ...p, error: errorMsg }
+                                : { ...p, status: "applied", error: undefined }
+                              : p
+                          ),
+                        }
+                      : m
+                  ),
+                }
+              : c
+          ),
+        };
+      });
+    },
+    []
+  );
+
+  const dismissProposal = useCallback(
+    (conversationId: string, messageId: string, index: number) => {
+      setState((prev) => ({
+        ...prev,
+        conversations: prev.conversations.map((c) =>
+          c.id === conversationId
+            ? {
+                ...c,
+                messages: c.messages.map((m) =>
+                  m.id === messageId && m.proposals
+                    ? {
+                        ...m,
+                        proposals: m.proposals.map((p, i) =>
+                          i === index ? { ...p, status: "dismissed", error: undefined } : p
+                        ),
+                      }
+                    : m
+                ),
+              }
+            : c
+        ),
+      }));
+    },
+    []
+  );
+
   const [day, setDay] = useState(getTodayISO);
   useEffect(() => {
     const syncDay = () => setDay(getTodayISO());
@@ -476,6 +549,8 @@ export function CadernoProvider({ children, initialState }: {
       addChatMessage,
       createConversation,
       markSuggestionApplied,
+      applyProposal,
+      dismissProposal,
     }),
     [
       day,
@@ -502,6 +577,8 @@ export function CadernoProvider({ children, initialState }: {
       addChatMessage,
       createConversation,
       markSuggestionApplied,
+      applyProposal,
+      dismissProposal,
     ]
   );
 
