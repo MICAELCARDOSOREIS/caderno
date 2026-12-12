@@ -2,9 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Bell, BellOff, Bot, Download, KeyRound, LogOut, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { AppShell } from "@/features/shell";
-import { BackupModal } from "@/features/shell/BackupModal";
-import { RecoveryModal } from "@/features/shell/RecoveryModal";
+import { AppShell, BackupModal, RecoveryModal } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { Button, Card } from "@/shared/ui";
 

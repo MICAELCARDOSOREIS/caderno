@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
-import { ConfiguracoesView } from "@/features/configuracoes/ConfiguracoesView";
+import { ConfiguracoesView } from "@/features/configuracoes";
 import { AppShell } from "../AppShell";
 
 const push = vi.fn();
