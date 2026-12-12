@@ -1,0 +1,122 @@
+import { z } from "zod";
+import { db } from "./session";
+import { isSafePublicUrl } from "./fetch-link-preview";
+
+export interface CustomAiModel {
+  id: string;
+  label: string;
+  modelId: string;
+}
+
+export interface PublicAiConfig {
+  apiBaseUrl: string;
+  hasApiKey: boolean;
+  apiKeyPreview: string;
+  models: CustomAiModel[];
+}
+
+export interface PrivateAiConfig {
+  apiBaseUrl: string;
+  apiKey: string;
+  models: CustomAiModel[];
+}
+
+const modelSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  label: z.string().trim().min(1).max(80),
+  modelId: z.string().trim().min(1).max(160),
+});
+
+export const aiConfigInputSchema = z.object({
+  apiBaseUrl: z.string().trim().max(400).optional(),
+  apiKey: z.string().trim().max(400).optional(),
+  models: z.array(modelSchema).max(12).optional(),
+});
+
+function ensureAiTable() {
+  db().exec(`
+    CREATE TABLE IF NOT EXISTS user_ai_config (
+      user_id TEXT PRIMARY KEY REFERENCES users(id),
+      api_base_url TEXT NOT NULL DEFAULT '',
+      api_key TEXT NOT NULL DEFAULT '',
+      models TEXT NOT NULL DEFAULT '[]'
+    );
+  `);
+}
+
+function maskKey(key: string): string {
+  if (!key) return "";
+  if (key.length <= 4) return "••••";
+  return `••••${key.slice(-4)}`;
+}
+
+export function getAiCredentials(userId: string): PrivateAiConfig {
+  ensureAiTable();
+  const row = db()
+    .prepare("SELECT api_base_url, api_key, models FROM user_ai_config WHERE user_id = ?")
+    .get(userId) as { api_base_url?: string; api_key?: string; models?: string } | undefined;
+
+  if (!row) {
+    return { apiBaseUrl: "", apiKey: "", models: [] };
+  }
+  let parsedModels: CustomAiModel[] = [];
+  try {
+    const raw = JSON.parse(String(row.models || "[]"));
+    const checked = z.array(modelSchema).safeParse(raw);
+    if (checked.success) parsedModels = checked.data;
+  } catch {
+    parsedModels = [];
+  }
+  return {
+    apiBaseUrl: String(row.api_base_url || ""),
+    apiKey: String(row.api_key || ""),
+    models: parsedModels,
+  };
+}
+
+export function getAiConfig(userId: string): PublicAiConfig {
+  const creds = getAiCredentials(userId);
+  return {
+    apiBaseUrl: creds.apiBaseUrl,
+    hasApiKey: creds.apiKey.length > 0,
+    apiKeyPreview: maskKey(creds.apiKey),
+    models: creds.models,
+  };
+}
+
+export async function saveAiConfig(
+  userId: string,
+  input: z.infer<typeof aiConfigInputSchema>
+): Promise<PublicAiConfig> {
+  ensureAiTable();
+  const current = getAiCredentials(userId);
+
+  let nextUrl = current.apiBaseUrl;
+  if (input.apiBaseUrl !== undefined) {
+    if (!input.apiBaseUrl) {
+      nextUrl = "";
+    } else {
+      const safe = await isSafePublicUrl(input.apiBaseUrl);
+      if (!safe) {
+        throw new Error("Informe um endpoint HTTPS público válido.");
+      }
+      nextUrl = safe.toString();
+    }
+  }
+
+  const nextKey = input.apiKey !== undefined ? input.apiKey : current.apiKey;
+  const nextModels = input.models !== undefined ? input.models : current.models;
+
+  db()
+    .prepare(`
+      INSERT INTO user_ai_config (user_id, api_base_url, api_key, models)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET
+        api_base_url = excluded.api_base_url,
+        api_key = excluded.api_key,
+        models = excluded.models
+    `)
+    .run(userId, nextUrl, nextKey, JSON.stringify(nextModels));
+
+  return getAiConfig(userId);
+}

@@ -2,7 +2,8 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
-import { getSession } from "@/shared/server/session";
+import { db, getSession } from "@/shared/server/session";
+import { getAiConfig, saveAiConfig } from "@/shared/server/ai-config";
 import { isSafePublicUrl } from "@/shared/server/fetch-link-preview";
 import { generateAssistantReply } from "../generateAssistantReply";
 
@@ -168,5 +169,36 @@ describe("F11 — integração do Chat", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ content: "Respondido via Lightning!" });
     expect(JSON.parse(provider.mock.calls[1][1].body).model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
+  });
+
+  it("salva modelos personalizados e chave secreta do usuário sem expô-la e usa no chat", async () => {
+    db().prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+
+    await expect(saveAiConfig("1", { apiBaseUrl: "http://127.0.0.1:8080" })).rejects.toThrow();
+
+    const saved = await saveAiConfig("1", {
+      apiBaseUrl: "https://api.exemplo.com/v1/chat/completions",
+      apiKey: "sk-segredo-9876",
+      models: [{ id: "meu-1", label: "Meu Modelo", modelId: "vendor/custom-model" }],
+    });
+    expect(saved.hasApiKey).toBe(true);
+    expect(saved.apiKeyPreview).toBe("••••9876");
+    expect(JSON.stringify(saved)).not.toContain("sk-segredo-9876");
+    expect(getAiConfig("1").models).toHaveLength(1);
+
+    provider.mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: '{"content":"Respondido pelo endpoint próprio!","actions":[]}' } }] })
+    );
+    const req = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-caderno-model": "custom:meu-1" },
+      body: JSON.stringify([{ role: "user", content: "Olá" }]),
+    });
+    const response = await POST(req);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: "Respondido pelo endpoint próprio!" });
+    expect(provider.mock.calls[0][0]).toBe("https://api.exemplo.com/v1/chat/completions");
+    expect(provider.mock.calls[0][1].headers.Authorization).toBe("Bearer sk-segredo-9876");
+    expect(JSON.parse(provider.mock.calls[0][1].body).model).toBe("vendor/custom-model");
   });
 });
