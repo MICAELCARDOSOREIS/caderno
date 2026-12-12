@@ -3,7 +3,12 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
 import { getSession } from "@/shared/server/session";
+import { isSafePublicUrl } from "@/shared/server/fetch-link-preview";
 import { generateAssistantReply } from "../generateAssistantReply";
+
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn().mockResolvedValue([{ address: "93.184.216.34", family: 4 }]),
+}));
 
 vi.mock("@/shared/server/session", async original => ({
   ...await original<typeof import("@/shared/server/session")>(), getSession: vi.fn(), snapshot: vi.fn(),
@@ -122,5 +127,36 @@ describe("F11 — integração do Chat", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ content: "Perfeito! Qual horário você prefere para organizar sua tarde?" });
     expect(provider).toHaveBeenCalledTimes(2);
+  });
+
+  it("bloqueia URLs locais ou privadas contra SSRF", async () => {
+    expect(await isSafePublicUrl("http://exemplo.com")).toBeNull();
+    expect(await isSafePublicUrl("https://localhost:3000")).toBeNull();
+    expect(await isSafePublicUrl("https://127.0.0.1/admin")).toBeNull();
+    expect(await isSafePublicUrl("https://192.168.0.1")).toBeNull();
+    expect((await isSafePublicUrl("https://exemplo.com/artigo"))?.hostname).toBe("exemplo.com");
+  });
+
+  it("lê conteúdo de link público enviado na mensagem e envia como contexto", async () => {
+    provider
+      .mockResolvedValueOnce(
+        new Response("<html><head><title>Portfólio</title></head><body><h1>Olá mundo</h1></body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({ choices: [{ message: { content: '{"content":"Li o portfólio!","actions":[]}' } }] })
+      );
+    const req = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([{ role: "user", content: "Analise [Link: https://exemplo.com/]" }]),
+    });
+    const response = await POST(req);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: "Li o portfólio!" });
+    const sentBody = JSON.parse(provider.mock.calls[1][1].body);
+    expect(sentBody.messages.some((m: { content: string }) => m.content.includes("Título: Portfólio"))).toBe(true);
   });
 });
