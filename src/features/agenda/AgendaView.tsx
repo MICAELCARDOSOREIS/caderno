@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ListChecks, Pencil, Plus, Trash2, X } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
@@ -25,7 +25,9 @@ const FILTER_OPTIONS: Array<{ value: CategoryFilter; label: string }> = [
 ];
 
 export function AgendaView() {
-  const { state, toggleTask, updateTask, deleteTask } = useCaderno();
+  const { state, toggleTask, updateTask, deleteTask, addTaskSubtask, toggleTaskSubtask, deleteTaskSubtask } = useCaderno();
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [subtaskDraft, setSubtaskDraft] = useState("");
   const [selectedDate, setSelectedDate] = useState<string>(getTodayISO());
   const [weekStart, setWeekStart] = useState<string>(() =>
     getWeekStartMonday(getTodayISO())
@@ -285,60 +287,133 @@ export function AgendaView() {
                         : "text-[var(--role-personal)]";
                     const categoryLabel = isWork ? "Trabalho" : "Pessoal";
 
+                    const subtasks = task.subtasks ?? [];
+                    const subtasksDone = subtasks.filter((s) => s.completed).length;
+                    const expanded = expandedTaskId === task.id;
+
                     return (
                       <li
                         key={task.id}
-                        className="grid grid-cols-[68px_1fr_auto] items-center gap-2 py-4"
+                        className="py-4"
                       >
-                        <span
-                          className={`text-sm tabular-nums ${timeColor}`}
-                        >
-                          {task.time}
-                        </span>
-
-                        <div className="min-w-0 pr-2">
-                          <p
-                            className={`text-sm ${
-                              task.completed
-                                ? "line-through text-[var(--role-done)]"
-                                : "font-medium text-[var(--text-dark-primary)]"
-                            }`}
+                        <div className="grid grid-cols-[68px_1fr_auto] items-center gap-2">
+                          <span
+                            className={`text-sm tabular-nums ${timeColor}`}
                           >
-                            {task.title}
-                          </p>
-                          <p className={`mt-0.5 text-xs ${subtitleColor}`}>
-                            {task.completed ? "Concluída" : categoryLabel} •{" "}
-                            {task.subtitle}
-                          </p>
+                            {task.time}
+                          </span>
+
+                          <div className="min-w-0 pr-2">
+                            <p
+                              className={`text-sm ${
+                                task.completed
+                                  ? "line-through text-[var(--role-done)]"
+                                  : "font-medium text-[var(--text-dark-primary)]"
+                              }`}
+                            >
+                              {task.title}
+                            </p>
+                            <p className={`mt-0.5 text-xs ${subtitleColor}`}>
+                              {task.completed ? "Concluída" : categoryLabel} •{" "}
+                              {task.subtitle}
+                              {subtasks.length > 0 ? ` · ${subtasksDone}/${subtasks.length} etapas` : ""}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Checkbox
+                              checked={task.completed}
+                              onChange={() => toggleTask(task.id)}
+                              label={`Marcar "${task.title}" como ${
+                                task.completed ? "pendente" : "concluída"
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => { setExpandedTaskId(expanded ? null : task.id); setSubtaskDraft(""); }}
+                              aria-label={`Subtarefas de ${task.title}`}
+                              aria-expanded={expanded}
+                              title="Subtarefas"
+                              className={`grid h-8 w-8 place-items-center rounded-lg transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer ${expanded || subtasks.length > 0 ? "text-[var(--text-dark-primary)]" : "text-[var(--text-dark-muted)]"}`}
+                            >
+                              <ListChecks className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => startEditTask(task)}
+                              aria-label={`Editar tarefa ${task.title}`}
+                              title="Editar tarefa"
+                              className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                            >
+                              <Pencil className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteTask(task.id)}
+                              aria-label={`Excluir tarefa ${task.title}`}
+                              title="Excluir tarefa"
+                              className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="flex items-center justify-end gap-2">
-                          <Checkbox
-                            checked={task.completed}
-                            onChange={() => toggleTask(task.id)}
-                            label={`Marcar "${task.title}" como ${
-                              task.completed ? "pendente" : "concluída"
-                            }`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => startEditTask(task)}
-                            aria-label={`Editar tarefa ${task.title}`}
-                            title="Editar tarefa"
-                            className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
-                          >
-                            <Pencil className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteTask(task.id)}
-                            aria-label={`Excluir tarefa ${task.title}`}
-                            title="Excluir tarefa"
-                            className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </div>
+                        {expanded && (
+                          <div className="mt-3 ml-[76px] space-y-2 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-3">
+                            {subtasks.length > 0 && (
+                              <ul className="space-y-1.5">
+                                {subtasks.map((sub) => (
+                                  <li key={sub.id} className="flex items-center justify-between gap-2 text-xs">
+                                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                                      <input
+                                        type="checkbox"
+                                        checked={sub.completed}
+                                        onChange={() => toggleTaskSubtask(task.id, sub.id)}
+                                        className="size-3.5 accent-white"
+                                      />
+                                      <span className={sub.completed ? "line-through text-[var(--role-done)]" : "text-[var(--text-dark-primary)]"}>
+                                        {sub.title}
+                                      </span>
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteTaskSubtask(task.id, sub.id)}
+                                      aria-label={`Remover subtarefa ${sub.title}`}
+                                      className="rounded p-0.5 text-[var(--text-dark-muted)] hover:text-[var(--role-urgent)] cursor-pointer"
+                                    >
+                                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                if (!subtaskDraft.trim()) return;
+                                addTaskSubtask(task.id, subtaskDraft);
+                                setSubtaskDraft("");
+                              }}
+                              className="flex items-center gap-2"
+                            >
+                              <input
+                                type="text"
+                                value={subtaskDraft}
+                                onChange={(e) => setSubtaskDraft(e.target.value)}
+                                placeholder="Nova subtarefa…"
+                                aria-label={`Adicionar subtarefa em ${task.title}`}
+                                className="min-w-0 flex-1 rounded-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-2.5 py-1.5 text-xs text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:outline-none"
+                              />
+                              <button
+                                type="submit"
+                                className="rounded-lg bg-[var(--surface-dark-elevated)] px-2.5 py-1.5 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
+                              >
+                                Adicionar
+                              </button>
+                            </form>
+                          </div>
+                        )}
                       </li>
                     );
                   })}

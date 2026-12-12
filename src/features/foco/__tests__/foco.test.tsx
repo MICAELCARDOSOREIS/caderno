@@ -153,4 +153,15 @@ describe("Feature F5 — Foco do Dia (/foco)", () => {
       screen.getByText("Consolidar indicadores e enviar antes das 14:00.")
     ).toBeInTheDocument();
   });
+
+  it("permite alternar duração do bloco para 50 min e pausa de 5 min", () => {
+    renderFoco();
+
+    fireEvent.click(screen.getByRole("button", { name: "50 min" }));
+    expect(screen.getByTestId("focus-timer-display")).toHaveTextContent("50:00");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pausa 5m" }));
+    expect(screen.getByTestId("focus-timer-display")).toHaveTextContent("05:00");
+    expect(screen.getByText("Pausa")).toBeInTheDocument();
+  });
 });

@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
+  FileText,
   Lightbulb,
   Plus,
   Target,
@@ -193,6 +194,35 @@ export function EspacoView({ slug }: EspacoViewProps) {
                 {Object.entries(SPACE_META).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
               </select>
             </label>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const md = [
+                  `# ${space.name}`,
+                  "",
+                  meta.description,
+                  "",
+                  "## Anotações",
+                  ...(notes.length
+                    ? notes.map((n) => `- [${n.completed ? "x" : " "}] ${n.text}`)
+                    : ["- Nenhuma anotação ainda."]),
+                ].join("\n") + "\n";
+                const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `${space.slug}.md`;
+                link.click();
+                URL.revokeObjectURL(url);
+              }}
+              aria-label={`Exportar ${space.name} em Markdown`}
+              className="gap-1.5"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Exportar .md</span>
+            </Button>
             <Button
               type="button"
               variant="secondary"

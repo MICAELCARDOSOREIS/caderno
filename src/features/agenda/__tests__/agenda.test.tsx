@@ -165,4 +165,27 @@ describe("AgendaView (Feature F4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Excluir tarefa Proposta revisada" }));
     expect(screen.queryByText("Proposta revisada")).not.toBeInTheDocument();
   });
+
+  it("adiciona, conclui e remove subtarefas de uma tarefa", () => {
+    render(
+      <CadernoProvider>
+        <AgendaView />
+      </CadernoProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Subtarefas de Reunião de produto" }));
+    fireEvent.change(screen.getByLabelText("Adicionar subtarefa em Reunião de produto"), {
+      target: { value: "Revisar pauta" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
+
+    expect(screen.getByText("Revisar pauta")).toBeInTheDocument();
+    expect(screen.getByText(/0\/1 etapas/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Revisar pauta"));
+    expect(screen.getByText(/1\/1 etapas/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remover subtarefa Revisar pauta" }));
+    expect(screen.queryByText("Revisar pauta")).not.toBeInTheDocument();
+  });
 });
