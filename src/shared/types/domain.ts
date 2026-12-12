@@ -14,6 +14,12 @@ export interface UserProfile {
   authenticated: boolean;
 }
 
+export interface TaskSubtask {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+
 export interface AgendaTask {
   id: string;
   title: string;
@@ -23,6 +29,7 @@ export interface AgendaTask {
   time: string; // HH:mm (24h)
   completed: boolean;
   urgent?: boolean;
+  subtasks?: TaskSubtask[];
 }
 
 export interface FocusSessionState {

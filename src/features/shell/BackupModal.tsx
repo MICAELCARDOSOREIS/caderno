@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { Download, FileText, Upload } from "lucide-react";
 import { z } from "zod";
 import { Button, Modal } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
@@ -53,6 +53,48 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
     setStatus("Backup exportado com sucesso.");
   };
 
+  const handleExportMarkdown = () => {
+    setError("");
+    const today = getTodayISO();
+    const todayTasks = state.tasks.filter((t) => t.date === today);
+    const lines = [
+      `# Caderno — Resumo de ${today}`,
+      "",
+      `## Foco do Dia`,
+      `- **Prioridade:** ${state.focus.priorityTitle || "Não definida"} (${state.focus.durationMinutes} min)`,
+      state.focus.priorityDescription ? `- **Detalhes:** ${state.focus.priorityDescription}` : "",
+      "",
+      `## Tarefas de hoje`,
+      ...(todayTasks.length
+        ? todayTasks.map((t) => `- [${t.completed ? "x" : " "}] **${t.time}** ${t.title}${t.subtitle ? ` — ${t.subtitle}` : ""}`)
+        : ["- Nenhuma tarefa para hoje."]),
+      "",
+      `## Hábitos`,
+      ...(state.habits.length
+        ? state.habits.map((h) => `- [${h.completedToday ? "x" : " "}] ${h.title} (${h.frequency})`)
+        : ["- Nenhum hábito cadastrado."]),
+      "",
+      `## Metas`,
+      ...(state.goals.length
+        ? state.goals.map((g) => `- **${g.title}:** ${g.current}/${g.target} ${g.unitLabel}`)
+        : ["- Nenhuma meta cadastrada."]),
+      "",
+      `## Ideias recentes`,
+      ...(state.ideas.slice(0, 10).length
+        ? state.ideas.slice(0, 10).map((i) => `- **${i.title}** (${i.dateLabel})${i.content ? `: ${i.content}` : ""}`)
+        : ["- Nenhuma ideia cadastrada."]),
+    ].filter((line) => line !== "");
+
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `caderno-resumo-${today}.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus("Resumo em Markdown exportado com sucesso.");
+  };
+
   const handleImport = async (files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
@@ -85,6 +127,10 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
           <Button type="button" variant="primary" onClick={handleExport} className="gap-2">
             <Download className="h-4 w-4" aria-hidden="true" />
             <span>Exportar backup</span>
+          </Button>
+          <Button type="button" variant="secondary" onClick={handleExportMarkdown} className="gap-2">
+            <FileText className="h-4 w-4" aria-hidden="true" />
+            <span>Exportar resumo (.md)</span>
           </Button>
           <Button type="button" variant="secondary" onClick={() => fileRef.current?.click()} className="gap-2">
             <Upload className="h-4 w-4" aria-hidden="true" />

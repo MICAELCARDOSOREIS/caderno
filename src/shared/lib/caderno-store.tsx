@@ -65,7 +65,11 @@ export interface CadernoContextValue {
   addTask: (input: Omit<AgendaTask, "id" | "completed">) => void;
   updateTask: (taskId: string, patch: Partial<Omit<AgendaTask, "id">>) => void;
   deleteTask: (taskId: string) => void;
+  addTaskSubtask: (taskId: string, title: string) => void;
+  toggleTaskSubtask: (taskId: string, subtaskId: string) => void;
+  deleteTaskSubtask: (taskId: string, subtaskId: string) => void;
   updateFocusPriority: (priorityTitle: string, priorityDescription: string) => void;
+  updateFocusDuration: (minutes: number) => void;
   toggleHabit: (habitId: string) => void;
   addHabit: (input: Omit<HabitItem, "id" | "completedToday">) => void;
   updateHabit: (habitId: string, patch: Partial<Omit<HabitItem, "id">>) => void;
@@ -311,6 +315,52 @@ export function CadernoProvider({ children, initialState }: {
     }));
   }, []);
 
+  const addTaskSubtask = useCallback((taskId: string, title: string) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: [
+                ...(t.subtasks ?? []),
+                { id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, title: trimmed, completed: false },
+              ],
+            }
+          : t
+      ),
+    }));
+  }, []);
+
+  const toggleTaskSubtask = useCallback((taskId: string, subtaskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: (t.subtasks ?? []).map((s) =>
+                s.id === subtaskId ? { ...s, completed: !s.completed } : s
+              ),
+            }
+          : t
+      ),
+    }));
+  }, []);
+
+  const deleteTaskSubtask = useCallback((taskId: string, subtaskId: string) => {
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? { ...t, subtasks: (t.subtasks ?? []).filter((s) => s.id !== subtaskId) }
+          : t
+      ),
+    }));
+  }, []);
+
   const updateFocusPriority = useCallback(
     (priorityTitle: string, priorityDescription: string) => {
       setState((prev) => ({
@@ -324,6 +374,17 @@ export function CadernoProvider({ children, initialState }: {
     },
     []
   );
+
+  const updateFocusDuration = useCallback((minutes: number) => {
+    const safeMinutes = Math.max(1, Math.min(180, Math.round(minutes)));
+    setState((prev) => ({
+      ...prev,
+      focus: {
+        ...prev.focus,
+        durationMinutes: safeMinutes,
+      },
+    }));
+  }, []);
 
   const toggleHabit = useCallback((habitId: string) => {
     setState((prev) => ({
@@ -687,7 +748,11 @@ export function CadernoProvider({ children, initialState }: {
       addTask,
       updateTask,
       deleteTask,
+      addTaskSubtask,
+      toggleTaskSubtask,
+      deleteTaskSubtask,
       updateFocusPriority,
+      updateFocusDuration,
       toggleHabit,
       addHabit,
       updateHabit,
@@ -730,7 +795,11 @@ export function CadernoProvider({ children, initialState }: {
       addTask,
       updateTask,
       deleteTask,
+      addTaskSubtask,
+      toggleTaskSubtask,
+      deleteTaskSubtask,
       updateFocusPriority,
+      updateFocusDuration,
       toggleHabit,
       addHabit,
       updateHabit,
