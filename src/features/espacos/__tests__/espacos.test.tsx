@@ -1,4 +1,5 @@
 import React from "react";
+import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
@@ -59,23 +60,21 @@ describe("Feature F10 — Espaços Customizados", () => {
   });
 
   it("renderiza a página do espaço customizado com breadcrumb, título e anotações rápidas", () => {
-    window.localStorage.setItem(
-      "caderno.state.v1",
-      JSON.stringify({
+    const initialState = {
+        ...INITIAL_CADERNO_STATE,
         spaces: [
           {
             id: "space-1",
             slug: "projetos-pessoais-1234",
             name: "Projetos pessoais",
-            icon: "leitura",
+            icon: "leitura" as const,
           },
         ],
-      })
-    );
+      };
     pathnameMock = "/espacos/projetos-pessoais-1234";
 
     render(
-      <CadernoProvider>
+      <CadernoProvider initialState={initialState}>
         <EspacoView slug="projetos-pessoais-1234" />
       </CadernoProvider>
     );
@@ -84,7 +83,7 @@ describe("Feature F10 — Espaços Customizados", () => {
       screen.getByRole("heading", { level: 1, name: "Projetos pessoais" })
     ).toBeInTheDocument();
 
-    expect(screen.getByText("Leitura")).toBeInTheDocument();
+    expect(screen.getByText("Leitura", { selector: "span" })).toBeInTheDocument();
 
     const breadcrumbMatches = screen.getAllByText("Projetos pessoais");
     expect(breadcrumbMatches.length).toBeGreaterThanOrEqual(2);

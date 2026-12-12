@@ -37,6 +37,7 @@ export interface HabitItem {
   description: string;
   frequency: "Diário" | "Semanal";
   completedToday: boolean;
+  dates?: string[];
 }
 
 export interface IdeaItem {
@@ -71,7 +72,14 @@ export interface LibraryItem {
 
 export type SpaceIconName = "projetos" | "ideias" | "metas" | "leitura";
 
+export interface SpaceNoteItem {
+  id: string;
+  text: string;
+  completed: boolean;
+}
+
 export interface CustomSpace {
+  notes?: SpaceNoteItem[];
   id: string;
   slug: string;
   name: string;
@@ -79,6 +87,8 @@ export interface CustomSpace {
 }
 
 export interface ChatMessage {
+  proposals?: import("../lib/assistant-actions").Proposal[];
+  source?: string;
   id: string;
   sender: "user" | "assistant";
   content: string;

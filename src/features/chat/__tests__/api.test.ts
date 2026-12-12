@@ -1,0 +1,100 @@
+// @vitest-environment node
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST } from "@/app/api/chat/route";
+import { getSession } from "@/shared/server/session";
+import { generateAssistantReply } from "../generateAssistantReply";
+
+vi.mock("@/shared/server/session", async original => ({
+  ...await original<typeof import("@/shared/server/session")>(), getSession: vi.fn(), snapshot: vi.fn(),
+}));
+
+function request(role = "user") {
+  return new NextRequest("http://localhost/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify([{ role, content: "Agendar reunião às 14h30" }]),
+  });
+}
+
+describe("F11 — integração do Chat", () => {
+  const provider = vi.fn();
+
+  beforeEach(() => {
+    provider.mockReset();
+    vi.stubEnv("CADERNO_DB_PATH", ":memory:");
+    vi.stubEnv("NVIDIA_MODEL", "");
+    vi.stubGlobal("fetch", provider);
+    vi.stubEnv("NVIDIA_API_KEY", "teste");
+    vi.mocked(getSession).mockReturnValue({ id: "1", name: "Teste", email: "a@example.com" });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([["14h30", "14:30"], ["14:30", "14:30"], ["9h", "09:00"], ["8h05", "08:05"]])(
+    "reconhece %s no modo local", (prompt, time) => {
+      expect(generateAssistantReply(prompt).suggestedTask?.time).toBe(time);
+    }
+  );
+
+  it("não substitui um horário inválido pelo horário padrão", () => {
+    expect(generateAssistantReply("Agendar reunião às 24h30").suggestedTask).toBeUndefined();
+  });
+
+  it("exige sessão antes de consultar o provedor", async () => {
+    vi.mocked(getSession).mockReturnValue(null);
+    expect((await POST(request())).status).toBe(401);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("rejeita instruções privilegiadas do cliente", async () => {
+    expect((await POST(request("developer"))).status).toBe(400);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("indica modo local sem chave", async () => {
+    vi.stubEnv("NVIDIA_API_KEY", "");
+    expect(await (await POST(request())).json()).toEqual({ local: true });
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("mantém a sugestão pendente até o usuário confirmar", async () => {
+    const reply = {
+      content: "Que tal esse horário?",
+      suggestedTask: { title: "Reunião", time: "14:30", category: "work", applied: true },
+    };
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content: JSON.stringify(reply) } }] }));
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      suggestedTask: { title: "Reunião", time: "14:30", applied: false },
+    });
+    const [url, options] = provider.mock.calls[0];
+    expect(url).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
+    expect(options.headers.Authorization).toBe("Bearer teste");
+    const body = JSON.parse(options.body);
+    expect(body.model).toBe("nvidia/nemotron-3-ultra-550b-a55b");
+    expect(body.messages[0].role).toBe("system");
+    expect(body.response_format).toBeUndefined();
+  });
+
+  it("aceita modelo configurado e resposta JSON em bloco Markdown", async () => {
+    vi.stubEnv("NVIDIA_MODEL", "vendor/model");
+    const content = '```json\n{"content":"Olá","suggestedTask":null}\n```';
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content } }] }));
+    expect(await (await POST(request())).json()).toMatchObject({ content: "Olá" });
+    const body = JSON.parse(provider.mock.calls[0][1].body);
+    expect(body.model).toBe("vendor/model");
+    expect(body.chat_template_kwargs).toBeUndefined();
+  });
+
+  it("descarta respostas inválidas sem expor erros internos", async () => {
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content: "erro interno" } }] }));
+    const response = await POST(request());
+    expect(response.status).toBe(502);
+    expect(await response.text()).toBe("");
+  });
+});

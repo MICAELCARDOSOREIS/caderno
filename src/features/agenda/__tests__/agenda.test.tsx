@@ -3,6 +3,11 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { AgendaView } from "@/features/agenda";
 
+vi.mock("@/shared/lib/date", async (original) => ({
+  ...await original<typeof import("@/shared/lib/date")>(),
+  getTodayISO: () => "2026-12-11",
+}));
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/agenda",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),

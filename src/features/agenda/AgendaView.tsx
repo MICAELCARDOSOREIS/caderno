@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
-import { DEFAULT_TODAY_ISO } from "@/shared/lib/seed";
+import { getTodayISO } from "@/shared/lib/date";
 import type { TaskCategory } from "@/shared/types/domain";
 import { Badge, Button, Card, Checkbox } from "@/shared/ui";
 import {
@@ -26,9 +26,9 @@ const FILTER_OPTIONS: Array<{ value: CategoryFilter; label: string }> = [
 
 export function AgendaView() {
   const { state, toggleTask } = useCaderno();
-  const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_TODAY_ISO);
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayISO());
   const [weekStart, setWeekStart] = useState<string>(() =>
-    getWeekStartMonday(DEFAULT_TODAY_ISO)
+    getWeekStartMonday(getTodayISO())
   );
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
   const [newTaskOpen, setNewTaskOpen] = useState(false);
@@ -84,8 +84,8 @@ export function AgendaView() {
   }
 
   function handleGoToday() {
-    setWeekStart(getWeekStartMonday(DEFAULT_TODAY_ISO));
-    setSelectedDate(DEFAULT_TODAY_ISO);
+    setWeekStart(getWeekStartMonday(getTodayISO()));
+    setSelectedDate(getTodayISO());
   }
 
   function getFilterPillClass(value: CategoryFilter, active: boolean): string {
@@ -151,7 +151,7 @@ export function AgendaView() {
           <div
             role="group"
             aria-label="Dias da semana"
-            className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-7"
+            className="mt-4 grid grid-cols-7 gap-1 sm:gap-2.5"
           >
             {weekDays.map((day) => {
               const selected = day.iso === selectedDate;
@@ -162,7 +162,7 @@ export function AgendaView() {
                   onClick={() => setSelectedDate(day.iso)}
                   aria-pressed={selected}
                   aria-label={`${day.weekdayShort} ${day.dayNumber}${day.isToday ? " Hoje" : ""}`}
-                  className={`flex min-h-[76px] flex-col items-center justify-center rounded-xl border px-3 py-2.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                  className={`flex min-h-14 sm:min-h-[76px] flex-col items-center justify-center rounded-lg border px-0 py-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                     selected
                       ? "border-white bg-[#f5f5f5] text-[#111111]"
                       : "border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] text-[var(--text-dark-primary)] hover:bg-[#2a2a2a]"
@@ -182,7 +182,7 @@ export function AgendaView() {
                   </span>
                   {day.isToday ? (
                     <span
-                      className={`mt-0.5 text-[10px] font-medium ${
+                      className={`mt-0.5 text-xs font-medium ${
                         selected
                           ? "text-[#111111]"
                           : "text-[var(--text-dark-secondary)]"
@@ -312,6 +312,7 @@ export function AgendaView() {
 
             {/* Barra de progresso segmentada */}
             <div
+              role="progressbar" aria-valuenow={Math.round(100 * summary.completed / (summary.total || 1))}
               aria-label="Progresso do dia"
               className="mt-3 flex items-center gap-1.5"
             >

@@ -26,8 +26,8 @@ O Caderno. utiliza dois contextos cromáticos intencionais:
 - `--surface-dark-elevated`: `#222222` (hover, pills inativas, sub-cards)
 - `--surface-dark-border`: `#2A2A2A` (bordas sutis 1px)
 - `--text-dark-primary`: `#F5F5F5` (títulos e conteúdo principal)
-- `--text-dark-secondary`: `#9A9A98` (descrições, rótulos, datas)
-- `--text-dark-muted`: `#6B6B69` (itens concluídos / placeholders)
+- `--text-dark-secondary`: `#B5B5B2` (descrições, rótulos, datas)
+- `--text-dark-muted`: `#979795` (itens concluídos / placeholders)
 
 ## 3. Os 6 Papéis Semânticos
 

@@ -52,7 +52,7 @@ export function PasswordField({
           onChange={(e) => onChange(e.target.value)}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
-          className={`w-full border bg-[var(--surface-light-bg)] px-4 py-3 pr-20 text-sm text-[var(--text-light-primary)] placeholder:text-[var(--text-light-secondary)] rounded-[2px] transition-colors focus:outline-none focus:border-[#111111] ${
+          className={`w-full border bg-[var(--surface-light-bg)] px-4 py-3 pr-20 text-sm text-[var(--text-light-primary)] placeholder:text-[var(--text-light-secondary)] rounded-lg transition-colors focus:outline-none focus:border-[#111111] ${
             error
               ? "border-[var(--role-urgent)]"
               : "border-[var(--surface-light-border)]"

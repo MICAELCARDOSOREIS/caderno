@@ -44,6 +44,10 @@ export function AddLibraryItemModal({
 
     const trimmedSubtitle = subtitle.trim() || "Material salvo na biblioteca";
     const trimmedUrl = url.trim();
+    if (trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
+      setError("Use um endereço que comece com https:// ou http://.");
+      return;
+    }
 
     onAdd({
       type,

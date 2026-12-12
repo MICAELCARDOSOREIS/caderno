@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import Link from "next/link";
 import { Badge, Card, Checkbox } from "@/shared/ui";
 import type { HabitItem } from "@/shared/types/domain";
 
@@ -16,7 +16,7 @@ export function HabitsQuickCard({
   const doneCount = habits.filter((h) => h.completedToday).length;
 
   return (
-    <Card className="p-6">
+    <Card className="p-4 sm:p-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold text-[var(--text-dark-primary)]">
           Hábitos
@@ -39,7 +39,7 @@ export function HabitsQuickCard({
             >
               <div className="min-w-0">
                 <p
-                  className={`truncate text-sm font-medium ${
+                  className={`wrap-anywhere text-sm font-medium ${
                     habit.completedToday
                       ? "text-[var(--role-habit)]"
                       : "text-[var(--text-dark-primary)]"
@@ -47,7 +47,7 @@ export function HabitsQuickCard({
                 >
                   {habit.title}
                 </p>
-                <p className="mt-0.5 text-xs text-[var(--text-dark-muted)]">
+                <p className="mt-0.5 text-xs text-[var(--text-dark-secondary)]">
                   {habit.frequency === "Diário"
                     ? "Meta diária"
                     : "Meta semanal"}
@@ -65,8 +65,8 @@ export function HabitsQuickCard({
         </ul>
       )}
 
-      <p className="mt-3 border-t border-[var(--surface-dark-border)] pt-3 text-xs text-[var(--text-dark-muted)]">
-        Marque um hábito ao concluir a meta.
+      <p className="mt-3 border-t border-[var(--surface-dark-border)] pt-3 text-xs text-[var(--text-dark-secondary)]">
+        <Link href="/habitos" className="block py-1 hover:underline">{habits.length ? "Ver meus hábitos →" : "Criar meu primeiro hábito →"}</Link>
       </p>
     </Card>
   );

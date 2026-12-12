@@ -37,13 +37,13 @@ export function FocoView() {
         </header>
 
         <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_0.95fr]">
-          <FocusTimerCard durationMinutes={state.focus.durationMinutes} />
+          <FocusTimerCard />
 
           <div className="flex flex-col gap-4">
             <Card className="p-6">
               <Badge role="focus">Prioridade de hoje</Badge>
               <h2 className="mt-4 text-xl font-semibold leading-snug text-[var(--text-dark-primary)]">
-                {state.focus.priorityTitle}
+                {state.focus.priorityTitle || "Escolha uma prioridade para esta sessão"}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-[var(--text-dark-secondary)]">
                 {state.focus.priorityDescription}

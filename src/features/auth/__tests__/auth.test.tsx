@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 import { LoginForm, RegisterForm } from "@/features/auth";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 
@@ -20,8 +21,11 @@ function renderWithProvider(ui: React.ReactNode) {
 describe("F2 — Autenticação", () => {
   beforeEach(() => {
     mockPush.mockClear();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ state: INITIAL_CADERNO_STATE, revision: 0 })));
     window.localStorage.clear();
   });
+
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   describe("Tela Entrar (/entrar)", () => {
     it("renderiza layout dividido, textos e campos da tela de login", () => {
@@ -75,7 +79,7 @@ describe("F2 — Autenticação", () => {
       expect(passwordInput).toHaveAttribute("type", "password");
     });
 
-    it("realiza login válido e redireciona para /hoje", () => {
+    it("realiza login válido e redireciona para /hoje", async () => {
       renderWithProvider(<LoginForm />);
 
       fireEvent.change(screen.getByLabelText("E-mail"), {
@@ -87,12 +91,11 @@ describe("F2 — Autenticação", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /Entrar/i }));
 
-      expect(mockPush).toHaveBeenCalledWith("/hoje");
-      const saved = JSON.parse(
-        window.localStorage.getItem("caderno.state.v1") ?? "{}"
-      );
-      expect(saved.user?.authenticated).toBe(true);
-      expect(saved.user?.email).toBe("marina@exemplo.com");
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/hoje"));
+      expect(fetch).toHaveBeenCalledWith("/api/session", expect.objectContaining({
+        method: "POST", body: JSON.stringify({ email: "marina@exemplo.com", password: "segredo123" }),
+      }));
+      expect(window.localStorage.getItem("caderno.state.v1")).toBeNull();
     });
   });
 
@@ -150,7 +153,7 @@ describe("F2 — Autenticação", () => {
       expect(mockPush).not.toHaveBeenCalled();
     });
 
-    it("cria conta válida com nome e redireciona para /hoje", () => {
+    it("cria conta válida com nome e redireciona para /hoje", async () => {
       renderWithProvider(<RegisterForm />);
 
       fireEvent.change(screen.getByLabelText("Nome"), {
@@ -165,13 +168,11 @@ describe("F2 — Autenticação", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /Criar conta/i }));
 
-      expect(mockPush).toHaveBeenCalledWith("/hoje");
-      const saved = JSON.parse(
-        window.localStorage.getItem("caderno.state.v1") ?? "{}"
-      );
-      expect(saved.user?.authenticated).toBe(true);
-      expect(saved.user?.name).toBe("Marina Silva");
-      expect(saved.user?.email).toBe("marina@exemplo.com");
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/hoje"));
+      expect(fetch).toHaveBeenCalledWith("/api/session", expect.objectContaining({
+        method: "POST", body: JSON.stringify({ email: "marina@exemplo.com", password: "senhaforte8", name: "Marina Silva" }),
+      }));
+      expect(window.localStorage.getItem("caderno.state.v1")).toBeNull();
     });
   });
 });

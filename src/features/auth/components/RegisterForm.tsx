@@ -21,7 +21,9 @@ export function RegisterForm() {
     undefined
   );
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
@@ -42,8 +44,16 @@ export function RegisterForm() {
       return;
     }
 
-    login(trimmedEmail, trimmedName);
-    router.push("/hoje");
+    if (busy) return;
+    setBusy(true);
+    try {
+      await login(trimmedEmail, password, trimmedName);
+      router.push("/hoje");
+    } catch (err) {
+      setError(err instanceof Error && !(err instanceof TypeError || err instanceof SyntaxError)
+        ? err.message : "Falha na conexão. Tente novamente.");
+      setBusy(false);
+    }
   }
 
   return (
@@ -72,7 +82,7 @@ export function RegisterForm() {
               placeholder="Seu nome completo"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full border border-[var(--surface-light-border)] bg-[var(--surface-light-bg)] px-4 py-3 text-sm text-[var(--text-light-primary)] placeholder:text-[var(--text-light-secondary)] rounded-[2px] transition-colors focus:outline-none focus:border-[#111111]"
+              className="w-full border border-[var(--surface-light-border)] bg-[var(--surface-light-bg)] px-4 py-3 text-sm text-[var(--text-light-primary)] placeholder:text-[var(--text-light-secondary)] rounded-lg transition-colors focus:outline-none focus:border-[#111111]"
             />
           </div>
 
@@ -91,7 +101,7 @@ export function RegisterForm() {
               placeholder="voce@exemplo.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full border border-[var(--surface-light-border)] bg-[var(--surface-light-bg)] px-4 py-3 text-sm text-[var(--text-light-primary)] placeholder:text-[var(--text-light-secondary)] rounded-[2px] transition-colors focus:outline-none focus:border-[#111111]"
+              className="w-full border border-[var(--surface-light-border)] bg-[var(--surface-light-bg)] px-4 py-3 text-sm text-[var(--text-light-primary)] placeholder:text-[var(--text-light-secondary)] rounded-lg transition-colors focus:outline-none focus:border-[#111111]"
             />
           </div>
 
@@ -121,7 +131,8 @@ export function RegisterForm() {
 
           <button
             type="submit"
-            className="w-full flex items-center justify-between bg-[#111111] text-white px-5 py-3.5 text-sm font-medium rounded-[2px] hover:bg-[#222222] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+            disabled={busy} aria-busy={busy}
+            className="w-full flex items-center justify-between bg-[#111111] text-white px-5 py-3.5 text-sm font-medium rounded-lg hover:bg-[#222222] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
           >
             <span>Criar conta</span>
             <span aria-hidden="true">→</span>

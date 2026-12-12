@@ -92,7 +92,7 @@ export function BibliotecaView() {
             <h2 className="mb-3 px-2 text-sm font-medium text-[var(--text-dark-primary)]">
               Tipos de material
             </h2>
-            <nav aria-label="Tipos de material" className="space-y-1">
+            <nav aria-label="Tipos de material" className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1">
               {FILTER_OPTIONS.map((option) => {
                 const isActive = activeFilter === option.key;
                 const count = counts[option.key];
@@ -103,7 +103,7 @@ export function BibliotecaView() {
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setActiveFilter(option.key)}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm transition-colors cursor-pointer ${
+                    className={`flex w-full items-center justify-between rounded-xl px-1 py-2 text-xs sm:px-3 sm:text-sm transition-colors cursor-pointer ${
                       isActive
                         ? "bg-[#f5f5f5] font-medium text-[#111111]"
                         : "text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)]"
@@ -158,13 +158,13 @@ export function BibliotecaView() {
                     Nenhum material encontrado.
                   </p>
                   <p className="mt-1 text-xs text-[var(--text-dark-secondary)]">
-                    Tente ajustar os filtros ou adicione um novo item à sua
-                    biblioteca.
+                    {state.library.length ? "Experimente outro termo ou tipo de material." : "Salve livros, documentos e links para consultar depois."}
                   </p>
+                  {!state.library.length && <Button className="mt-5" onClick={() => setAddModalOpen(true)}>Salvar primeiro material</Button>}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
+                  <table className="library-table w-full border-collapse text-left">
                     <thead>
                       <tr className="border-t border-[var(--surface-dark-border)] text-xs text-[var(--text-dark-secondary)]">
                         <th className="py-3 pl-6 pr-4 font-medium">Tipo</th>
@@ -192,6 +192,7 @@ export function BibliotecaView() {
                             </p>
                             <p className="mt-0.5 text-xs text-[var(--text-dark-secondary)]">
                               {item.subtitle}
+                              {item.url && /^https?:\/\//i.test(item.url) && <span className="mt-1 block truncate text-[var(--text-dark-primary)]">{item.url.split("/")[2]}</span>}
                             </p>
                           </td>
                           <td className="py-4 px-4 align-middle text-xs text-[var(--text-dark-secondary)] tabular-nums whitespace-nowrap">

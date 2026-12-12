@@ -15,7 +15,7 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
       {/* Painel esquerdo escuro com textura editorial */}
       <aside
         aria-label="Identidade Caderno"
-        className="relative overflow-hidden bg-[#121212] text-[var(--text-dark-primary)] px-8 py-8 sm:px-12 sm:py-10 flex flex-col justify-between min-h-[280px] lg:min-h-screen"
+        className="relative overflow-hidden bg-[#121212] text-[var(--text-dark-primary)] px-6 py-6 sm:px-12 sm:py-10 flex flex-col justify-between min-h-[208px] lg:min-h-screen"
       >
         {/* Camadas sutis de papel escuro em diagonal */}
         <div
@@ -41,13 +41,13 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
         </div>
 
         {/* Rodapé do painel esquerdo */}
-        <div className="relative z-10 mt-12 lg:mt-0">
+        <div className="relative z-10 mt-7 lg:mt-0">
           <p className="text-base sm:text-xl font-normal leading-snug text-[var(--text-dark-primary)] max-w-[22rem]">
             Um espaço calmo para seu foco, sua agenda e seus hábitos.
           </p>
           <p
             aria-hidden="true"
-            className="mt-5 font-extrabold tracking-[-0.04em] leading-[0.86] text-[var(--text-dark-primary)] select-none text-[clamp(3.25rem,7.2vw,6.25rem)]"
+            className="mt-5 font-extrabold tracking-[-0.04em] leading-[0.86] text-[var(--text-dark-primary)] select-none text-[clamp(2.75rem,7.2vw,6.25rem)]"
           >
             CADERNO.
           </p>
@@ -55,7 +55,7 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
       </aside>
 
       {/* Painel direito claro com formulário */}
-      <main className="bg-[var(--surface-light-bg)] text-[var(--text-light-primary)] px-6 py-8 sm:px-12 sm:py-10 flex flex-col">
+      <main className="bg-[var(--surface-light-bg)] text-[var(--text-light-primary)] px-6 py-5 sm:px-12 sm:py-10 flex flex-col">
         <div className="flex justify-end">
           <Link
             href="/"
@@ -66,7 +66,7 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
           </Link>
         </div>
 
-        <div className="flex-1 flex items-center justify-center py-10 lg:py-0">
+        <div className="flex-1 flex items-center justify-center py-6 lg:py-0">
           <div className="w-full max-w-[440px]">{children}</div>
         </div>
       </main>

@@ -27,10 +27,15 @@ export function ChatMessageList({
   onApplySuggestion,
   onQuickPrompt,
 }: ChatMessageListProps) {
+  const log = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [conversation?.id, conversation?.messages.length]);
+
   if (!conversation || conversation.messages.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
-        <div className="max-w-md space-y-4">
+      <div className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-4 text-center">
+        <div className="my-auto max-w-md space-y-4">
           <h2 className="text-lg font-semibold text-[var(--text-dark-primary)]">
             {conversation ? conversation.title : "Nova conversa"}
           </h2>
@@ -58,9 +63,10 @@ export function ChatMessageList({
 
   return (
     <div
-      role="log"
+      ref={log}
+      role="log" tabIndex={0}
       aria-label="Histórico de mensagens"
-      className="flex-1 overflow-y-auto px-6 py-8 md:px-12"
+      className="flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-8"
     >
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
         {conversation.messages.map((message) => {
@@ -77,7 +83,7 @@ export function ChatMessageList({
                     : "border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] text-[var(--text-dark-primary)]"
                 }`}
               >
-                <p>{message.content}</p>
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
 
                 {message.suggestedTask ? (
                   <div className="mt-3 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-3.5">
@@ -135,7 +141,7 @@ export function ChatMessageList({
                 ) : null}
               </div>
 
-              <span className="tabular-nums mt-1.5 px-1 text-[11px] text-[var(--text-dark-muted)]">
+              <span className="tabular-nums mt-1.5 px-1 text-xs text-[var(--text-dark-secondary)]">
                 {message.timestamp}
               </span>
             </div>

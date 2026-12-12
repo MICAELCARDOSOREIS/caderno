@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -14,16 +14,10 @@ import {
 import { AppShell } from "@/features/shell";
 import { Badge, Button, Card, Checkbox } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
-import type { SemanticRole, SpaceIconName } from "@/shared/types/domain";
+import type { SemanticRole, SpaceIconName, SpaceNoteItem } from "@/shared/types/domain";
 
 interface EspacoViewProps {
   slug: string;
-}
-
-interface SpaceNoteItem {
-  id: string;
-  text: string;
-  completed: boolean;
 }
 
 const SPACE_META: Record<
@@ -61,44 +55,12 @@ const SPACE_META: Record<
   },
 };
 
-function getNotesStorageKey(slug: string): string {
-  return `caderno.space.notes.${slug}`;
-}
-
-function loadNotes(slug: string): SpaceNoteItem[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(getNotesStorageKey(slug));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as SpaceNoteItem[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 export function EspacoView({ slug }: EspacoViewProps) {
-  const { state } = useCaderno();
+  const { state, updateNotes, changeSpaceIcon } = useCaderno();
   const space = state.spaces.find((item) => item.slug === slug);
-
-  const [notes, setNotes] = useState<SpaceNoteItem[]>(() => loadNotes(slug));
+  const notes = space?.notes ?? [];
+  const setNotes = (update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => updateNotes(slug, update);
   const [draftNote, setDraftNote] = useState("");
-
-  useEffect(() => {
-    setNotes(loadNotes(slug));
-  }, [slug]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(
-        getNotesStorageKey(slug),
-        JSON.stringify(notes)
-      );
-    } catch {
-      // Ignora erro de quota no navegador
-    }
-  }, [slug, notes]);
 
   if (!space) {
     return (
@@ -221,6 +183,13 @@ export function EspacoView({ slug }: EspacoViewProps) {
               </p>
             </div>
           </div>
+          <label className="flex items-center gap-2 text-sm text-[var(--text-dark-secondary)]">
+            Tipo
+            <select value={space.icon} className="rounded-xl border border-white/15 bg-[var(--surface-dark-card)] p-2 text-white"
+              onChange={event => changeSpaceIcon(slug, event.target.value as SpaceIconName)}>
+              {Object.entries(SPACE_META).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
+            </select>
+          </label>
         </header>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -239,7 +208,7 @@ export function EspacoView({ slug }: EspacoViewProps) {
               </span>
             </div>
 
-            <form onSubmit={handleAddNote} className="mt-4 flex gap-2">
+            <form onSubmit={handleAddNote} className="mt-4 flex flex-col gap-2 sm:flex-row">
               <label htmlFor="space-quick-note" className="sr-only">
                 Nova anotação ou item rápido
               </label>

@@ -73,7 +73,7 @@ export function InteractivePreview() {
       {/* Card Foco do Dia (Âmbar) */}
       <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#EBDCCB] bg-[#FAF6F0] p-4 sm:flex-row sm:items-center sm:p-5">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#C86820]">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#99460E]">
             <span
               aria-hidden="true"
               className="h-1.5 w-1.5 rounded-full bg-[#E89B54]"
@@ -91,14 +91,14 @@ export function InteractivePreview() {
         <div className="flex items-center gap-2.5 self-start sm:self-center">
           <span
             aria-label="Tempo restante de foco"
-            className="tabular-nums rounded-md bg-[#F5E6D6] px-3 py-1.5 text-[13px] font-semibold text-[#B45916]"
+            className="tabular-nums rounded-md bg-[#F5E6D6] px-3 py-1.5 text-[13px] font-semibold text-[#91430C]"
           >
             {formatTimer(secondsLeft)}
           </span>
           <button
             type="button"
             onClick={handleToggleTimer}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#C8641F] px-3.5 py-2 text-[12px] font-medium text-white transition-colors hover:bg-[#B25416] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8641F]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#A94B10] px-3.5 py-2 text-[12px] font-medium text-white transition-colors hover:bg-[#B25416] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94B10]"
           >
             {isRunning ? (
               <>
@@ -191,14 +191,14 @@ export function InteractivePreview() {
               {habit.id === "habit-water" ? (
                 <Droplets
                   className={`h-3.5 w-3.5 ${
-                    habit.completed ? "text-[#2D85AE]" : "text-[#7A7A78]"
+                    habit.completed ? "text-[#145E81]" : "text-[#60605E]"
                   }`}
                   aria-hidden="true"
                 />
               ) : (
                 <Circle
                   className={`h-3.5 w-3.5 ${
-                    habit.completed ? "text-[#2D85AE]" : "text-[#7A7A78]"
+                    habit.completed ? "text-[#145E81]" : "text-[#60605E]"
                   }`}
                   aria-hidden="true"
                 />
@@ -214,12 +214,12 @@ export function InteractivePreview() {
         {visibleAgenda.map((item) => {
           const isWork = item.category === "trabalho";
           const roleTextColor = item.completed
-            ? "text-[#7A7A78]"
+            ? "text-[#60605E]"
             : isWork
-              ? "text-[#3B6FD4]"
-              : "text-[#7C5CC4]";
+              ? "text-[#2957AB]"
+              : "text-[#6743AC]";
           const dotColor = item.completed
-            ? "bg-[#7A7A78]"
+            ? "bg-[#60605E]"
             : isWork
               ? "bg-[#5B8DEF]"
               : "bg-[#9B7EDE]";
@@ -252,13 +252,13 @@ export function InteractivePreview() {
                     <p
                       className={`text-[13px] font-medium ${
                         item.completed
-                          ? "text-[#7A7A78] line-through"
+                          ? "text-[#60605E] line-through"
                           : "text-[#111111]"
                       }`}
                     >
                       {item.title}
                     </p>
-                    <p className={`text-[11px] ${roleTextColor}`}>
+                    <p className={`text-xs ${roleTextColor}`}>
                       {item.completed && item.id !== "agenda-1"
                         ? `Concluída • ${item.category === "trabalho" ? "Trabalho" : "Pessoal"}`
                         : item.subtitle}
@@ -269,10 +269,10 @@ export function InteractivePreview() {
                 <span
                   className={`tabular-nums text-[12px] font-medium ${
                     item.completed
-                      ? "text-[#7A7A78]"
+                      ? "text-[#60605E]"
                       : isWork
-                        ? "text-[#3B6FD4]"
-                        : "text-[#7C5CC4]"
+                        ? "text-[#2957AB]"
+                        : "text-[#6743AC]"
                   }`}
                 >
                   {item.time}

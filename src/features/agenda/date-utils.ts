@@ -1,4 +1,4 @@
-import { DEFAULT_TODAY_ISO } from "@/shared/lib/seed";
+import { getTodayISO } from "@/shared/lib/date";
 
 const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
 
@@ -68,7 +68,7 @@ export function getWeekDays(weekStartIso: string): WeekDayInfo[] {
       iso,
       weekdayShort: WEEKDAY_SHORT[date.getDay()],
       dayNumber: date.getDate(),
-      isToday: iso === DEFAULT_TODAY_ISO,
+      isToday: iso === getTodayISO(),
     };
   });
 }

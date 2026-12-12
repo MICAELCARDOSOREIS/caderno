@@ -1,11 +1,14 @@
 "use client";
 
+import { FocusClock } from "./focus-clock";
+
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type {
@@ -18,35 +21,27 @@ import type {
   IdeaItem,
   LibraryItem,
   SpaceIconName,
+  SpaceNoteItem,
   TaskCategory,
 } from "@/shared/types/domain";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 
-const STORAGE_KEY = "caderno.state.v1";
+import { getShortDateLabel, getTodayISO } from "@/shared/lib/date";
 
-function loadStateFromStorage(): CadernoState {
-  if (typeof window === "undefined") {
-    return INITIAL_CADERNO_STATE;
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_CADERNO_STATE;
-    const parsed = JSON.parse(raw) as Partial<CadernoState>;
-    return {
-      ...INITIAL_CADERNO_STATE,
-      ...parsed,
-      user: { ...INITIAL_CADERNO_STATE.user, ...(parsed.user ?? {}) },
-      focus: { ...INITIAL_CADERNO_STATE.focus, ...(parsed.focus ?? {}) },
-    };
-  } catch {
-    return INITIAL_CADERNO_STATE;
-  }
-}
+type Snapshot = { state: CadernoState; revision: number };
+const headers = { "Content-Type": "application/json" };
+const anonymous: CadernoState = {
+  user: { name: "", email: "", authenticated: false },
+  tasks: [], habits: [], ideas: [], goals: [], library: [], spaces: [], conversations: [],
+  focus: { priorityTitle: "", priorityDescription: "", durationMinutes: 25 },
+};
 
 export interface CadernoContextValue {
   state: CadernoState;
   hydrated: boolean;
-  login: (email: string, name?: string) => void;
+  login: (email: string, password: string, name?: string) => Promise<void>;
+  changeSpaceIcon: (slug: string, icon: SpaceIconName) => void;
+  updateNotes: (slug: string, update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => void;
   logout: () => void;
   toggleTask: (taskId: string) => void;
   addTask: (input: Omit<AgendaTask, "id" | "completed">) => void;
@@ -79,39 +74,126 @@ function slugify(text: string): string {
     .replace(/(^-|-$)/g, "");
 }
 
-export function CadernoProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<CadernoState>(INITIAL_CADERNO_STATE);
-  const [hydrated, setHydrated] = useState(false);
+export function CadernoProvider({ children, initialState }: {
+  children: React.ReactNode;
+  initialState?: CadernoState;
+}) {
+  const offline = process.env.NODE_ENV === "test" || !!initialState;
+  const [state, setState] = useState<CadernoState>(initialState ?? (offline ? INITIAL_CADERNO_STATE : anonymous));
+  const [hydrated, setHydrated] = useState(offline);
+  const [loadError, setLoadError] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const current = useRef({ state, revision: 0 });
+  const pending = useRef(Promise.resolve());
+  const channel = useRef<BroadcastChannel | null>(null);
 
-  useEffect(() => {
-    setState(loadStateFromStorage());
+  const restore = useCallback((snapshot: Snapshot) => {
+    current.current = snapshot;
+    setState(snapshot.state);
     setHydrated(true);
+    setLoadError(false);
+    setSaveError("");
   }, []);
 
   useEffect(() => {
-    if (!hydrated || typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignora erro de quota no navegador
+    if (offline) return;
+    const controller = new AbortController();
+    const initial = current.current;
+    fetch("/api/session", { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        if (response.status === 401) return { state: anonymous, revision: 0 };
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(snapshot => {
+        if (!controller.signal.aborted && current.current === initial) restore(snapshot);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && current.current === initial) setLoadError(true);
+      });
+    if ("BroadcastChannel" in window) {
+      channel.current = new BroadcastChannel("caderno-session");
+      channel.current.onmessage = () => window.location.reload();
     }
-  }, [state, hydrated]);
+    return () => {
+      controller.abort();
+      channel.current?.close();
+    };
+  }, [offline, restore]);
 
-  const login = useCallback((email: string, name?: string) => {
-    setState((prev) => ({
-      ...prev,
-      user: {
-        name: name?.trim() || prev.user.name || email.split("@")[0] || "Marina",
-        email: email.trim(),
-        authenticated: true,
-      },
-    }));
+  useEffect(() => {
+    if (offline || !state.user.authenticated || current.current.state === state) return;
+    const session = current.current;
+    pending.current = pending.current.then(async () => {
+      if (session !== current.current || state === session.state) return;
+      try {
+        const body = JSON.stringify({ state, revision: session.revision });
+        const response = await fetch("/api/data", {
+          method: "PUT", headers, body, keepalive: body.length < 16000,
+        });
+        if (session !== current.current) return;
+        if (response.status === 401 || response.status === 403) {
+          window.location.replace("/entrar");
+          return;
+        }
+        if (response.status === 409) {
+          setSaveError("Outra aba alterou seu Caderno. Copie as alterações antes de recarregar.");
+          return;
+        }
+        if (response.status === 413) {
+          setSaveError("O Caderno excedeu 5 MB. Reduza o conteúdo para salvar.");
+          return;
+        }
+        if (!response.ok) throw new Error();
+        session.revision = (await response.json()).revision;
+        session.state = state;
+        setSaveError("");
+      } catch {
+        setSaveError("Não foi possível salvar. Confira sua conexão.");
+      }
+    });
+    const warn = (event: BeforeUnloadEvent) => {
+      if (session === current.current && session.state !== state) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [state, offline, retry]);
+
+  const login = useCallback(async (email: string, password: string, name?: string) => {
+    const response = await fetch("/api/session", {
+      method: "POST", headers, body: JSON.stringify({ email, password, name }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Não foi possível entrar.");
+    restore(data);
+    channel.current?.postMessage("changed");
+  }, [restore]);
+
+  const logout = useCallback(async () => {
+    await pending.current;
+    if (current.current.state !== state && !window.confirm("Há alterações não salvas. Sair mesmo assim?")) return;
+    try {
+      const result = await fetch("/api/session", { method: "DELETE", headers });
+      if (!result.ok) throw new Error();
+      restore({ state: anonymous, revision: 0 });
+      channel.current?.postMessage("changed");
+      window.location.replace("/entrar");
+    } catch {
+      setSaveError("Não foi possível sair. Confira sua conexão e tente sair novamente.");
+    }
+  }, [restore, state]);
+
+  const changeSpaceIcon = useCallback((slug: string, icon: SpaceIconName) => {
+    setState(prev => ({ ...prev, spaces: prev.spaces.map(s => s.slug === slug ? { ...s, icon } : s) }));
   }, []);
 
-  const logout = useCallback(() => {
-    setState((prev) => ({
+  const updateNotes = useCallback((slug: string, update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => {
+    setState(prev => ({
       ...prev,
-      user: { ...prev.user, authenticated: false },
+      spaces: prev.spaces.map(space => space.slug === slug
+        ? { ...space, notes: update(space.notes ?? []) }
+        : space),
     }));
   }, []);
 
@@ -158,9 +240,13 @@ export function CadernoProvider({ children }: { children: React.ReactNode }) {
   const toggleHabit = useCallback((habitId: string) => {
     setState((prev) => ({
       ...prev,
-      habits: prev.habits.map((h) =>
-        h.id === habitId ? { ...h, completedToday: !h.completedToday } : h
-      ),
+      habits: prev.habits.map(h => {
+        if (h.id !== habitId) return h;
+        const today = getTodayISO();
+        const dates = h.dates ?? (h.completedToday ? [today] : []);
+        const done = dates.includes(today);
+        return { ...h, completedToday: !done, dates: done ? dates.filter(d => d !== today) : [...dates, today] };
+      }),
     }));
   }, []);
 
@@ -184,7 +270,7 @@ export function CadernoProvider({ children }: { children: React.ReactNode }) {
       const newIdea: IdeaItem = {
         ...input,
         id: `idea-${Date.now()}`,
-        dateLabel: "11 dez",
+        dateLabel: getShortDateLabel(),
       };
       setState((prev) => ({
         ...prev,
@@ -242,7 +328,7 @@ export function CadernoProvider({ children }: { children: React.ReactNode }) {
       const newItem: LibraryItem = {
         ...input,
         id: `lib-${Date.now()}`,
-        addedLabel: "11 dez",
+        addedLabel: getShortDateLabel(),
       };
       setState((prev) => ({
         ...prev,
@@ -326,11 +412,27 @@ export function CadernoProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const [day, setDay] = useState(getTodayISO);
+  useEffect(() => {
+    const syncDay = () => setDay(getTodayISO());
+    const timer = window.setInterval(syncDay, 30000);
+    document.addEventListener("visibilitychange", syncDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", syncDay);
+    };
+  }, []);
+
   const value = useMemo<CadernoContextValue>(
     () => ({
-      state,
+      state: {
+        ...state,
+        habits: state.habits.map(h => h.dates ? { ...h, completedToday: h.dates.includes(day) } : h),
+      },
       hydrated,
       login,
+      changeSpaceIcon,
+      updateNotes,
       logout,
       toggleTask,
       addTask,
@@ -349,9 +451,12 @@ export function CadernoProvider({ children }: { children: React.ReactNode }) {
       markSuggestionApplied,
     }),
     [
+      day,
       state,
       hydrated,
       login,
+      changeSpaceIcon,
+      updateNotes,
       logout,
       toggleTask,
       addTask,
@@ -372,7 +477,21 @@ export function CadernoProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <CadernoContext.Provider value={value}>{children}</CadernoContext.Provider>
+    <CadernoContext.Provider value={value}>
+      {loadError && (
+        <p role="alert" className="bg-black p-3 text-center text-sm text-white">
+          Não foi possível carregar a sessão.{" "}
+          <button className="underline" onClick={() => window.location.reload()}>Recarregar</button>
+        </p>
+      )}
+      {saveError && (
+        <p role="alert" className="fixed inset-x-0 top-0 z-50 bg-black p-3 text-center text-sm text-white">
+          {saveError}{" "}
+          <button className="underline" onClick={() => setRetry(n => n + 1)}>Tentar salvar</button>
+        </p>
+      )}
+      <FocusClock key={JSON.stringify([state.user.email, state.user.authenticated, state.focus.durationMinutes])} minutes={state.focus.durationMinutes}>{children}</FocusClock>
+    </CadernoContext.Provider>
   );
 }
 

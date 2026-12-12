@@ -42,7 +42,7 @@ export function LibraryItemDetailModal({
             </p>
           </div>
 
-          {item.url ? (
+          {item.url && /^https?:\/\//i.test(item.url) ? (
             <div className="rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] p-3.5">
               <p className="text-xs text-[var(--text-dark-secondary)]">
                 Referência externa

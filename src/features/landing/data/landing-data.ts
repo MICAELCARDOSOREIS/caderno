@@ -85,7 +85,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     description: "Prioridade ativa e cronômetro",
     example: "25:00",
     dotColor: "#E89B54",
-    exampleColor: "#C86820",
+    exampleColor: "#99460E",
   },
   {
     id: "work",
@@ -93,7 +93,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     description: "Reuniões, entregas e prazos",
     example: "14:00",
     dotColor: "#5B8DEF",
-    exampleColor: "#3B6FD4",
+    exampleColor: "#2957AB",
   },
   {
     id: "personal",
@@ -101,7 +101,7 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     description: "Rotina da casa e compromissos fora do trabalho",
     example: "18:30",
     dotColor: "#9B7EDE",
-    exampleColor: "#7C5CC4",
+    exampleColor: "#6743AC",
   },
   {
     id: "habit",
@@ -109,15 +109,15 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     description: "Constância diária e pequenas metas",
     example: "7 dias",
     dotColor: "#67B7DC",
-    exampleColor: "#2D85AE",
+    exampleColor: "#145E81",
   },
   {
     id: "done",
     name: "Grafite — Concluído",
     description: "Itens finalizados que recuam da vista",
     example: "09:30",
-    dotColor: "#7A7A78",
-    exampleColor: "#7A7A78",
+    dotColor: "#60605E",
+    exampleColor: "#60605E",
   },
   {
     id: "urgent",
@@ -125,6 +125,6 @@ export const SISTEMA_DE_CORES: ColorRoleDoc[] = [
     description: "Alertas reais e prazos críticos",
     example: "Hoje",
     dotColor: "#D95B5B",
-    exampleColor: "#C94646",
+    exampleColor: "#AD3030",
   },
 ];

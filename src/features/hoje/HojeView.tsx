@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { AppShell } from "@/features/shell";
 import { Button } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
-import { DEFAULT_TODAY_ISO } from "@/shared/lib/seed";
+import { getTodayISO } from "@/shared/lib/date";
 import { AgendaSummaryCard } from "./AgendaSummaryCard";
 import { FocusQuickCard } from "./FocusQuickCard";
 import { HabitsQuickCard } from "./HabitsQuickCard";
@@ -25,14 +25,17 @@ export function HojeView() {
   const { state, toggleTask, toggleHabit } = useCaderno();
   const [taskModalOpen, setTaskModalOpen] = useState(false);
 
+  const hour = Number(new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+  const today = getTodayISO();
   const todayTasks = useMemo(
-    () => state.tasks.filter((task) => task.date === DEFAULT_TODAY_ISO),
-    [state.tasks]
+    () => state.tasks.filter((task) => task.date === today),
+    [state.tasks, today]
   );
 
   const overlineDate = useMemo(
-    () => formatOverlineDate(DEFAULT_TODAY_ISO),
-    []
+    () => formatOverlineDate(today),
+    [today]
   );
 
   return (
@@ -40,7 +43,7 @@ export function HojeView() {
       breadcrumb="Hoje"
       primaryAction={
         <Button
-          variant="secondary"
+          variant="primary"
           onClick={() => setTaskModalOpen(true)}
         >
           + Nova tarefa
@@ -52,20 +55,20 @@ export function HojeView() {
           <p className="text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
             {overlineDate}
           </p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.02em] text-[var(--text-dark-primary)] md:text-4xl">
-            Bom dia, {state.user.name}.
+          <h1 className="mt-2 wrap-anywhere text-3xl font-semibold tracking-[-0.02em] text-[var(--text-dark-primary)] md:text-4xl">
+            {greeting}, {state.user.name}.
           </h1>
           <p className="mt-1.5 text-sm text-[var(--text-dark-secondary)]">
-            Seu foco, sua agenda e seus hábitos de hoje.
+            {todayTasks.length ? `${todayTasks.filter(task => !task.completed).length} de ${todayTasks.length} tarefas pendentes hoje.` : "Sua agenda está livre. Escolha uma prioridade para começar."}
           </p>
         </header>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
+          <div className="min-w-0 lg:col-span-7">
             <AgendaSummaryCard tasks={todayTasks} onToggleTask={toggleTask} />
           </div>
 
-          <div className="flex flex-col gap-6 lg:col-span-5">
+          <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-5">
             <FocusQuickCard focus={state.focus} />
             <HabitsQuickCard
               habits={state.habits}

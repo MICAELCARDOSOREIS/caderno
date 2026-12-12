@@ -1,6 +1,7 @@
+import { getTodayISO } from "./date";
 import type { CadernoState } from "@/shared/types/domain";
 
-export const DEFAULT_TODAY_ISO = "2026-12-11";
+export const DEFAULT_TODAY_ISO = getTodayISO();
 
 export const INITIAL_CADERNO_STATE: CadernoState = {
   user: {
