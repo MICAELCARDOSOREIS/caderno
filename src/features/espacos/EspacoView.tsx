@@ -1,0 +1,348 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpen,
+  Calendar,
+  Lightbulb,
+  Plus,
+  Target,
+  Trash2,
+} from "lucide-react";
+import { AppShell } from "@/features/shell";
+import { Badge, Button, Card, Checkbox } from "@/shared/ui";
+import { useCaderno } from "@/shared/lib/caderno-store";
+import type { SemanticRole, SpaceIconName } from "@/shared/types/domain";
+
+interface EspacoViewProps {
+  slug: string;
+}
+
+interface SpaceNoteItem {
+  id: string;
+  text: string;
+  completed: boolean;
+}
+
+const SPACE_META: Record<
+  SpaceIconName,
+  {
+    label: string;
+    role: SemanticRole;
+    Icon: React.ComponentType<{ className?: string }>;
+    description: string;
+  }
+> = {
+  projetos: {
+    label: "Projetos",
+    role: "work",
+    Icon: Calendar,
+    description: "Reúna anotações, próximos passos e entregas deste projeto.",
+  },
+  ideias: {
+    label: "Ideias",
+    role: "focus",
+    Icon: Lightbulb,
+    description: "Capture rascunhos, referências e insights em um só lugar.",
+  },
+  metas: {
+    label: "Metas",
+    role: "habit",
+    Icon: Target,
+    description: "Acompanhe marcos e pequenas ações ligadas a este objetivo.",
+  },
+  leitura: {
+    label: "Leitura",
+    role: "personal",
+    Icon: BookOpen,
+    description: "Registre trechos, livros e materiais para consultar depois.",
+  },
+};
+
+function getNotesStorageKey(slug: string): string {
+  return `caderno.space.notes.${slug}`;
+}
+
+function loadNotes(slug: string): SpaceNoteItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(getNotesStorageKey(slug));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as SpaceNoteItem[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function EspacoView({ slug }: EspacoViewProps) {
+  const { state } = useCaderno();
+  const space = state.spaces.find((item) => item.slug === slug);
+
+  const [notes, setNotes] = useState<SpaceNoteItem[]>(() => loadNotes(slug));
+  const [draftNote, setDraftNote] = useState("");
+
+  useEffect(() => {
+    setNotes(loadNotes(slug));
+  }, [slug]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(
+        getNotesStorageKey(slug),
+        JSON.stringify(notes)
+      );
+    } catch {
+      // Ignora erro de quota no navegador
+    }
+  }, [slug, notes]);
+
+  if (!space) {
+    return (
+      <AppShell breadcrumb="Espaço não encontrado">
+        <div className="mx-auto max-w-2xl py-12">
+          <Card className="p-8 text-center">
+            <p className="text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
+              Espaço customizado
+            </p>
+            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--text-dark-primary)]">
+              Espaço não encontrado
+            </h1>
+            <p className="mt-2 text-sm text-[var(--text-dark-secondary)]">
+              Este espaço ainda não foi criado ou não está disponível no momento.
+            </p>
+            <div className="mt-6 flex justify-center">
+              <Link
+                href="/hoje"
+                className="inline-flex items-center gap-2 rounded-full bg-[#f5f5f5] px-5 py-2.5 text-sm font-medium text-[#111111] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                Voltar para Hoje
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </Card>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const meta = SPACE_META[space.icon] ?? SPACE_META.projetos;
+  const SpaceIcon = meta.Icon;
+
+  const pendingTasks = state.tasks.filter((task) => !task.completed).length;
+  const totalIdeas = state.ideas.length;
+  const activeGoals = state.goals.filter(
+    (goal) => goal.current < goal.target
+  ).length;
+  const totalLibrary = state.library.length;
+
+  const relatedShortcuts = [
+    {
+      href: "/agenda",
+      title: "Agenda",
+      countLabel: `${pendingTasks} pendentes`,
+      description: "Ver compromissos e tarefas programadas.",
+      highlighted: space.icon === "projetos",
+    },
+    {
+      href: "/ideias",
+      title: "Ideias",
+      countLabel: `${totalIdeas} salvas`,
+      description: "Explorar notas rápidas e rascunhos.",
+      highlighted: space.icon === "ideias",
+    },
+    {
+      href: "/metas",
+      title: "Metas",
+      countLabel: `${activeGoals} em andamento`,
+      description: "Acompanhar etapas e metas ativas.",
+      highlighted: space.icon === "metas",
+    },
+    {
+      href: "/biblioteca",
+      title: "Biblioteca",
+      countLabel: `${totalLibrary} materiais`,
+      description: "Consultar documentos, livros e links.",
+      highlighted: space.icon === "leitura",
+    },
+  ];
+
+  const handleAddNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = draftNote.trim();
+    if (!trimmed) return;
+    setNotes((prev) => [
+      { id: `note-${Date.now()}`, text: trimmed, completed: false },
+      ...prev,
+    ]);
+    setDraftNote("");
+  };
+
+  const handleToggleNote = (noteId: string) => {
+    setNotes((prev) =>
+      prev.map((note) =>
+        note.id === noteId ? { ...note, completed: !note.completed } : note
+      )
+    );
+  };
+
+  const handleRemoveNote = (noteId: string) => {
+    setNotes((prev) => prev.filter((note) => note.id !== noteId));
+  };
+
+  const completedCount = notes.filter((note) => note.completed).length;
+
+  return (
+    <AppShell breadcrumb={space.name}>
+      <div className="mx-auto max-w-6xl space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span
+              aria-hidden="true"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] text-[var(--text-dark-primary)]"
+            >
+              <SpaceIcon className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge role={meta.role}>{meta.label}</Badge>
+                <span className="text-xs uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
+                  Espaço customizado
+                </span>
+              </div>
+              <h1 className="mt-1.5 text-3xl font-semibold tracking-[-0.02em] text-[var(--text-dark-primary)]">
+                {space.name}
+              </h1>
+              <p className="mt-1 text-sm text-[var(--text-dark-secondary)]">
+                {meta.description}
+              </p>
+            </div>
+          </div>
+        </header>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <Card className="p-6 lg:col-span-2">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-[var(--text-dark-primary)]">
+                  Anotações e itens rápidos
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-dark-secondary)]">
+                  Registre lembretes e próximos passos exclusivos deste espaço.
+                </p>
+              </div>
+              <span className="tabular-nums text-xs text-[var(--text-dark-secondary)]">
+                {completedCount} de {notes.length} concluídos
+              </span>
+            </div>
+
+            <form onSubmit={handleAddNote} className="mt-4 flex gap-2">
+              <label htmlFor="space-quick-note" className="sr-only">
+                Nova anotação ou item rápido
+              </label>
+              <input
+                id="space-quick-note"
+                type="text"
+                value={draftNote}
+                onChange={(e) => setDraftNote(e.target.value)}
+                placeholder="Adicionar anotação ou próximo passo..."
+                className="min-w-0 flex-1 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2.5 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-muted)] focus:border-white focus:outline-none"
+              />
+              <Button variant="primary" type="submit">
+                <Plus className="h-4 w-4" />
+                Adicionar
+              </Button>
+            </form>
+
+            {notes.length === 0 ? (
+              <div className="mt-6 rounded-xl border border-dashed border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-4 py-8 text-center">
+                <p className="text-sm font-medium text-[var(--text-dark-primary)]">
+                  Nenhuma anotação neste espaço ainda
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-dark-secondary)]">
+                  Use o campo acima para registrar itens rápidos sem sair de{" "}
+                  {space.name}.
+                </p>
+              </div>
+            ) : (
+              <ul className="mt-4 divide-y divide-[var(--surface-dark-border)]">
+                {notes.map((note) => (
+                  <li
+                    key={note.id}
+                    className="flex items-center justify-between gap-3 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Checkbox
+                        checked={note.completed}
+                        onChange={() => handleToggleNote(note.id)}
+                        label={`Marcar "${note.text}" como concluído`}
+                      />
+                      <span
+                        className={`truncate text-sm ${
+                          note.completed
+                            ? "text-[var(--role-done)] line-through"
+                            : "text-[var(--text-dark-primary)]"
+                        }`}
+                      >
+                        {note.text}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveNote(note.id)}
+                      aria-label={`Remover "${note.text}"`}
+                      className="rounded-lg p-1.5 text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="p-6">
+            <h2 className="text-lg font-semibold text-[var(--text-dark-primary)]">
+              Atalhos relacionados
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-dark-secondary)]">
+              Acesse os módulos conectados ao seu fluxo.
+            </p>
+
+            <div className="mt-4 space-y-2.5">
+              {relatedShortcuts.map((shortcut) => (
+                <Link
+                  key={shortcut.href}
+                  href={shortcut.href}
+                  className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                    shortcut.highlighted
+                      ? "border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] hover:border-white/30"
+                      : "border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] hover:bg-[var(--surface-dark-elevated)]"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-[var(--text-dark-primary)]">
+                        {shortcut.title}
+                      </span>
+                      <span className="tabular-nums text-xs text-[var(--text-dark-secondary)]">
+                        {shortcut.countLabel}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-[var(--text-dark-secondary)]">
+                      {shortcut.description}
+                    </p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[var(--text-dark-secondary)]" />
+                </Link>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
