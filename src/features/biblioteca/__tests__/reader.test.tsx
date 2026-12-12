@@ -33,6 +33,9 @@ describe("LibraryReader — Editor completo com IA", () => {
   it("edita título e conteúdo, aplica formatação Markdown, desfaz e salva", async () => {
     render(<LibraryReader id="doc-1" />);
 
+    expect(await screen.findByLabelText("Editor visual estilo Word")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+
     const editor = await screen.findByLabelText("Conteúdo do documento");
     expect(editor).toHaveValue("## Tópicos\n\nTexto inicial");
 
@@ -70,6 +73,8 @@ describe("LibraryReader — Editor completo com IA", () => {
     );
 
     render(<LibraryReader id="doc-1" />);
+    await screen.findByLabelText("Editor visual estilo Word");
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
     const editor = await screen.findByLabelText("Conteúdo do documento");
 
     fireEvent.click(screen.getByRole("button", { name: "Assistente IA" }));
@@ -85,6 +90,40 @@ describe("LibraryReader — Editor completo com IA", () => {
     fireEvent.click(screen.getByRole("button", { name: "Inserir no editor" }));
     expect((editor as HTMLTextAreaElement).value).toContain(
       "## Novos tópicos\n\n- IA aplicada",
+    );
+  });
+
+  it("exibe o sumário navegável das seções do documento", async () => {
+    render(<LibraryReader id="doc-1" />);
+    await screen.findByLabelText("Editor visual estilo Word");
+
+    fireEvent.click(screen.getByRole("button", { name: /Sumário/i }));
+    const outline = screen.getByRole("complementary", { name: "Sumário do documento" });
+    expect(outline).toBeInTheDocument();
+    expect(outline).toHaveTextContent("Tópicos");
+  });
+
+  it("permite grifar texto e criar post-it no painel lateral", async () => {
+    render(<LibraryReader id="doc-1" />);
+    await screen.findByLabelText("Editor visual estilo Word");
+
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    const editor = await screen.findByLabelText("Conteúdo do documento");
+    fireEvent.click(screen.getByRole("button", { name: "Grifar trecho" }));
+    expect((editor as HTMLTextAreaElement).value).toContain("==destaque==");
+
+    fireEvent.click(screen.getByRole("button", { name: /Post-its/i }));
+    fireEvent.change(screen.getByLabelText("Novo post-it"), {
+      target: { value: "Revisar ponto 2 amanhã" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fixar post-it" }));
+    expect(updateLibraryItem).toHaveBeenCalledWith(
+      "doc-1",
+      expect.objectContaining({
+        stickyNotes: expect.arrayContaining([
+          expect.objectContaining({ text: "Revisar ponto 2 amanhã" }),
+        ]),
+      }),
     );
   });
 });

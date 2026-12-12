@@ -14,11 +14,8 @@ import {
   Modal,
   SlidesPreviewModal,
 } from "@/shared/ui";
-import {
-  buildDocumentHtml,
-  parseContentToSlides,
-  printHtmlAsPdf,
-} from "@/shared/lib/artifact-export";
+import { parseContentToSlides } from "@/shared/lib/artifact-export";
+import { downloadDocumentPdf } from "@/shared/lib/pdf-generator";
 import type { LibraryItem, SemanticRole } from "@/shared/types/domain";
 
 const TYPE_ROLE_MAP: Record<LibraryItem["type"], SemanticRole> = {
@@ -226,13 +223,7 @@ export function LibraryItemDetailModal({
                       variant="secondary"
                       size="sm"
                       onClick={() =>
-                        printHtmlAsPdf(
-                          buildDocumentHtml(
-                            item.title,
-                            readableContent,
-                            "editorial",
-                          ),
-                        )
+                        downloadDocumentPdf(item.title, readableContent)
                       }
                       className="gap-1.5"
                     >

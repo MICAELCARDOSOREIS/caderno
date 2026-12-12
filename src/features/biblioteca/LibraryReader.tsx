@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bold,
@@ -14,28 +14,45 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Highlighter,
   Italic,
   Link2,
   List,
   ListOrdered,
+  ListTree,
+  Maximize2,
+  Minimize2,
   Minus,
   Plus,
+  Presentation,
+  Printer,
   Quote,
   Redo2,
   Save,
   Sparkles,
+  StickyNote,
+  Table2,
   Undo2,
 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import type { LibraryItem } from "@/shared/types/domain";
-import { RichTextContent } from "@/shared/ui";
+import { RichTextContent, SlidesPreviewModal } from "@/shared/ui";
+import {
+  buildDocumentHtml,
+  downloadTextFile,
+  parseContentToSlides,
+} from "@/shared/lib/artifact-export";
+import { downloadDocumentPdf } from "@/shared/lib/pdf-generator";
 import { docxText, fileUrl, pdfDocument } from "./files";
 import { ReaderAiPanel } from "./ReaderAiPanel";
+import { ReaderNotesPanel } from "./ReaderNotesPanel";
+import { PageStickyNotes } from "./PageStickyNotes";
 import { readerLabel } from "./readerLinks";
+import { WordEditor, type WordEditorHandle } from "./WordEditor";
 import styles from "./library.module.css";
 
 type Pdf = Awaited<ReturnType<typeof pdfDocument>>;
-type ViewMode = "edit" | "split" | "preview";
+type ViewMode = "word" | "edit" | "split" | "preview";
 
 export function LibraryReader({ id }: { id: string }) {
   const { state } = useCaderno();
@@ -76,17 +93,56 @@ function Reader({ item }: { item: LibraryItem }) {
   const [draft, setDraft] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(0);
-  const [mode, setMode] = useState<ViewMode>("edit");
+  const [mode, setMode] = useState<ViewMode>("word");
   const [dirty, setDirty] = useState(false);
   const [saveLabel, setSaveLabel] = useState("Salvo");
   const [aiOpen, setAiOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [showStickyOnPage, setShowStickyOnPage] = useState(true);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [slidesOpen, setSlidesOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [paperLight, setPaperLight] = useState(true);
+  const [zenMode, setZenMode] = useState(false);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
 
   const viewport = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const wordRef = useRef<WordEditorHandle | null>(null);
+  const pageContainerRef = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
   const pdf = typeof source === "object" ? source : null;
   const editable = typeof source === "string";
+
+  const outline = useMemo(() => {
+    if (!editable || !draft) return [];
+    const items: { level: number; text: string; offset: number }[] = [];
+    let offset = 0;
+    for (const line of draft.split(/\r?\n/)) {
+      const match = line.match(/^(#{1,3})\s+(.*)$/);
+      if (match) {
+        items.push({
+          level: match[1].length,
+          text: match[2].replace(/\*\*/g, "").trim(),
+          offset,
+        });
+      }
+      offset += line.length + 1;
+    }
+    return items;
+  }, [editable, draft]);
+
+  const jumpToOffset = (offset: number) => {
+    if (mode === "preview") setMode("split");
+    window.requestAnimationFrame(() => {
+      const el = editorRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(offset, offset);
+      const before = draft.slice(0, offset).split(/\r?\n/).length;
+      el.scrollTop = Math.max(0, (before - 3) * 22);
+    });
+  };
 
   useEffect(() => {
     document.title = (title || item.title) + " · Caderno";
@@ -224,6 +280,27 @@ function Reader({ item }: { item: LibraryItem }) {
     placeholder = "texto",
     linePrefix = false,
   ) {
+    if (mode === "word" && wordRef.current) {
+      if (prefix === "# ") return wordRef.current.exec("formatBlock", "H1");
+      if (prefix === "## ") return wordRef.current.exec("formatBlock", "H2");
+      if (prefix === "### ") return wordRef.current.exec("formatBlock", "H3");
+      if (prefix === "**") return wordRef.current.exec("bold");
+      if (prefix === "*") return wordRef.current.exec("italic");
+      if (prefix === "- ") return wordRef.current.exec("insertUnorderedList");
+      if (prefix === "1. ") return wordRef.current.exec("insertOrderedList");
+      if (prefix === "> ") return wordRef.current.exec("formatBlock", "BLOCKQUOTE");
+      if (prefix === "`") {
+        return wordRef.current.insertHtml(`<code>${placeholder}</code>`);
+      }
+      if (prefix === "==") {
+        const selected = window.getSelection()?.toString().trim() || placeholder;
+        return wordRef.current.insertHtml(`<mark>${selected}</mark>`);
+      }
+      if (prefix === "[") {
+        return wordRef.current.insertHtml(`<a href="https://">${placeholder}</a>`);
+      }
+    }
+
     const el = editorRef.current;
     const start = el ? el.selectionStart : selection.start;
     const end = el ? el.selectionEnd : selection.end;
@@ -260,12 +337,41 @@ function Reader({ item }: { item: LibraryItem }) {
   }
 
   function insertDivider() {
+    if (mode === "word" && wordRef.current) {
+      wordRef.current.insertHtml("<hr />");
+      return;
+    }
     const el = editorRef.current;
     const start = el ? el.selectionStart : draft.length;
     const end = el ? el.selectionEnd : draft.length;
     const insert = "\n\n---\n\n";
     const next = draft.slice(0, start) + insert + draft.slice(end);
     pushContent(next);
+  }
+
+  function insertTable() {
+    if (mode === "word" && wordRef.current) {
+      wordRef.current.insertHtml(
+        "<table><thead><tr><th>Coluna 1</th><th>Coluna 2</th></tr></thead><tbody><tr><td>Item 1</td><td>Valor 1</td></tr></tbody></table><p><br></p>"
+      );
+      return;
+    }
+    const el = editorRef.current;
+    const start = el ? el.selectionStart : draft.length;
+    const end = el ? el.selectionEnd : draft.length;
+    const insert = "\n\n| Coluna 1 | Coluna 2 |\n| --- | --- |\n| Item 1 | Valor 1 |\n\n";
+    const next = draft.slice(0, start) + insert + draft.slice(end);
+    pushContent(next);
+  }
+
+  function downloadWord() {
+    const html = buildDocumentHtml(title || item.title, draft, "editorial");
+    const slug =
+      (title || "documento")
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]+/gi, "-")
+        .replace(/^-|-$/g, "") || "documento";
+    downloadTextFile(`${slug}.doc`, html, "application/msword;charset=utf-8");
   }
 
   function downloadMarkdown() {
@@ -325,6 +431,19 @@ function Reader({ item }: { item: LibraryItem }) {
               >
                 <button
                   type="button"
+                  aria-pressed={mode === "word"}
+                  onClick={() => setMode("word")}
+                  className={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 ${
+                    mode === "word"
+                      ? "bg-[var(--surface-dark-elevated)] font-medium text-white"
+                      : "text-[var(--text-dark-secondary)] hover:text-white"
+                  }`}
+                >
+                  <Edit3 size={13} aria-hidden />
+                  Word
+                </button>
+                <button
+                  type="button"
                   aria-pressed={mode === "edit"}
                   onClick={() => setMode("edit")}
                   className={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 ${
@@ -333,8 +452,7 @@ function Reader({ item }: { item: LibraryItem }) {
                       : "text-[var(--text-dark-secondary)] hover:text-white"
                   }`}
                 >
-                  <Edit3 size={13} aria-hidden />
-                  Editar
+                  Markdown
                 </button>
                 <button
                   type="button"
@@ -376,11 +494,49 @@ function Reader({ item }: { item: LibraryItem }) {
             </>
           )}
 
+          {editable && (
+            <button
+              type="button"
+              aria-pressed={outlineOpen}
+              onClick={() => setOutlineOpen((open) => !open)}
+              className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs ${
+                outlineOpen
+                  ? "border-white bg-white font-medium text-[#111111]"
+                  : "border-[var(--surface-dark-border)] hover:bg-[var(--surface-dark-elevated)]"
+              }`}
+            >
+              <ListTree size={14} aria-hidden />
+              <span>Sumário{outline.length > 0 ? ` (${outline.length})` : ""}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-pressed={notesOpen}
+            onClick={() => {
+              setNotesOpen((open) => !open);
+              setAiOpen(false);
+            }}
+            className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+              notesOpen
+                ? "border-white bg-white font-medium text-[#111111]"
+                : "border-[var(--surface-dark-border)] hover:bg-[var(--surface-dark-elevated)]"
+            }`}
+          >
+            <StickyNote size={14} aria-hidden />
+            <span>
+              Post-its{(item.stickyNotes?.length ?? 0) > 0 ? ` (${item.stickyNotes?.length})` : ""}
+            </span>
+          </button>
+
           <button
             type="button"
             aria-pressed={aiOpen}
-            onClick={() => setAiOpen((open) => !open)}
-            className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs ${
+            onClick={() => {
+              setAiOpen((open) => !open);
+              setNotesOpen(false);
+            }}
+            className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
               aiOpen
                 ? "border-white bg-white font-medium text-[#111111]"
                 : "border-[var(--surface-dark-border)] hover:bg-[var(--surface-dark-elevated)]"
@@ -402,16 +558,87 @@ function Reader({ item }: { item: LibraryItem }) {
             </a>
           ) : (
             editable && (
-              <button
-                type="button"
-                onClick={downloadMarkdown}
-                aria-label="Baixar Markdown"
-                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--surface-dark-border)] px-3 text-xs hover:bg-[var(--surface-dark-elevated)]"
-              >
-                <Download size={14} />
-                <span className="hidden sm:inline">Baixar .md</span>
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-expanded={exportOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setExportOpen((v) => !v)}
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--surface-dark-border)] px-3 text-xs hover:bg-[var(--surface-dark-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <Download size={14} aria-hidden />
+                  <span>Exportar</span>
+                </button>
+                {exportOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Opções de exportação"
+                    className="absolute right-0 top-11 z-40 w-44 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-1.5 shadow-xl"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setExportOpen(false);
+                        downloadDocumentPdf(title || item.title, draft);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--text-dark-primary)] hover:bg-[var(--surface-dark-elevated)] cursor-pointer"
+                    >
+                      <Printer size={14} aria-hidden />
+                      <span>Baixar PDF (TCC)</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setExportOpen(false);
+                        setSlidesOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--text-dark-primary)] hover:bg-[var(--surface-dark-elevated)] cursor-pointer"
+                    >
+                      <Presentation size={14} aria-hidden />
+                      <span>Ver como Slides</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setExportOpen(false);
+                        downloadWord();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--text-dark-primary)] hover:bg-[var(--surface-dark-elevated)] cursor-pointer"
+                    >
+                      <Download size={14} aria-hidden />
+                      <span>Word (.doc)</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setExportOpen(false);
+                        downloadMarkdown();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-[var(--text-dark-primary)] hover:bg-[var(--surface-dark-elevated)] cursor-pointer"
+                    >
+                      <Download size={14} aria-hidden />
+                      <span>Markdown (.md)</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )
+          )}
+          {editable && (
+            <button
+              type="button"
+              aria-pressed={zenMode}
+              aria-label={zenMode ? "Sair do modo foco" : "Modo foco"}
+              title={zenMode ? "Mostrar barra de formatação" : "Ocultar barra de formatação"}
+              onClick={() => setZenMode((v) => !v)}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--surface-dark-border)] px-2.5 text-xs hover:bg-[var(--surface-dark-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              {zenMode ? <Minimize2 size={14} aria-hidden /> : <Maximize2 size={14} aria-hidden />}
+            </button>
           )}
 
           <div className={styles.readerTools}>
@@ -472,10 +699,23 @@ function Reader({ item }: { item: LibraryItem }) {
         </div>
       </header>
 
-      {editable && mode !== "preview" && (
+      {editable && mode !== "preview" && !zenMode && (
         <div
           role="toolbar"
           aria-label="Ferramentas de formatação"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            const buttons = Array.from(
+              e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")
+            );
+            const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+            if (idx === -1) return;
+            e.preventDefault();
+            const next = e.key === "ArrowRight"
+              ? (idx + 1) % buttons.length
+              : (idx - 1 + buttons.length) % buttons.length;
+            buttons[next]?.focus();
+          }}
           className="flex flex-wrap items-center gap-1 border-b border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-4 py-1.5 sm:px-6"
         >
           <ToolbarButton
@@ -518,6 +758,11 @@ function Reader({ item }: { item: LibraryItem }) {
             icon={<Italic size={15} />}
           />
           <ToolbarButton
+            label="Grifar trecho"
+            onClick={() => applyFormat("==", "==", "destaque")}
+            icon={<Highlighter size={15} />}
+          />
+          <ToolbarButton
             label="Código"
             onClick={() => applyFormat("`", "`", "código")}
             icon={<Code size={15} />}
@@ -544,14 +789,70 @@ function Reader({ item }: { item: LibraryItem }) {
             icon={<Link2 size={15} />}
           />
           <ToolbarButton
+            label="Inserir tabela"
+            onClick={insertTable}
+            icon={<Table2 size={15} />}
+          />
+          <ToolbarButton
             label="Inserir divisor"
             onClick={insertDivider}
             icon={<Minus size={15} />}
           />
+          <ToolbarButton
+            label="Colar post-it na folha"
+            onClick={() => setNotesOpen(true)}
+            icon={<StickyNote size={15} />}
+          />
+          {(item.stickyNotes?.length ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowStickyOnPage((v) => !v)}
+              className="rounded-full border border-[var(--surface-dark-border)] px-2.5 py-1 text-[11px] text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
+            >
+              {showStickyOnPage ? "Ocultar post-its" : "Mostrar post-its"}
+            </button>
+          )}
+          <span className="ml-auto" />
+          <button
+            type="button"
+            onClick={() => setPaperLight((v) => !v)}
+            className="rounded-full border border-[var(--surface-dark-border)] px-3 py-1 text-[11px] text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
+          >
+            {paperLight ? "Folha clara" : "Folha escura"}
+          </button>
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {editable && outlineOpen && (
+          <aside
+            aria-label="Sumário do documento"
+            className="w-full shrink-0 border-b border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-4 lg:w-64 lg:overflow-y-auto lg:border-b-0 lg:border-r"
+          >
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
+              Sumário
+            </p>
+            {outline.length === 0 ? (
+              <p className="mt-3 text-xs text-[var(--text-dark-muted)]">
+                Use <code>#</code> ou <code>##</code> para criar seções navegáveis aqui.
+              </p>
+            ) : (
+              <nav aria-label="Seções do documento" className="mt-3 space-y-1">
+                {outline.map((entry, idx) => (
+                  <button
+                    key={`${entry.offset}-${idx}`}
+                    type="button"
+                    onClick={() => jumpToOffset(entry.offset)}
+                    style={{ paddingLeft: `${(entry.level - 1) * 12 + 10}px` }}
+                    className="block w-full truncate rounded-lg py-1.5 pr-2 text-left text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                  >
+                    {entry.text}
+                  </button>
+                ))}
+              </nav>
+            )}
+          </aside>
+        )}
         <div
           ref={viewport}
           className="min-h-0 flex-1 overflow-auto p-2 sm:p-6"
@@ -565,33 +866,89 @@ function Reader({ item }: { item: LibraryItem }) {
             <PdfPage pdf={pdf} page={page} zoom={zoom} />
           ) : editable ? (
             <div
+              ref={pageContainerRef}
               className={
                 mode === "split"
-                  ? "mx-auto grid h-full max-w-6xl gap-4 lg:grid-cols-2"
-                  : "mx-auto h-full max-w-[48rem]"
+                  ? "relative mx-auto grid h-full max-w-6xl gap-4 lg:grid-cols-2"
+                  : "relative mx-auto h-full max-w-[52rem]"
               }
             >
-              {mode !== "preview" && (
+              {showStickyOnPage && (
+                <PageStickyNotes
+                  notes={item.stickyNotes ?? []}
+                  containerRef={pageContainerRef}
+                  onMoveNote={(noteId, x, y) =>
+                    updateLibraryItem(item.id, {
+                      stickyNotes: (item.stickyNotes ?? []).map((n) =>
+                        n.id === noteId ? { ...n, x, y } : n
+                      ),
+                    })
+                  }
+                  onRemoveNote={(noteId) =>
+                    updateLibraryItem(item.id, {
+                      stickyNotes: (item.stickyNotes ?? []).filter(
+                        (n) => n.id !== noteId
+                      ),
+                    })
+                  }
+                />
+              )}
+              {mode === "word" && (
+                <WordEditor
+                  markdown={draft}
+                  onChangeMarkdown={pushContent}
+                  paperLight={paperLight}
+                  zoom={zoom}
+                  editorRef={wordRef}
+                />
+              )}
+              {(mode === "edit" || mode === "split") && (
                 <textarea
                   ref={editorRef}
                   aria-label="Conteúdo do documento"
                   value={draft}
                   onChange={(e) => pushContent(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+                      e.preventDefault();
+                      applyFormat("**", "**", "negrito");
+                    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+                      e.preventDefault();
+                      applyFormat("*", "*", "itálico");
+                    }
+                  }}
                   onSelect={syncSelection}
                   onKeyUp={syncSelection}
                   onMouseUp={syncSelection}
-                  placeholder="Comece a escrever em Markdown ou peça ajuda à IA…"
+                  placeholder="Escreva normalmente seu texto aqui. No final, clique em 'Ajeitar com IA' para organizar e formatar…"
                   style={{ fontSize: zoom * 0.16 + "px" }}
-                  className="min-h-[60dvh] w-full resize-none rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-5 leading-relaxed text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:border-white/40 focus:outline-none sm:p-8"
+                  className="min-h-[calc(100dvh-13.5rem)] w-full resize-none rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-6 leading-relaxed text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:p-8"
                 />
               )}
-              {mode !== "edit" && (
+              {(mode === "preview" || mode === "split") && (
                 <article
-                  className={`${styles.paper} rounded-2xl border border-[var(--surface-dark-border)]`}
+                  className={`${styles.paper} rounded-2xl border transition-colors ${
+                    paperLight
+                      ? "border-[#E4E4E2] bg-white text-[#111111]"
+                      : "border-[var(--surface-dark-border)]"
+                  }`}
                   style={{ fontSize: zoom * 0.18 + "px" }}
                 >
+                  <div className="mb-4 flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setPaperLight((v) => !v)}
+                      className={`rounded-full border px-3 py-1 text-[11px] transition-colors cursor-pointer ${
+                        paperLight
+                          ? "border-[#E4E4E2] bg-[#F6F6F5] text-[#5C5C5A] hover:text-[#111111]"
+                          : "border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] text-[var(--text-dark-secondary)] hover:text-white"
+                      }`}
+                    >
+                      {paperLight ? "Modo escuro" : "Papel claro (TCC)"}
+                    </button>
+                  </div>
                   {draft.trim() ? (
-                    <RichTextContent content={draft} />
+                    <RichTextContent content={draft} tone={paperLight ? "light" : "dark"} />
                   ) : (
                     <p className="text-sm text-[var(--text-dark-secondary)]">
                       Prévia vazia. Digite no editor para visualizar aqui.
@@ -604,6 +961,25 @@ function Reader({ item }: { item: LibraryItem }) {
             <p role="status">Abrindo material…</p>
           )}
         </div>
+
+        {notesOpen && (
+          <ReaderNotesPanel
+            stickyNotes={item.stickyNotes ?? []}
+            generalNotes={item.notes ?? ""}
+            selectedText={
+              mode === "word"
+                ? (typeof window !== "undefined" ? window.getSelection()?.toString() ?? "" : "")
+                : selectedText
+            }
+            onChangeStickyNotes={(stickyNotes) =>
+              updateLibraryItem(item.id, { stickyNotes })
+            }
+            onChangeGeneralNotes={(notes) =>
+              updateLibraryItem(item.id, { notes })
+            }
+            onClose={() => setNotesOpen(false)}
+          />
+        )}
 
         {aiOpen && (
           <ReaderAiPanel
@@ -634,15 +1010,24 @@ function Reader({ item }: { item: LibraryItem }) {
       </div>
 
       {editable && (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-dark-border)] px-4 py-1.5 text-xs text-[var(--text-dark-secondary)] sm:px-6">
-          <span>
-            {wordCount} {wordCount === 1 ? "palavra" : "palavras"} · {charCount}{" "}
-            {charCount === 1 ? "caractere" : "caracteres"}
-          </span>
-          <span>
-            {dirty ? "Alterações pendentes · Ctrl+S para salvar" : "Tudo salvo"}
-          </span>
-        </footer>
+        <>
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-dark-border)] px-4 py-1.5 text-xs text-[var(--text-dark-secondary)] sm:px-6">
+            <span className="tabular-nums">
+              {wordCount} {wordCount === 1 ? "palavra" : "palavras"} · {charCount}{" "}
+              {charCount === 1 ? "caractere" : "caracteres"} · ~
+              {Math.max(1, Math.ceil(wordCount / 200))} min de leitura
+            </span>
+            <span role="status" aria-live="polite">
+              {dirty ? "Alterações pendentes · Ctrl+S para salvar" : "Tudo salvo"}
+            </span>
+          </footer>
+          <SlidesPreviewModal
+            open={slidesOpen}
+            onClose={() => setSlidesOpen(false)}
+            title={title || item.title}
+            slides={parseContentToSlides(title || item.title, draft)}
+          />
+        </>
       )}
     </main>
   );
@@ -666,7 +1051,7 @@ function ToolbarButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)] disabled:cursor-default disabled:opacity-35"
+      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-default disabled:opacity-45"
     >
       {icon}
     </button>
