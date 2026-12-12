@@ -100,6 +100,37 @@ export function ConfiguracoesView() {
     );
   };
 
+  const handleDiscoverModels = async () => {
+    setAiBusy(true);
+    setAiError("");
+    setAiStatus("");
+    try {
+      const res = await fetch("/api/ai-config/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiBaseUrl: apiBaseUrl.trim(),
+          ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setAiError(data?.error || "Não foi possível buscar modelos da API.");
+        return;
+      }
+      setModels(Array.isArray(data.models) ? data.models : []);
+      setApiBaseUrl(data.apiBaseUrl || "");
+      setHasApiKey(Boolean(data.hasApiKey));
+      setApiKeyPreview(data.apiKeyPreview || "");
+      setApiKeyInput("");
+      setAiStatus(`${data.discoveredCount ?? 0} modelos importados da API.`);
+    } catch {
+      setAiError("Erro de conexão ao buscar modelos da API.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   useEffect(() => {
     try {
       setRemindersOn(localStorage.getItem("caderno-reminders") === "on");
@@ -297,6 +328,9 @@ export function ConfiguracoesView() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Button type="submit" variant="primary" size="sm" disabled={aiBusy}>
                       Salvar API e chave
+                    </Button>
+                    <Button type="button" variant="secondary" size="sm" disabled={aiBusy} onClick={handleDiscoverModels}>
+                      Buscar modelos da API
                     </Button>
                     {hasApiKey && (
                       <Button

@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
+import { POST as DISCOVER_MODELS } from "@/app/api/ai-config/discover/route";
 import { db, getSession } from "@/shared/server/session";
 import { getAiConfig, saveAiConfig } from "@/shared/server/ai-config";
 import { isSafePublicUrl } from "@/shared/server/fetch-link-preview";
@@ -207,5 +208,25 @@ describe("F11 — integração do Chat", () => {
     expect(provider.mock.calls[0][0]).toBe("https://api.exemplo.com/v1/chat/completions");
     expect(provider.mock.calls[0][1].headers.Authorization).toBe("Bearer sk-segredo-9876");
     expect(JSON.parse(provider.mock.calls[0][1].body).model).toBe("vendor/custom-model");
+  });
+
+  it("busca e importa automaticamente os modelos disponíveis no endpoint da API", async () => {
+    db().prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+
+    provider.mockResolvedValueOnce(
+      Response.json({ data: [{ id: "llama3.1:latest" }, { id: "qwen2.5:7b" }] })
+    );
+
+    const req = new NextRequest("http://localhost/api/ai-config/discover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiBaseUrl: "http://localhost:11434/v1/chat/completions" }),
+    });
+    const res = await DISCOVER_MODELS(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.discoveredCount).toBe(2);
+    expect(data.models.map((m: { modelId: string }) => m.modelId)).toContain("llama3.1:latest");
+    expect(provider.mock.calls[0][0]).toBe("http://localhost:11434/v1/models");
   });
 });
