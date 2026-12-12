@@ -4,8 +4,8 @@ import { chatModels } from "@/shared/lib/chat-models";
 import { reserveChatCall } from "@/shared/server/chat-quota";
 import { getTodayISO } from "@/shared/lib/date";
 import { contextSummary } from "@/shared/server/assistant-context";
-import { getAiCredentials } from "@/shared/server/ai-config";
-import { fetchLinksContext, isSafePublicUrl } from "@/shared/server/fetch-link-preview";
+import { getAiCredentials, isLoopbackUrl, validateAiEndpoint } from "@/shared/server/ai-config";
+import { fetchLinksContext } from "@/shared/server/fetch-link-preview";
 import { planSchema } from "@/shared/lib/assistant-actions";
 
 function instructions(context: string, linksSummary = "") {
@@ -131,14 +131,15 @@ export async function POST(request: NextRequest) {
   if (choice !== "default" && choice !== "local" && !Object.hasOwn(chatModels, choice) && !customModel) {
     return new Response(null, { status: 400 });
   }
-  const key = userAi.apiKey || process.env.NVIDIA_API_KEY?.trim();
-  if (!key || choice === "local") return Response.json({ local: true });
   let endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
   if (userAi.apiBaseUrl) {
-    const safeEndpoint = await isSafePublicUrl(userAi.apiBaseUrl);
+    const safeEndpoint = await validateAiEndpoint(userAi.apiBaseUrl);
     if (!safeEndpoint) return new Response(null, { status: 400 });
     endpoint = safeEndpoint.toString();
   }
+  const localEndpoint = isLoopbackUrl(endpoint) !== null;
+  const key = userAi.apiKey || (localEndpoint ? "" : process.env.NVIDIA_API_KEY?.trim());
+  if ((!key && !localEndpoint) || choice === "local") return Response.json({ local: true });
   const model = customModel
     ? customModel.modelId
     : choice === "default"
@@ -159,7 +160,10 @@ export async function POST(request: NextRequest) {
   const callProvider = (targetModel: string, providerMessages: { role: string; content: string }[]) =>
     fetch(endpoint, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: {
+        ...(key ? { Authorization: `Bearer ${key}` } : {}),
+        "Content-Type": "application/json",
+      },
       signal: AbortSignal.timeout(22000),
       body: JSON.stringify({
         model: targetModel,
