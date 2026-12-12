@@ -96,8 +96,10 @@ body {
 
 .app-nav { transition: width 180ms ease-out; }
 .app-nav[data-compact="true"] { width: 4.75rem; }
-.app-nav[data-compact="true"] :is(nav span, nav p, div > span, div > a) { display: none; }
+.app-nav[data-compact="true"] :is(nav span, nav kbd, nav p, div > span, div > a) { display: none; }
+.app-nav[data-compact="true"] nav :is(a, button) { justify-content: center; padding-inline: 0; }
 .app-nav[data-compact="true"] > div { justify-content: center; padding-inline: 0; }
+.app-nav[data-compact="true"] > div:last-of-type { flex-wrap: wrap; gap: 0.25rem; padding: 0.5rem; }
 .app-nav[data-compact="true"] > div:last-child { flex-direction: column; }
 .app-nav[data-compact="true"] nav :is(a,button) { justify-content: center; }
 .app-nav nav a[aria-current="page"] { box-shadow: inset 3px 0 var(--text-dark-primary); }
