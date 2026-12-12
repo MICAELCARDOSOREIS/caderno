@@ -71,12 +71,12 @@ export function QuickSearchModal({ open, onClose }: { open: boolean; onClose: ()
         section: "Metas",
         href: "/metas",
       })),
-      ...state.library.map((l) => ({
+      ...state.library.filter(l => !l.trashed && !l.archived).map((l) => ({
         id: `l-${l.id}`,
         title: l.title,
         subtitle: l.type,
         section: "Biblioteca",
-        href: "/biblioteca",
+        href: `/biblioteca?item=${encodeURIComponent(l.id)}`,
       })),
       ...state.spaces.map((s) => ({
         id: `s-${s.id}`,

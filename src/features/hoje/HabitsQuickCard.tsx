@@ -1,7 +1,9 @@
 "use client";
 
+import React, { useMemo } from "react";
 import Link from "next/link";
 import { Badge, Card, Checkbox } from "@/shared/ui";
+import { useCaderno } from "@/shared/lib/caderno-store";
 import type { HabitItem } from "@/shared/types/domain";
 
 interface HabitsQuickCardProps {
@@ -13,6 +15,11 @@ export function HabitsQuickCard({
   habits,
   onToggleHabit,
 }: HabitsQuickCardProps) {
+  const { state } = useCaderno();
+  const goalTitleById = useMemo(
+    () => new Map(state.goals.map((g) => [g.id, g.title])),
+    [state.goals]
+  );
   const doneCount = habits.filter((h) => h.completedToday).length;
 
   return (
@@ -51,6 +58,9 @@ export function HabitsQuickCard({
                   {habit.frequency === "Diário"
                     ? "Meta diária"
                     : "Meta semanal"}
+                  {habit.goalId && goalTitleById.get(habit.goalId)
+                    ? ` · Meta: ${goalTitleById.get(habit.goalId)}`
+                    : ""}
                 </p>
               </div>
 

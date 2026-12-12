@@ -437,6 +437,10 @@ export function AgendaView() {
                               {task.urgent && !task.completed ? " · Urgente" : ""}
                               {task.recurrence === "daily" ? " · Diária" : task.recurrence === "weekly" ? " · Semanal" : ""}
                               {subtasks.length > 0 ? ` · ${subtasksDone}/${subtasks.length} etapas` : ""}
+                              {task.goalId ? (() => {
+                                const g = state.goals.find((item) => item.id === task.goalId);
+                                return g ? ` · Meta: ${g.title}` : "";
+                              })() : ""}
                             </p>
                           </div>
 

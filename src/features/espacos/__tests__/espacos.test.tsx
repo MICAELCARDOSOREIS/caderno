@@ -131,4 +131,45 @@ describe("Feature F10 — Espaços Customizados", () => {
     const backLink = screen.getByRole("link", { name: /voltar para hoje/i });
     expect(backLink).toHaveAttribute("href", "/hoje");
   });
+
+  it("vincula tarefas existentes ao espaço e permite concluir e desvincular no contexto", () => {
+    const initialState = {
+      ...INITIAL_CADERNO_STATE,
+      spaces: [
+        {
+          id: "space-ctx",
+          slug: "projeto-x",
+          name: "Projeto X",
+          icon: "projetos" as const,
+        },
+      ],
+    };
+    pathnameMock = "/espacos/projeto-x";
+
+    render(
+      <CadernoProvider initialState={initialState}>
+        <EspacoView slug="projeto-x" />
+      </CadernoProvider>
+    );
+
+    expect(screen.getByText("Contexto do espaço")).toBeInTheDocument();
+
+    const pendingTask = INITIAL_CADERNO_STATE.tasks.find((t) => !t.completed)!;
+    fireEvent.change(screen.getByLabelText("Selecionar item para vincular"), {
+      target: { value: pendingTask.id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /vincular ao espaço/i }));
+    expect(screen.getByText("1 item vinculado")).toBeInTheDocument();
+
+    const taskCheckbox = screen.getByRole("checkbox", {
+      name: `Concluir tarefa ${pendingTask.title}`,
+    });
+    fireEvent.click(taskCheckbox);
+    expect(taskCheckbox).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: `Desvincular tarefa ${pendingTask.title}` })
+    );
+    expect(screen.getByText("0 itens vinculados")).toBeInTheDocument();
+  });
 });

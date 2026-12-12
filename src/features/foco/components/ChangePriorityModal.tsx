@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Button, Modal } from "@/shared/ui";
+import { Button, GoalLinkSelect, Modal } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 
 interface ChangePriorityModalProps {
@@ -16,19 +16,22 @@ export function ChangePriorityModal({
   const { state, updateFocusPriority } = useCaderno();
   const [title, setTitle] = useState(state.focus.priorityTitle);
   const [description, setDescription] = useState(state.focus.priorityDescription);
+  const [goalId, setGoalId] = useState(state.focus.goalId ?? "");
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (open) {
       setTitle(state.focus.priorityTitle);
       setDescription(state.focus.priorityDescription);
+      setGoalId(state.focus.goalId ?? "");
       setError("");
     }
-  }, [open, state.focus.priorityTitle, state.focus.priorityDescription]);
+  }, [open, state.focus.priorityTitle, state.focus.priorityDescription, state.focus.goalId]);
 
-  const handleSelectTask = (taskTitle: string, taskSubtitle: string) => {
+  const handleSelectTask = (taskTitle: string, taskSubtitle: string, taskGoalId?: string) => {
     setTitle(taskTitle);
     setDescription(taskSubtitle);
+    if (taskGoalId) setGoalId(taskGoalId);
     setError("");
   };
 
@@ -39,7 +42,7 @@ export function ChangePriorityModal({
       setError("Informe um título para a prioridade de hoje.");
       return;
     }
-    updateFocusPriority(trimmedTitle, description.trim());
+    updateFocusPriority(trimmedTitle, description.trim(), goalId || undefined);
     onClose();
   };
 
@@ -63,7 +66,7 @@ export function ChangePriorityModal({
                   <button
                     key={task.id}
                     type="button"
-                    onClick={() => handleSelectTask(task.title, task.subtitle)}
+                    onClick={() => handleSelectTask(task.title, task.subtitle, task.goalId)}
                     className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                       selected
                         ? "border-[var(--role-focus)] bg-[var(--role-focus-bg)] text-[var(--text-dark-primary)]"
@@ -122,6 +125,13 @@ export function ChangePriorityModal({
             className="mt-2 w-full resize-none rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2.5 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-muted)] focus:border-[var(--role-focus)] focus:outline-none"
           />
         </div>
+
+        <GoalLinkSelect
+          id="focus-goal"
+          goals={state.goals}
+          value={goalId}
+          onChange={setGoalId}
+        />
 
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>

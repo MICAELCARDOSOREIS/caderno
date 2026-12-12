@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Card, Checkbox } from "@/shared/ui";
+import { useCaderno } from "@/shared/lib/caderno-store";
 import type { AgendaTask, TaskCategory } from "@/shared/types/domain";
 
 type AgendaFilter = "all" | TaskCategory;
@@ -47,7 +48,12 @@ export function AgendaSummaryCard({
   tasks,
   onToggleTask,
 }: AgendaSummaryCardProps) {
+  const { state } = useCaderno();
   const [filter, setFilter] = useState<AgendaFilter>("all");
+  const goalTitleById = useMemo(
+    () => new Map(state.goals.map((g) => [g.id, g.title])),
+    [state.goals]
+  );
 
   const filteredTasks = useMemo(() => {
     if (filter === "all") return tasks;
@@ -151,6 +157,9 @@ export function AgendaSummaryCard({
                           {task.completed
                             ? `Concluída • ${task.subtitle}`
                             : `${categoryLabel} • ${task.subtitle}`}
+                          {task.goalId && goalTitleById.get(task.goalId)
+                            ? ` · Meta: ${goalTitleById.get(task.goalId)}`
+                            : ""}
                         </p>
                       </div>
                     </div>

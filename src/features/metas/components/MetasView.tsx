@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, Sparkles } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { Button, Card, Modal } from "@/shared/ui";
@@ -13,6 +14,7 @@ import { NewGoalModal } from "./NewGoalModal";
 type GoalsTab = "in_progress" | "completed";
 
 export function MetasView() {
+  const router = useRouter();
   const { state, addGoal, incrementGoal, updateGoal, deleteGoal } = useCaderno();
   const [activeTab, setActiveTab] = useState<GoalsTab>("in_progress");
   const [modalOpen, setModalOpen] = useState(false);
@@ -74,13 +76,37 @@ export function MetasView() {
       }
     >
       <div className="space-y-6">
-        <header>
-          <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-dark-primary)] sm:text-4xl">
-            Metas
-          </h1>
-          <p className="mt-2 text-sm text-[var(--text-dark-secondary)]">
-            Transforme seus objetivos em etapas que você pode acompanhar.
-          </p>
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-dark-primary)] sm:text-4xl">
+              Metas
+            </h1>
+            <p className="mt-2 text-sm text-[var(--text-dark-secondary)]">
+              Transforme seus objetivos em etapas que você pode acompanhar.
+            </p>
+          </div>
+          {inProgressGoals.length > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const summary = inProgressGoals
+                  .slice(0, 5)
+                  .map((g) => `${g.title} (${g.current}/${g.target} ${g.unitLabel})`)
+                  .join(", ");
+                const prompt = `Sugira passos práticos para destravar minhas metas em andamento: ${summary}.`;
+                try {
+                  sessionStorage.setItem("caderno-chat-prefill", prompt);
+                } catch { /* Preferência opcional */ }
+                router.push("/chat");
+              }}
+              className="gap-1.5 self-start sm:self-center"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sugerir passos com IA</span>
+            </Button>
+          )}
         </header>
 
         {/* Card Panorama das metas */}

@@ -18,6 +18,7 @@ import { AppShell } from "@/features/shell";
 import { Badge, Button, Card, Checkbox } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import type { SemanticRole, SpaceIconName, SpaceNoteItem } from "@/shared/types/domain";
+import { SpaceItemsSection } from "./SpaceItemsSection";
 
 interface EspacoViewProps {
   slug: string;
@@ -132,38 +133,42 @@ export function EspacoView({ slug }: EspacoViewProps) {
   const SpaceIcon = meta.Icon;
 
   const pendingTasks = state.tasks.filter((task) => !task.completed).length;
+  const spaceTasksCount = state.tasks.filter((task) => task.spaceId === space.id).length;
   const totalIdeas = state.ideas.length;
+  const spaceIdeasCount = state.ideas.filter((idea) => idea.spaceId === space.id).length;
   const activeGoals = state.goals.filter(
     (goal) => goal.current < goal.target
   ).length;
-  const totalLibrary = state.library.length;
+  const spaceGoalsCount = state.goals.filter((goal) => goal.spaceId === space.id).length;
+  const totalLibrary = state.library.filter(l => !l.trashed && !l.archived).length;
+  const spaceLibraryCount = state.library.filter(l => !l.trashed && !l.archived).filter((item) => item.spaceId === space.id).length;
 
   const relatedShortcuts = [
     {
       href: "/agenda",
       title: "Agenda",
-      countLabel: `${pendingTasks} pendentes`,
+      countLabel: spaceTasksCount ? `${spaceTasksCount} neste espaço` : `${pendingTasks} pendentes`,
       description: "Ver compromissos e tarefas programadas.",
       highlighted: space.icon === "projetos",
     },
     {
       href: "/ideias",
       title: "Ideias",
-      countLabel: `${totalIdeas} salvas`,
+      countLabel: spaceIdeasCount ? `${spaceIdeasCount} neste espaço` : `${totalIdeas} salvas`,
       description: "Explorar notas rápidas e rascunhos.",
       highlighted: space.icon === "ideias",
     },
     {
       href: "/metas",
       title: "Metas",
-      countLabel: `${activeGoals} em andamento`,
+      countLabel: spaceGoalsCount ? `${spaceGoalsCount} neste espaço` : `${activeGoals} em andamento`,
       description: "Acompanhar etapas e metas ativas.",
       highlighted: space.icon === "metas",
     },
     {
       href: "/biblioteca",
       title: "Biblioteca",
-      countLabel: `${totalLibrary} materiais`,
+      countLabel: spaceLibraryCount ? `${spaceLibraryCount} neste espaço` : `${totalLibrary} materiais`,
       description: "Consultar documentos, livros e links.",
       highlighted: space.icon === "leitura",
     },
@@ -412,6 +417,8 @@ export function EspacoView({ slug }: EspacoViewProps) {
             </div>
           </Card>
         </div>
+
+        <SpaceItemsSection spaceId={space.id} spaceName={space.name} />
       </div>
     </AppShell>
   );

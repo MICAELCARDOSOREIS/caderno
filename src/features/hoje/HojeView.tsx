@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useMemo, useState } from "react";
 import { AppShell } from "@/features/shell";
 import { Button } from "@/shared/ui";
@@ -10,6 +11,7 @@ import { FocusQuickCard } from "./FocusQuickCard";
 import { HabitsQuickCard } from "./HabitsQuickCard";
 import { NewTaskModal } from "./NewTaskModal";
 import { QuickAccessSection } from "./QuickAccessSection";
+import { DailyWrapUpCard } from "./DailyWrapUpCard";
 import { WeeklyReviewCard } from "./WeeklyReviewCard";
 
 function formatOverlineDate(isoDate: string): string {
@@ -70,6 +72,11 @@ export function HojeView() {
           </div>
 
           <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-5">
+            {state.library.filter(item => !item.archived && !item.trashed && (item.reading === "Lendo" || item.reading === "Quero ler")).slice(0, 3).map(item => (
+              <Link key={item.id} className="rounded-xl border border-[var(--surface-dark-border)] p-4 text-sm" href={`/biblioteca?item=${encodeURIComponent(item.id)}`}>
+                {item.reading === "Lendo" ? "Continuar lendo" : "Começar leitura"} · {item.title}
+              </Link>
+            ))}
             <FocusQuickCard focus={state.focus} />
             <HabitsQuickCard
               habits={state.habits}
@@ -79,6 +86,7 @@ export function HojeView() {
         </div>
 
         <QuickAccessSection />
+        <DailyWrapUpCard />
         <WeeklyReviewCard />
       </div>
 

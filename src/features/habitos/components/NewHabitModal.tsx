@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, Modal } from "@/shared/ui";
+import { Button, GoalLinkSelect, Modal } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import type { HabitItem } from "@/shared/types/domain";
 
@@ -13,15 +13,17 @@ interface NewHabitModalProps {
 const FREQUENCY_OPTIONS: HabitItem["frequency"][] = ["Diário", "Semanal"];
 
 export function NewHabitModal({ open, onClose }: NewHabitModalProps) {
-  const { addHabit } = useCaderno();
+  const { state, addHabit } = useCaderno();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [frequency, setFrequency] = useState<HabitItem["frequency"]>("Diário");
+  const [goalId, setGoalId] = useState("");
 
   const handleClose = () => {
     setTitle("");
     setDescription("");
     setFrequency("Diário");
+    setGoalId("");
     onClose();
   };
 
@@ -35,6 +37,7 @@ export function NewHabitModal({ open, onClose }: NewHabitModalProps) {
       description:
         description.trim() || "Pequena meta acompanhada na sua rotina.",
       frequency,
+      ...(goalId ? { goalId } : {}),
     });
     handleClose();
   };
@@ -112,6 +115,13 @@ export function NewHabitModal({ open, onClose }: NewHabitModalProps) {
             })}
           </div>
         </div>
+
+        <GoalLinkSelect
+          id="habit-goal"
+          goals={state.goals}
+          value={goalId}
+          onChange={setGoalId}
+        />
 
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={handleClose}>

@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Target, Trash2 } from "lucide-react";
 import { Badge, Button, Card, Checkbox } from "@/shared/ui";
+import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
 import type { HabitItem } from "@/shared/types/domain";
 
@@ -14,6 +15,10 @@ interface HabitCardProps {
 }
 
 export function HabitCard({ habit, onToggle, onEdit, onDelete }: HabitCardProps) {
+  const { state } = useCaderno();
+  const linkedGoalTitle = habit.goalId
+    ? state.goals.find((g) => g.id === habit.goalId)?.title
+    : undefined;
   const isCompleted = habit.completedToday;
   const today = getTodayISO();
   const dates = new Set(habit.dates ?? (isCompleted ? [today] : []));
@@ -69,6 +74,13 @@ export function HabitCard({ habit, onToggle, onEdit, onDelete }: HabitCardProps)
         <p className="mt-2 text-sm text-[var(--text-dark-secondary)]">
           {habit.description}
         </p>
+
+        {linkedGoalTitle ? (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-2.5 py-0.5 text-[11px] text-[var(--text-dark-secondary)]">
+            <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{linkedGoalTitle}</span>
+          </p>
+        ) : null}
 
         <div className="mt-5 flex items-center gap-2.5">
           <Checkbox

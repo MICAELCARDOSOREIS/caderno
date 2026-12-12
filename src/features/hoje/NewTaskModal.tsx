@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, Modal } from "@/shared/ui";
+import { Button, GoalLinkSelect, Modal, SpaceLinkSelect } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
 import type { TaskCategory, TaskRecurrence } from "@/shared/types/domain";
@@ -17,13 +17,15 @@ export function NewTaskModal({
   onClose,
   defaultDate = getTodayISO(),
 }: NewTaskModalProps) {
-  const { addTask } = useCaderno();
+  const { state, addTask } = useCaderno();
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [category, setCategory] = useState<TaskCategory>("work");
   const [time, setTime] = useState("16:00");
   const [recurrence, setRecurrence] = useState<TaskRecurrence>("none");
   const [urgent, setUrgent] = useState(false);
+  const [goalId, setGoalId] = useState("");
+  const [spaceId, setSpaceId] = useState("");
   const [error, setError] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
@@ -42,6 +44,8 @@ export function NewTaskModal({
       time: time || "09:00",
       recurrence,
       urgent,
+      ...(goalId ? { goalId } : {}),
+      ...(spaceId ? { spaceId } : {}),
     });
 
     setTitle("");
@@ -50,6 +54,8 @@ export function NewTaskModal({
     setTime("16:00");
     setRecurrence("none");
     setUrgent(false);
+    setGoalId("");
+    setSpaceId("");
     setError("");
     onClose();
   }
@@ -172,6 +178,20 @@ export function NewTaskModal({
             <option value="weekly">Semanal</option>
           </select>
         </div>
+
+        <GoalLinkSelect
+          id="new-task-goal"
+          goals={state.goals}
+          value={goalId}
+          onChange={setGoalId}
+        />
+
+        <SpaceLinkSelect
+          id="new-task-space"
+          spaces={state.spaces}
+          value={spaceId}
+          onChange={setSpaceId}
+        />
 
         <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-dark-primary)]">
           <input

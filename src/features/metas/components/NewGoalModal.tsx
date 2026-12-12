@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, Modal } from "@/shared/ui";
+import { Button, Modal, SpaceLinkSelect } from "@/shared/ui";
+import { useCaderno } from "@/shared/lib/caderno-store";
 import type { GoalItem } from "@/shared/types/domain";
 import { GOAL_CATEGORY_OPTIONS } from "../constants";
 
@@ -12,11 +13,13 @@ interface NewGoalModalProps {
 }
 
 export function NewGoalModal({ open, onClose, onCreate }: NewGoalModalProps) {
+  const { state } = useCaderno();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [categoryIndex, setCategoryIndex] = useState(0);
   const [target, setTarget] = useState("4");
   const [unitLabel, setUnitLabel] = useState("etapas");
+  const [spaceId, setSpaceId] = useState("");
   const [error, setError] = useState("");
 
   const selectedCategory = GOAL_CATEGORY_OPTIONS[categoryIndex] ?? GOAL_CATEGORY_OPTIONS[0];
@@ -35,6 +38,7 @@ export function NewGoalModal({ open, onClose, onCreate }: NewGoalModalProps) {
     setCategoryIndex(0);
     setTarget("4");
     setUnitLabel("etapas");
+    setSpaceId("");
     setError("");
   };
 
@@ -61,6 +65,7 @@ export function NewGoalModal({ open, onClose, onCreate }: NewGoalModalProps) {
       current: 0,
       target: parsedTarget,
       unitLabel: unitLabel.trim() || selectedCategory.defaultUnit,
+      ...(spaceId ? { spaceId } : {}),
     });
 
     resetForm();
@@ -177,6 +182,13 @@ export function NewGoalModal({ open, onClose, onCreate }: NewGoalModalProps) {
             />
           </div>
         </div>
+
+        <SpaceLinkSelect
+          id="goal-space"
+          spaces={state.spaces}
+          value={spaceId}
+          onChange={setSpaceId}
+        />
 
         <div className="flex items-center justify-end gap-2 pt-2">
           <Button variant="ghost" onClick={handleClose}>

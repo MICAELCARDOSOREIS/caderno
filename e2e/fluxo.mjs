@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { zipSync, strToU8 } from "fflate";
 import { chromium } from "playwright";
 
 const dir = await mkdtemp(join(tmpdir(), "caderno-"));
@@ -36,7 +37,7 @@ try {
   };
   const snapshot = async () => (await (await page.request.get("/api/session")).json()).state;
   const logout = async () => {
-    await button("Sair").click();
+    await page.locator('button[aria-label="Sair"]:visible').click();
     await page.waitForURL("**/entrar");
   };
   const report = [];
@@ -102,15 +103,42 @@ try {
   await page.getByPlaceholder("Pesquisar").waitFor();
   await button("Histórico").click();
   const model = page.getByLabel("Modelo do Chat");
-  await model.selectOption("lightning");
+  await model.click();
+  await button("Nemotron 3.5 Lightning").click();
   await page.getByLabel("Usar meu dia").check();
-  await model.selectOption("bolt");
+  await model.click();
+  await page.getByLabel("Buscar modelo").fill("bolt");
+  await button("Nemotron 3.5 Bolt").click();
   assert.equal(await page.getByLabel("Usar meu dia").isChecked(), false);
-  await model.selectOption("local");
+  await model.click();
+  await page.getByRole("button", { name: /Ajuda local/ }).click();
+  await page.getByLabel("Pergunta de suporte").fill("Agendar reunião às 14h30");
+  await button("Consultar ajuda").click();
+  await page.getByText(/Abra Agenda → Nova tarefa/).waitFor();
+  const helpInput = page.getByLabel("Pergunta de suporte");
+  await helpInput.fill("E como repetir?");
+  await helpInput.press("Enter");
+  const helpLog = page.getByRole("log", { name: "Conversa de suporte" });
+  await helpLog.getByText(/escolha a recorrência diária/).waitFor();
+  await button("Não funcionou").click();
+  await helpLog.getByText(/filtro de categoria/).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await button("Limpar conversa").click();
+  assert.equal(await helpLog.count(), 0);
+  assert.equal(await button("Aplicar à Agenda").count(), 0);
+  assert.equal((await snapshot()).tasks.length, 0);
+  assert.equal((await snapshot()).conversations.length, 0);
+  await model.click();
+  await button("Nemotron 3 Ultra").click();
+  await page.route("**/api/chat", route => route.fulfill({ json: {
+    content: "Agendar reunião?", suggestedTask: {
+      title: "Reunião", subtitle: "Hoje", time: "14:30", category: "work",
+    },
+  }}), { times: 1 });
   const input = page.getByPlaceholder("Mensagem");
   await input.fill("Agendar reunião às 14h30");
   await input.press("Enter");
-  await page.getByText(/Modo local ·/).first().waitFor();
+  await button("Aplicar à Agenda").waitFor();
   assert.equal((await snapshot()).tasks.length, 0);
   const saved = page.waitForResponse(res => res.url().endsWith("/api/data") &&
     res.request().postDataJSON().state.tasks.length === 1);
@@ -127,8 +155,80 @@ try {
   }
   await inspect(space, "espacos");
   await page.setViewportSize({ width: 1366, height: 850 });
+  await page.goto("/biblioteca");
+  await button("Adicionar item").click();
+  const printStyle = await page.addStyleTag({ content: "@media print { body::after { display:block; break-before:page; content:'Segunda página'; } }" });
+  const pdf = await page.pdf();
+  await printStyle.evaluate(el => el.remove());
+  await page.locator('dialog input[type=file]').setInputFiles({
+    name: "Apostila.pdf", mimeType: "application/pdf", buffer: pdf,
+  });
+  const upload = page.waitForResponse(r => r.url().endsWith("/api/data") &&
+    r.request().postDataJSON().state.library.some(i => i.fileId));
+  await button("Salvar material").click();
+  assert.ok((await upload).ok());
+  const [material] = (await snapshot()).library;
+  assert.equal(material.title, "Apostila");
+  assert.ok(material.content.includes("Biblioteca"));
+  const fileUrl = "/api/library/files?id=" + material.fileId;
+  assert.deepEqual(await (await page.request.get(fileUrl)).body(), pdf);
+  const openReader = async name => {
+    const opened = page.waitForEvent("popup");
+    await page.getByRole("link", { name, exact: true }).click();
+    const reader = await opened;
+    reader.on("pageerror", error => errors.push(error.message));
+    await reader.waitForURL("**/biblioteca/ler/**");
+    return reader;
+  };
+  const reader = await openReader("Ler PDF");
+  await reader.locator("canvas[width]").waitFor();
+  await reader.getByLabel("Aumentar zoom").click();
+  await reader.getByText("125%").waitFor();
+  const progress = page.waitForResponse(r => r.url().endsWith("/api/data") &&
+    r.request().postDataJSON().state.library[0]?.page === 2);
+  await reader.getByLabel("Próxima página").click();
+  await reader.getByLabel("PDF, página 2").waitFor();
+  assert.ok((await progress).ok());
+  await reader.close();
+  await button("Mais opções de Apostila").click();
+  await button("Detalhes e anotações").click();
+  assert.equal(await page.locator("dialog canvas").count(), 0);
+  const notes = page.waitForResponse(r => r.url().endsWith("/api/data") &&
+    r.request().postDataJSON().state.library[0]?.notes === "Revisão");
+  await page.getByLabel("Anotações", { exact: true }).fill("Revisão");
+  assert.ok((await notes).ok());
+  await page.reload();
+  await page.getByRole("searchbox", { name: "Buscar na Biblioteca" }).fill("revisao");
+  await page.getByRole("link", {name: "Apostila", exact: true}).waitFor();
+  await button("Grade").click();
+  for (const [name, buffer] of [
+    ["Texto.txt", Buffer.from("Conteúdo do texto" + " trecho".repeat(9000) + " Fim do texto")],
+    ["Resumo.md", Buffer.from("# Conteúdo Markdown")],
+    ["Anexo.docx", Buffer.from(zipSync({ "word/document.xml": strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Conteúdo do DOCX</w:t></w:r></w:p></w:body></w:document>') }))],
+  ]) {
+    await button("Adicionar item").click();
+    await page.locator('dialog input[type=file]').setInputFiles({
+      name, buffer, mimeType: "application/octet-stream",
+    });
+    const stored = page.waitForResponse(r => r.url().endsWith("/api/data") &&
+      r.request().postDataJSON().state.library[0]?.fileName === name);
+    await button("Salvar material").click();
+    assert.ok((await stored).ok());
+    assert.ok((await snapshot()).library[0].content.includes("Conteúdo"));
+    const doc = await openReader(name.split(".")[0]);
+    await doc.setViewportSize({ width: 375, height: 812 });
+    await doc.locator("article").waitFor();
+    const text = await doc.locator("article").innerText();
+    assert.ok(text.includes(name.endsWith(".txt") ? "Fim do texto" : "Conteúdo"));
+    assert.ok(await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await doc.close();
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1366, height: 850 });
   await logout();
   await account("segunda@example.org");
+  assert.equal((await page.request.get(fileUrl)).status(), 404);
   assert.equal((await snapshot()).tasks.length, 0);
   assert.equal((await snapshot()).conversations.length, 0);
   await logout();

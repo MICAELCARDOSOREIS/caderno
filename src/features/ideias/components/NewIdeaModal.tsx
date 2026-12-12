@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, Modal } from "@/shared/ui";
+import { Button, Modal, SpaceLinkSelect } from "@/shared/ui";
 import type { TaskCategory } from "@/shared/types/domain";
 import { useCaderno } from "@/shared/lib/caderno-store";
 
@@ -11,12 +11,13 @@ interface NewIdeaModalProps {
 }
 
 export function NewIdeaModal({ open, onClose }: NewIdeaModalProps) {
-  const { addIdea } = useCaderno();
+  const { state, addIdea } = useCaderno();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [category, setCategory] = useState<TaskCategory>("work");
   const [draft, setDraft] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [spaceId, setSpaceId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const resetAndClose = () => {
@@ -25,6 +26,7 @@ export function NewIdeaModal({ open, onClose }: NewIdeaModalProps) {
     setCategory("work");
     setDraft(false);
     setPinned(false);
+    setSpaceId("");
     setError(null);
     onClose();
   };
@@ -43,6 +45,7 @@ export function NewIdeaModal({ open, onClose }: NewIdeaModalProps) {
       category,
       draft,
       pinned,
+      ...(spaceId ? { spaceId } : {}),
     });
     resetAndClose();
   };
@@ -128,6 +131,13 @@ export function NewIdeaModal({ open, onClose }: NewIdeaModalProps) {
             </button>
           </div>
         </div>
+
+        <SpaceLinkSelect
+          id="new-idea-space"
+          spaces={state.spaces}
+          value={spaceId}
+          onChange={setSpaceId}
+        />
 
         <div className="flex flex-wrap items-center gap-4 pt-1">
           <label className="inline-flex items-center gap-2 text-xs text-[var(--text-dark-secondary)] cursor-pointer">

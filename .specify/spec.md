@@ -44,6 +44,7 @@ O **Caderno.** é um organizador pessoal calmo e focado, projetado para reunir e
 - Card **Foco do Dia**: prioridade única em destaque âmbar, descrição, cronômetro `25:00` e botão `Iniciar foco`.
 - Card **Hábitos**: contador `X de Y`, lista de hábitos do dia com checkbox em celeste.
 - Seção **Acesso rápido**: cards clicáveis para `Ideias`, `Metas` e `Biblioteca`.
+- **Fechamento do dia** (resumo de tarefas, hábitos e minutos de foco hoje, com ação para mover pendências para amanhã) e **Revisão da semana** (últimos 7 dias + análise com IA).
 
 ### RF-05 — Agenda (`/agenda`)
 - Navegação semanal (`< Anterior`, `Hoje`, `Próxima >`) exibindo os 7 dias (Seg–Dom) com destaque no dia selecionado.
@@ -72,6 +73,7 @@ O **Caderno.** é um organizador pessoal calmo e focado, projetado para reunir e
 - Tabs `Em andamento` e `Concluídas`.
 - Cards de metas com badge semântico (`Projeto` azul, `Foco` âmbar, `Leitura` violeta), barra segmentada de progresso, percentual e ação `Atualizar progresso`.
 - Criação de metas via `+ Nova meta`.
+- Vínculo opcional de tarefas, hábitos e sessões de foco com metas em andamento, avançando o progresso automaticamente ao concluir.
 
 ### RF-10 — Biblioteca (`/biblioteca`)
 - Painel lateral **Tipos de material** (`Todos`, `Documentos`, `Livros`, `Links`) com contadores dinâmicos.
@@ -83,13 +85,22 @@ O **Caderno.** é um organizador pessoal calmo e focado, projetado para reunir e
 - Modal para criar um novo espaço com `Nome do espaço` e seleção de `Ícone` (`Projetos`, `Ideias`, `Metas`, `Leitura`).
 - Novo espaço passa a aparecer na barra lateral esquerda e abre uma visão filtrada/dedicada.
 
-### RF-12 — Chat IA (`/chat`)
+### RF-12 — Chat IA (`/chat`) e Integração MCP
 - Coluna secundária de **Conversas** com busca (`Pesquisar`) e lista `Recentes`.
-- Área de chat com histórico de mensagens, input com ações (`+`, microfone, enviar `↑`) e aviso ("Confira as sugestões antes de aplicá-las à sua agenda.").
-- Capacidade de gerar sugestões estruturadas (tarefas/blocos de foco) que o usuário pode confirmar antes de aplicar à Agenda.
+- Área de chat com histórico de mensagens, input com ações (`+`, anexos/links, ditado quando disponível, enviar `↑`) e aviso conciso de conferência.
+- Geração de propostas estruturadas multi-módulo (`proposals[]` para Agenda, Foco, Hábitos, Ideias, Metas, Biblioteca e Espaços) com confirmação explícita (`Aplicar` / `Aplicar e abrir`) e atalho direto para abrir a rota após aplicar.
+- Persistência por conta em SQLite (`ADR-005`), recuperação de conta por código e servidor MCP autenticado (`/api/mcp`).
 
 ## 4. Requisitos Não Funcionais
 
 - **Acessibilidade (WCAG 2.2 AA):** contraste adequado nos modos claro e escuro, navegação completa por teclado, foco visível, rótulos `aria-*` em controles e modais.
 - **Performance:** carregamento rápido com App Router do Next.js (Server Components onde não há interatividade, Client Components isolados nas ilhas interativas).
 - **Responsividade:** layout fluido para desktop, tablet e mobile.
+
+### F9 — Biblioteca e leitura
+Conforme brain/Regras de Engenharia.md do cofre, preservar dados anteriores e verificar por fluxo. Entregar em sequência busca e recuperação, organização, anexos, leitura, integrações e estudo assistido. Aceite: reencontrar texto sem acentos, desfazer exclusão, importar e abrir material com isolamento por conta, retomar página, usar trechos em Ideias, agendar leitura, iniciar foco, registrar hábito e meta, consultar fontes escolhidas com envio explícito e sem executar ações automaticamente.
+
+### F11 — Ajuda local
+Conforme brain/Regras de Engenharia.md, validar no navegador e por testes. Oferecer busca por modelos sem opção de padrão do servidor. A Ajuda local só explica recursos e suporte do Caderno, sem propostas, envio à IA ou gravação da dúvida no histórico.
+
+A Ajuda local mantém a conversa em memória enquanto a página do Chat estiver aberta. Aceitar perguntas durante a resposta, atender em ordem, permitir cancelar itens, parar a resposta e limpar a sessão. Usar a última resposta concluída como contexto para dúvidas de acompanhamento. Verificar sem chamadas ao provedor, conforme brain/Regras de Engenharia.md.
