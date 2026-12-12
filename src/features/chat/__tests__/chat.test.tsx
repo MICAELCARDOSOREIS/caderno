@@ -182,4 +182,30 @@ describe("F11 — Chat IA (/chat)", () => {
       "Revisar indicadores Q4@15:00"
     );
   });
+
+  it("exibe bolha otimista pensando e mantém controles desbloqueados durante o envio", async () => {
+    let resolveFetch!: (value: Response) => void;
+    const provider = vi.fn().mockImplementation(
+      () => new Promise<Response>((resolve) => { resolveFetch = resolve; })
+    );
+    vi.stubGlobal("fetch", provider);
+    renderChatWithProvider();
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    const input = screen.getByLabelText("Mensagem");
+    fireEvent.change(input, { target: { value: "Organizar blocos da tarde" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    expect(screen.getByText("Organizar blocos da tarde")).toBeInTheDocument();
+    expect(screen.getByText("Pensando…")).toBeInTheDocument();
+    expect(screen.getByLabelText("Modelo do Chat")).toBeEnabled();
+    expect(screen.getByLabelText("Usar meu dia")).toBeEnabled();
+
+    fireEvent.change(input, { target: { value: "Segunda mensagem" } });
+    expect(screen.getByRole("button", { name: "Enviar mensagem" })).toBeEnabled();
+
+    resolveFetch(Response.json({ content: "Blocos prontos!", local: false }));
+    expect(await screen.findByText("Blocos prontos!")).toBeInTheDocument();
+    expect(screen.queryByText("Pensando…")).not.toBeInTheDocument();
+  });
 });

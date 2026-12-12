@@ -57,7 +57,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  const { state, logout } = useCaderno();
+  const { state, hydrated, syncStatus, logout } = useCaderno();
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
 
   const [recovery, setRecovery] = useState(false);
@@ -154,6 +154,18 @@ export function AppShell({
           <span>Criar espaço</span>
         </button>
       </nav>
+      {syncStatus !== "idle" && (
+        <p
+          role="status"
+          className="border-t border-[var(--surface-dark-border)] px-4 py-1.5 text-xs text-[var(--text-dark-secondary)]"
+        >
+          {syncStatus === "saving"
+            ? "Salvando alterações…"
+            : syncStatus === "saved"
+              ? "Alterações salvas"
+              : "Falha ao sincronizar"}
+        </p>
+      )}
       <div className="flex items-center gap-2 border-t border-[var(--surface-dark-border)] p-3">
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--surface-dark-elevated)] text-sm font-semibold uppercase">
           {state.user.name.slice(0, 1)}
@@ -211,7 +223,7 @@ export function AppShell({
           </div>
           {primaryAction && <div className="shrink-0">{primaryAction}</div>}
         </header>
-        <main className={hideTopbar ? "px-6 pt-2 pb-12 md:px-10" : "px-4 pt-6 pb-12 md:px-10 md:pt-8"}>
+        <main aria-busy={!hydrated} className={hideTopbar ? "px-6 pt-2 pb-12 md:px-10" : "px-4 pt-6 pb-12 md:px-10 md:pt-8"}>
           {children}
         </main>
       </div>

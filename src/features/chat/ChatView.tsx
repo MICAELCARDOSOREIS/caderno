@@ -38,7 +38,7 @@ export function ChatView() {
   const [includeDay, setIncludeDay] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [wait, setWait] = useState(0);
-  const [pending, setPending] = useState(false);
+  const [pendingByConversation, setPendingByConversation] = useState<Record<string, number>>({});
   const inputRef = useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -71,6 +71,8 @@ export function ChatView() {
     );
   }, [state.conversations, selectedId]);
 
+  const pending = (pendingByConversation[activeConversation?.id ?? ""] ?? 0) > 0;
+
   const handleNewConversation = () => {
     setHistoryOpen(false);
     const newId = createConversation("Nova conversa");
@@ -81,7 +83,7 @@ export function ChatView() {
 
   const sendMessageText = async (rawText: string) => {
     const content = rawText.trim();
-    if (!content || pending) return;
+    if (!content) return;
     if (blocked) {
       setDraft(content);
       return;
@@ -100,7 +102,10 @@ export function ChatView() {
     });
 
     setDraft("");
-    setPending(true);
+    setPendingByConversation((prev) => ({
+      ...prev,
+      [targetId]: (prev[targetId] ?? 0) + 1,
+    }));
     const history = (activeConversation?.messages ?? []).slice(-6).map(m => ({
       role: m.sender, content: m.content.slice(0, 2000),
     }));
@@ -143,7 +148,15 @@ export function ChatView() {
         content: "Não foi possível consultar a IA. Verifique sua sessão e tente novamente em instantes.",
       });
     } finally {
-      setPending(false);
+      setPendingByConversation((prev) => {
+        const nextCount = Math.max(0, (prev[targetId] ?? 1) - 1);
+        if (nextCount === 0) {
+          const rest = { ...prev };
+          delete rest[targetId];
+          return rest;
+        }
+        return { ...prev, [targetId]: nextCount };
+      });
     }
   };
 
@@ -192,7 +205,7 @@ export function ChatView() {
           className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--surface-dark-bg)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-dark-border)] px-3 py-2 text-xs sm:px-6">
-            <select aria-label="Modelo do Chat" value={model} disabled={pending}
+            <select aria-label="Modelo do Chat" value={model}
               onChange={event => {
                 setModel(event.target.value);
                 setIncludeDay(false);
@@ -203,7 +216,7 @@ export function ChatView() {
               <option value="local">Modo local</option>
             </select>
             {model !== "local" && <label className="flex min-h-9 cursor-pointer items-center gap-2">
-              <input type="checkbox" checked={includeDay} disabled={pending}
+              <input type="checkbox" checked={includeDay}
                 onChange={event => setIncludeDay(event.target.checked)} className="size-4 accent-white" />
               Usar meu dia
             </label>}
@@ -215,6 +228,7 @@ export function ChatView() {
           </div>
           <ChatMessageList
             conversation={activeConversation}
+            pending={pending}
             onApplySuggestion={handleApplySuggestion}
             onQuickPrompt={(prompt) => sendMessageText(prompt)}
           />
@@ -263,7 +277,7 @@ export function ChatView() {
                 <button
                   type="submit"
                   aria-label="Enviar mensagem"
-                  disabled={pending || blocked || !draft.trim()}
+                  disabled={blocked || !draft.trim()}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
                   <ArrowUp className="h-4 w-4" aria-hidden="true" />

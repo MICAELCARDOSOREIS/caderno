@@ -36,9 +36,13 @@ const anonymous: CadernoState = {
   focus: { priorityTitle: "", priorityDescription: "", durationMinutes: 25 },
 };
 
+export type SyncStatus = "idle" | "saving" | "saved" | "error";
+
 export interface CadernoContextValue {
   state: CadernoState;
   hydrated: boolean;
+  syncStatus: SyncStatus;
+  revertUnsaved: () => void;
   login: (email: string, password: string, name?: string) => Promise<void>;
   changeSpaceIcon: (slug: string, icon: SpaceIconName) => void;
   updateNotes: (slug: string, update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => void;
@@ -83,10 +87,12 @@ export function CadernoProvider({ children, initialState }: {
   const [hydrated, setHydrated] = useState(offline);
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
   const [retry, setRetry] = useState(0);
   const current = useRef({ state, revision: 0 });
   const pending = useRef(Promise.resolve());
   const channel = useRef<BroadcastChannel | null>(null);
+  const savedTimer = useRef<number | null>(null);
 
   const restore = useCallback((snapshot: Snapshot) => {
     current.current = snapshot;
@@ -94,6 +100,13 @@ export function CadernoProvider({ children, initialState }: {
     setHydrated(true);
     setLoadError(false);
     setSaveError("");
+    setSyncStatus("idle");
+  }, []);
+
+  const revertUnsaved = useCallback(() => {
+    setState(current.current.state);
+    setSaveError("");
+    setSyncStatus("idle");
   }, []);
 
   useEffect(() => {
@@ -125,6 +138,11 @@ export function CadernoProvider({ children, initialState }: {
   useEffect(() => {
     if (offline || !state.user.authenticated || current.current.state === state) return;
     const session = current.current;
+    if (savedTimer.current) {
+      window.clearTimeout(savedTimer.current);
+      savedTimer.current = null;
+    }
+    setSyncStatus("saving");
     pending.current = pending.current.then(async () => {
       if (session !== current.current || state === session.state) return;
       try {
@@ -139,18 +157,25 @@ export function CadernoProvider({ children, initialState }: {
         }
         if (response.status === 409) {
           setSaveError("Outra aba alterou seu Caderno. Copie as alterações antes de recarregar.");
+          setSyncStatus("error");
           return;
         }
         if (response.status === 413) {
           setSaveError("O Caderno excedeu 5 MB. Reduza o conteúdo para salvar.");
+          setSyncStatus("error");
           return;
         }
         if (!response.ok) throw new Error();
         session.revision = (await response.json()).revision;
         session.state = state;
         setSaveError("");
+        setSyncStatus("saved");
+        savedTimer.current = window.setTimeout(() => {
+          setSyncStatus((curr) => (curr === "saved" ? "idle" : curr));
+        }, 2000);
       } catch {
         setSaveError("Não foi possível salvar. Confira sua conexão.");
+        setSyncStatus("error");
       }
     });
     const warn = (event: BeforeUnloadEvent) => {
@@ -430,6 +455,8 @@ export function CadernoProvider({ children, initialState }: {
         habits: state.habits.map(h => h.dates ? { ...h, completedToday: h.dates.includes(day) } : h),
       },
       hydrated,
+      syncStatus,
+      revertUnsaved,
       login,
       changeSpaceIcon,
       updateNotes,
@@ -454,6 +481,8 @@ export function CadernoProvider({ children, initialState }: {
       day,
       state,
       hydrated,
+      syncStatus,
+      revertUnsaved,
       login,
       changeSpaceIcon,
       updateNotes,
@@ -485,9 +514,10 @@ export function CadernoProvider({ children, initialState }: {
         </p>
       )}
       {saveError && (
-        <p role="alert" className="fixed inset-x-0 top-0 z-50 bg-black p-3 text-center text-sm text-white">
-          {saveError}{" "}
-          <button className="underline" onClick={() => setRetry(n => n + 1)}>Tentar salvar</button>
+        <p role="alert" className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-3 bg-black p-3 text-center text-sm text-white">
+          <span>{saveError}</span>
+          <button type="button" className="underline cursor-pointer" onClick={() => setRetry(n => n + 1)}>Tentar salvar</button>
+          <button type="button" className="underline cursor-pointer" onClick={revertUnsaved}>Desfazer</button>
         </p>
       )}
       <FocusClock key={JSON.stringify([state.user.email, state.user.authenticated, state.focus.durationMinutes])} minutes={state.focus.durationMinutes}>{children}</FocusClock>
