@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
+  BellOff,
   BookOpen,
   Calendar,
   CheckSquare,
@@ -13,6 +15,7 @@ import {
   Lightbulb,
   MessageCircle,
   Plus,
+  Search,
   Target,
   LogOut, KeyRound, PanelLeft,
   Menu,
@@ -20,8 +23,11 @@ import {
   X,
 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
+import { useFocusTimer } from "@/shared/lib/focus-clock";
+import { getTodayISO } from "@/shared/lib/date";
 import type { SpaceIconName } from "@/shared/types/domain";
 import { BackupModal } from "./BackupModal";
+import { QuickSearchModal } from "./QuickSearchModal";
 import { RecoveryModal } from "./RecoveryModal";
 import { CreateSpaceModal } from "./CreateSpaceModal";
 
@@ -60,9 +66,80 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  const { state, hydrated, syncStatus, actionCue, clearActionCue, logout } = useCaderno();
+  const { state, hydrated, syncStatus, actionCue, triggerActionCue, clearActionCue, logout } = useCaderno();
+  const { status: focusStatus } = useFocusTimer();
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [remindersOn, setRemindersOn] = useState(false);
+  const notifiedTasks = useRef<Set<string>>(new Set());
+  const prevFocusStatus = useRef(focusStatus);
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      setRemindersOn(localStorage.getItem("caderno-reminders") === "on");
+    } catch { /* Preferência opcional */ }
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const notifyUser = React.useCallback((title: string, body: string, route: string, routeLabel: string, role: "focus" | "work" | "personal", color: string) => {
+    triggerActionCue({ label: title, detail: body, role, color, route, routeLabel });
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try { new Notification(title, { body }); } catch { /* Ambiente sem suporte */ }
+    }
+  }, [triggerActionCue]);
+
+  useEffect(() => {
+    if (!remindersOn) return;
+    const checkDueTasks = () => {
+      const today = getTodayISO();
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      for (const task of state.tasks) {
+        if (task.completed || task.date !== today || task.time !== hhmm) continue;
+        const key = `${task.id}-${today}-${hhmm}`;
+        if (notifiedTasks.current.has(key)) continue;
+        notifiedTasks.current.add(key);
+        notifyUser(
+          `Lembrete · ${task.time}`,
+          task.title,
+          "/agenda",
+          "Agenda",
+          task.category,
+          task.category === "personal" ? "var(--role-personal)" : "var(--role-work)"
+        );
+      }
+    };
+    checkDueTasks();
+    const timer = window.setInterval(checkDueTasks, 30000);
+    return () => window.clearInterval(timer);
+  }, [remindersOn, state.tasks, notifyUser]);
+
+  useEffect(() => {
+    if (remindersOn && prevFocusStatus.current === "running" && focusStatus === "completed") {
+      notifyUser("Bloco de foco concluído!", state.focus.priorityTitle || "Hora de uma pausa.", "/foco", "Foco do Dia", "focus", "var(--role-focus)");
+    }
+    prevFocusStatus.current = focusStatus;
+  }, [focusStatus, remindersOn, state.focus.priorityTitle, notifyUser]);
+
+  const toggleReminders = async () => {
+    const next = !remindersOn;
+    if (next && typeof Notification !== "undefined" && Notification.permission === "default") {
+      await Notification.requestPermission().catch(() => {});
+    }
+    setRemindersOn(next);
+    try { localStorage.setItem("caderno-reminders", next ? "on" : "off"); } catch { /* Preferência opcional */ }
+  };
 
   useEffect(() => {
     if (!actionCue) {
@@ -138,6 +215,19 @@ export function AppShell({
         </button>
       </div>
       <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-3 pb-4">
+        <button
+          type="button"
+          onClick={() => { closeMenu(); setSearchOpen(true); }}
+          aria-label="Busca rápida (Ctrl+K)"
+          title="Busca rápida (Ctrl+K)"
+          className="mb-3 flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
+        >
+          <span className="flex items-center gap-2 truncate">
+            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">Busca rápida</span>
+          </span>
+          <kbd className="hidden rounded border border-[var(--surface-dark-border)] px-1.5 py-0.5 text-[10px] sm:inline">Ctrl+K</kbd>
+        </button>
         {[NAV_ITEMS, spaces].map((group, index) => (
           <React.Fragment key={index}>
             {index === 1 && (
@@ -206,6 +296,16 @@ export function AppShell({
           {state.user.name.slice(0, 1)}
         </span>
         <span className="flex-1 truncate text-sm">{state.user.name}</span>
+        <button
+          type="button"
+          title={remindersOn ? "Desativar lembretes" : "Ativar lembretes"}
+          aria-label={remindersOn ? "Desativar lembretes" : "Ativar lembretes"}
+          aria-pressed={remindersOn}
+          className={`grid size-10 shrink-0 place-items-center rounded-xl hover:bg-[var(--surface-dark-elevated)] ${remindersOn ? "text-[var(--role-focus)]" : ""}`}
+          onClick={toggleReminders}
+        >
+          {remindersOn ? <Bell size={17} /> : <BellOff size={17} />}
+        </button>
         <button type="button" title="Backup do Caderno" aria-label="Backup do Caderno"
           className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-[var(--surface-dark-elevated)]"
           onClick={() => { closeMenu(); setBackupOpen(true); }}>
@@ -268,6 +368,7 @@ export function AppShell({
         </main>
       </div>
 
+      <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
       {backupOpen && <BackupModal onClose={() => setBackupOpen(false)} />}
       {recovery && <RecoveryModal onClose={() => setRecovery(false)} />}
       <CreateSpaceModal
