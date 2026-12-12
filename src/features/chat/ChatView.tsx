@@ -182,7 +182,7 @@ export function ChatView() {
           ...(includeDay && model !== "local" ? { "X-Caderno-Context": "today" } : {}),
         },
         body: JSON.stringify([...history, { role: "user", content }]),
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(50000),
       });
       if (response.status === 429) {
         setWait(Number(response.headers.get("Retry-After")) || 60);

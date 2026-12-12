@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
     fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(45000),
       body: JSON.stringify({
         model,
         stream: false,
@@ -196,7 +196,10 @@ export async function POST(request: NextRequest) {
       }
       throw parseErr;
     }
-  } catch {
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) {
+      console.warn(`[/api/chat] Falha ao consultar modelo (model=${model}): ${err instanceof Error ? err.name : "erro"}`);
+    }
     return new Response(null, { status: 502 });
   }
 }
