@@ -13,7 +13,7 @@ export function listSection(state: CadernoState, section: Section) {
     case "habitos": return state.habits.map(({ id, title, dates, frequency, completedToday }) => ({ id, title: short(title), frequency, completed: dates?.includes(today) ?? completedToday }));
     case "metas": return state.goals.map(({ id, title, target, current, unitLabel }) => ({ id, title: short(title), target, current, unitLabel }));
     case "ideias": return state.ideas.map(({ id, title, content, pinned }) => ({ id, title: short(title), content: short(content), pinned }));
-    case "biblioteca": return state.library.map(({ id, title, type, subtitle }) => ({ id, title: short(title), type, subtitle: short(subtitle) }));
+    case "biblioteca": return state.library.filter(l => !l.trashed && !l.archived).map(({ id, title, type, subtitle }) => ({ id, title: short(title), type, subtitle: short(subtitle) }));
     case "espacos": return state.spaces.map(({ id, name, notes }) => ({ id, name: short(name), notes: notes?.slice(-5).map(n => short(n.text)) }));
   }
 }

@@ -28,6 +28,12 @@ import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 
 import { getShortDateLabel, getTodayISO } from "@/shared/lib/date";
 import { applyAction, type ActionRole } from "@/shared/lib/assistant-actions";
+import {
+  movePendingTasksToTomorrowInState,
+  recordFocusSessionInState,
+  toggleHabitInState,
+  toggleTaskInState,
+} from "@/shared/lib/caderno-mutations";
 
 export interface ActionCue {
   id: string;
@@ -68,9 +74,10 @@ export interface CadernoContextValue {
   addTaskSubtask: (taskId: string, title: string) => void;
   toggleTaskSubtask: (taskId: string, subtaskId: string) => void;
   deleteTaskSubtask: (taskId: string, subtaskId: string) => void;
-  updateFocusPriority: (priorityTitle: string, priorityDescription: string) => void;
+  updateFocusPriority: (priorityTitle: string, priorityDescription: string, goalId?: string) => void;
   updateFocusDuration: (minutes: number) => void;
   recordFocusSession: (minutes: number, label: string) => void;
+  movePendingTasksToTomorrow: () => number;
   toggleHabit: (habitId: string) => void;
   addHabit: (input: Omit<HabitItem, "id" | "completedToday">) => void;
   updateHabit: (habitId: string, patch: Partial<Omit<HabitItem, "id">>) => void;
@@ -275,34 +282,19 @@ export function CadernoProvider({ children, initialState }: {
   }, []);
 
   const toggleTask = useCallback((taskId: string) => {
-    setState((prev) => {
-      const target = prev.tasks.find((t) => t.id === taskId);
-      if (!target) return prev;
-      const nextCompleted = !target.completed;
-      const updated = prev.tasks.map((t) =>
-        t.id === taskId ? { ...t, completed: nextCompleted } : t
-      );
-      if (nextCompleted && (target.recurrence === "daily" || target.recurrence === "weekly")) {
-        const base = new Date(`${target.date}T12:00:00Z`);
-        base.setUTCDate(base.getUTCDate() + (target.recurrence === "daily" ? 1 : 7));
-        const nextDate = base.toISOString().slice(0, 10);
-        const alreadyExists = updated.some(
-          (t) => t.date === nextDate && t.time === target.time && t.title === target.title
-        );
-        if (!alreadyExists) {
-          updated.push({
-            ...target,
-            id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-            date: nextDate,
-            completed: false,
-            subtasks: target.subtasks?.map((s) => ({ ...s, completed: false })),
-          });
-          updated.sort((a, b) => a.time.localeCompare(b.time));
-        }
-      }
-      return { ...prev, tasks: updated };
-    });
+    setState((prev) => toggleTaskInState(prev, taskId));
   }, []);
+
+  const movePendingTasksToTomorrow = useCallback(() => {
+    const today = getTodayISO();
+    const pendingCount = state.tasks.filter(
+      (t) => t.date === today && !t.completed
+    ).length;
+    if (pendingCount > 0) {
+      setState((prev) => movePendingTasksToTomorrowInState(prev, today).nextState);
+    }
+    return pendingCount;
+  }, [state.tasks]);
 
   const addTask = useCallback(
     (input: Omit<AgendaTask, "id" | "completed">) => {
@@ -384,13 +376,14 @@ export function CadernoProvider({ children, initialState }: {
   }, []);
 
   const updateFocusPriority = useCallback(
-    (priorityTitle: string, priorityDescription: string) => {
+    (priorityTitle: string, priorityDescription: string, goalId?: string) => {
       setState((prev) => ({
         ...prev,
         focus: {
           ...prev.focus,
           priorityTitle,
           priorityDescription,
+          goalId: goalId || undefined,
         },
       }));
     },
@@ -409,34 +402,13 @@ export function CadernoProvider({ children, initialState }: {
   }, []);
 
   const recordFocusSession = useCallback((minutes: number, label: string) => {
-    setState((prev) => ({
-      ...prev,
-      focus: {
-        ...prev.focus,
-        sessions: [
-          {
-            id: `focus-${Date.now()}`,
-            date: getTodayISO(),
-            minutes: Math.max(1, Math.round(minutes)),
-            label: label.trim() || "Sessão de foco",
-          },
-          ...(prev.focus.sessions ?? []),
-        ].slice(0, 100),
-      },
-    }));
+    setState((prev) =>
+      recordFocusSessionInState(prev, minutes, label, getTodayISO())
+    );
   }, []);
 
   const toggleHabit = useCallback((habitId: string) => {
-    setState((prev) => ({
-      ...prev,
-      habits: prev.habits.map(h => {
-        if (h.id !== habitId) return h;
-        const today = getTodayISO();
-        const dates = h.dates ?? (h.completedToday ? [today] : []);
-        const done = dates.includes(today);
-        return { ...h, completedToday: !done, dates: done ? dates.filter(d => d !== today) : [...dates, today] };
-      }),
-    }));
+    setState((prev) => toggleHabitInState(prev, habitId, getTodayISO()));
   }, []);
 
   const addHabit = useCallback(
@@ -444,7 +416,7 @@ export function CadernoProvider({ children, initialState }: {
       const newHabit: HabitItem = {
         ...input,
         id: `habit-${Date.now()}`,
-        completedToday: false,
+        completedToday: input.dates?.includes(getTodayISO()) ?? false,
       };
       setState((prev) => ({
         ...prev,
@@ -560,7 +532,7 @@ export function CadernoProvider({ children, initialState }: {
     (input: Omit<LibraryItem, "id" | "addedLabel">) => {
       const newItem: LibraryItem = {
         ...input,
-        id: `lib-${Date.now()}`,
+        id: `lib-${crypto.randomUUID()}`,
         addedLabel: getShortDateLabel(),
       };
       setState((prev) => ({
@@ -581,7 +553,7 @@ export function CadernoProvider({ children, initialState }: {
   const deleteLibraryItem = useCallback((itemId: string) => {
     setState((prev) => ({
       ...prev,
-      library: prev.library.filter((item) => item.id !== itemId),
+      library: prev.library.map((item) => item.id === itemId ? { ...item, trashed: true } : item),
     }));
   }, []);
 
@@ -629,11 +601,27 @@ export function CadernoProvider({ children, initialState }: {
       };
       setState((prev) => ({
         ...prev,
-        conversations: prev.conversations.map((c) =>
-          c.id === conversationId
-            ? { ...c, messages: [...c.messages, newMsg] }
-            : c
-        ),
+        conversations: prev.conversations.map((c) => {
+          if (c.id !== conversationId) return c;
+          let nextTitle = c.title;
+          if (
+            c.title === "Nova conversa" &&
+            message.sender === "user" &&
+            c.messages.length === 0
+          ) {
+            const firstLine = message.content
+              .split(/\r?\n/)[0]
+              .replace(/^\[(?:Link|Arquivo):[^\]]+\]\s*/i, "")
+              .trim();
+            if (firstLine) {
+              nextTitle =
+                firstLine.length > 44
+                  ? `${firstLine.slice(0, 44).trimEnd()}…`
+                  : firstLine;
+            }
+          }
+          return { ...c, title: nextTitle, messages: [...c.messages, newMsg] };
+        }),
       }));
     },
     []
@@ -794,6 +782,7 @@ export function CadernoProvider({ children, initialState }: {
       updateFocusPriority,
       updateFocusDuration,
       recordFocusSession,
+      movePendingTasksToTomorrow,
       toggleHabit,
       addHabit,
       updateHabit,
@@ -842,6 +831,7 @@ export function CadernoProvider({ children, initialState }: {
       updateFocusPriority,
       updateFocusDuration,
       recordFocusSession,
+      movePendingTasksToTomorrow,
       toggleHabit,
       addHabit,
       updateHabit,

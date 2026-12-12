@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { NextRequest } from "next/server";
 import type { CadernoState } from "@/shared/types/domain";
+import { decryptAtRest } from "./crypto";
 
 export const COOKIE = "caderno_session";
 export const TTL = 7 * 86400;
@@ -72,7 +73,7 @@ export function issueSession(request: NextRequest, id: string) {
 
 export function snapshot({ id, name, email }: Account) {
   const record = db().prepare("SELECT data, revision FROM users WHERE id = ?").get(id)!;
-  const state: CadernoState = record.data ? JSON.parse(String(record.data)) : {
+  const state: CadernoState = record.data ? JSON.parse(decryptAtRest(String(record.data))) : {
     tasks: [], habits: [], ideas: [], goals: [], spaces: [], conversations: [], library: [],
     focus: { priorityTitle: "", priorityDescription: "", durationMinutes: 25 },
   };

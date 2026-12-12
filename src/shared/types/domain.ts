@@ -33,6 +33,8 @@ export interface AgendaTask {
   urgent?: boolean;
   recurrence?: TaskRecurrence;
   subtasks?: TaskSubtask[];
+  goalId?: string;
+  spaceId?: string;
 }
 
 export interface FocusSessionRecord {
@@ -40,12 +42,14 @@ export interface FocusSessionRecord {
   date: string; // YYYY-MM-DD
   minutes: number;
   label: string;
+  goalId?: string;
 }
 
 export interface FocusSessionState {
   priorityTitle: string;
   priorityDescription: string;
   durationMinutes: number;
+  goalId?: string;
   sessions?: FocusSessionRecord[];
 }
 
@@ -56,6 +60,7 @@ export interface HabitItem {
   frequency: "Diário" | "Semanal";
   completedToday: boolean;
   dates?: string[];
+  goalId?: string;
 }
 
 export interface IdeaItem {
@@ -66,6 +71,7 @@ export interface IdeaItem {
   pinned: boolean;
   draft: boolean;
   dateLabel: string;
+  spaceId?: string;
 }
 
 export interface GoalItem {
@@ -77,15 +83,39 @@ export interface GoalItem {
   current: number;
   target: number;
   unitLabel: string;
+  spaceId?: string;
 }
 
+export const readingStates = ["Quero ler", "Lendo", "Concluído", "Abandonado"] as const;
+
 export interface LibraryItem {
+  favorite?: boolean;
+  pinned?: boolean;
+  archived?: boolean;
+  trashed?: boolean;
+  accessed?: number;
+  collection?: string;
+  tags?: string[];
+  reading?: typeof readingStates[number];
+  page?: number;
+  pages?: number;
+  author?: string;
+  year?: number;
+  cover?: string;
+  rating?: number;
+  notes?: string;
+  highlights?: string[];
+  fileId?: string;
+  fileName?: string;
+  truncated?: boolean;
   id: string;
   type: "Documento" | "Livro" | "Link";
   title: string;
   subtitle: string;
   addedLabel: string;
   url?: string;
+  spaceId?: string;
+  content?: string;
 }
 
 export type SpaceIconName = "projetos" | "ideias" | "metas" | "leitura";

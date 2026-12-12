@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { db, getSession, validMutation } from "@/shared/server/session";
+import { encryptAtRest } from "@/shared/server/crypto";
 
 export async function PUT(request: NextRequest) {
   if (!validMutation(request)) return new Response(null, { status: 403 });
@@ -23,7 +24,7 @@ export async function PUT(request: NextRequest) {
 
   const result = db().prepare(
     "UPDATE users SET data = ?, revision = revision + 1 WHERE id = ? AND revision = ?"
-  ).run(JSON.stringify(state), account.id, payload.revision);
+  ).run(encryptAtRest(JSON.stringify(state)), account.id, payload.revision);
   if (!result.changes) return new Response(null, { status: 409 });
   return Response.json({ revision: payload.revision + 1 });
 }

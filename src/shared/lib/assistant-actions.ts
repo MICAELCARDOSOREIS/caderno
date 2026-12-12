@@ -184,9 +184,23 @@ export function applyAction(state: CadernoState, action: Action, id: string): Ca
       next.goals = state.goals.map(g => g === goal ? { ...g, current: g.current + a.amount } : g);
       break;
     }
-    case "material":
-      next.library = [{ id, title: a.title, subtitle: text, type: a.kind, addedLabel: getShortDateLabel(), url: a.url }, ...state.library];
+    case "material": {
+      const shortSubtitle =
+        text.length > 90 ? `${text.slice(0, 90).trimEnd()}…` : text;
+      next.library = [
+        {
+          id,
+          title: a.title,
+          subtitle: shortSubtitle,
+          type: a.kind,
+          addedLabel: getShortDateLabel(),
+          url: a.url,
+          ...(text ? { content: text } : {}),
+        },
+        ...state.library,
+      ];
       break;
+    }
     case "space":
       next.spaces = [...state.spaces, { id, name: a.title, slug: "espaco-" + id, icon: a.icon ?? "projetos", notes: [] }];
       break;
