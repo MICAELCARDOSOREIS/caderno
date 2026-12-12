@@ -23,6 +23,7 @@ export function NewTaskModal({
   const [category, setCategory] = useState<TaskCategory>("work");
   const [time, setTime] = useState("16:00");
   const [recurrence, setRecurrence] = useState<TaskRecurrence>("none");
+  const [urgent, setUrgent] = useState(false);
   const [error, setError] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
@@ -40,6 +41,7 @@ export function NewTaskModal({
       date: defaultDate,
       time: time || "09:00",
       recurrence,
+      urgent,
     });
 
     setTitle("");
@@ -47,6 +49,7 @@ export function NewTaskModal({
     setCategory("work");
     setTime("16:00");
     setRecurrence("none");
+    setUrgent(false);
     setError("");
     onClose();
   }
@@ -169,6 +172,16 @@ export function NewTaskModal({
             <option value="weekly">Semanal</option>
           </select>
         </div>
+
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-dark-primary)]">
+          <input
+            type="checkbox"
+            checked={urgent}
+            onChange={(e) => setUrgent(e.target.checked)}
+            className="size-4 accent-[var(--role-urgent)]"
+          />
+          <span>Marcar como urgente</span>
+        </label>
 
         <div className="mt-2 flex items-center justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>

@@ -33,6 +33,7 @@ export function AgendaView() {
     getWeekStartMonday(getTodayISO())
   );
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
+  const [viewMode, setViewMode] = useState<"week" | "month">("week");
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<AgendaTask | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -41,6 +42,7 @@ export function AgendaView() {
   const [editDate, setEditDate] = useState(getTodayISO());
   const [editCategory, setEditCategory] = useState<TaskCategory>("work");
   const [editRecurrence, setEditRecurrence] = useState<TaskRecurrence>("none");
+  const [editUrgent, setEditUrgent] = useState(false);
 
   const startEditTask = (task: AgendaTask) => {
     setEditingTask(task);
@@ -50,6 +52,7 @@ export function AgendaView() {
     setEditDate(task.date);
     setEditCategory(task.category);
     setEditRecurrence(task.recurrence ?? "none");
+    setEditUrgent(Boolean(task.urgent));
   };
 
   const handleSaveEditTask = (e: React.FormEvent) => {
@@ -62,6 +65,7 @@ export function AgendaView() {
       date: editDate,
       category: editCategory,
       recurrence: editRecurrence,
+      urgent: editUrgent,
     });
     setEditingTask(null);
   };
@@ -107,14 +111,58 @@ export function AgendaView() {
   }, [dayTasks]);
 
   function handlePreviousWeek() {
+    if (viewMode === "month") {
+      const d = new Date(`${selectedDate}T12:00:00Z`);
+      d.setUTCMonth(d.getUTCMonth() - 1, 1);
+      const iso = d.toISOString().slice(0, 10);
+      setSelectedDate(iso);
+      setWeekStart(getWeekStartMonday(iso));
+      return;
+    }
     setWeekStart((prev) => addDays(prev, -7));
     setSelectedDate((prev) => addDays(prev, -7));
   }
 
   function handleNextWeek() {
+    if (viewMode === "month") {
+      const d = new Date(`${selectedDate}T12:00:00Z`);
+      d.setUTCMonth(d.getUTCMonth() + 1, 1);
+      const iso = d.toISOString().slice(0, 10);
+      setSelectedDate(iso);
+      setWeekStart(getWeekStartMonday(iso));
+      return;
+    }
     setWeekStart((prev) => addDays(prev, 7));
     setSelectedDate((prev) => addDays(prev, 7));
   }
+
+  const monthLabel = useMemo(() => {
+    const d = new Date(`${selectedDate}T12:00:00Z`);
+    const label = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(d);
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }, [selectedDate]);
+
+  const monthDays = useMemo(() => {
+    const base = new Date(`${selectedDate}T12:00:00Z`);
+    const year = base.getUTCFullYear();
+    const month = base.getUTCMonth();
+    const first = new Date(Date.UTC(year, month, 1, 12));
+    const offset = (first.getUTCDay() + 6) % 7;
+    const gridStart = new Date(first);
+    gridStart.setUTCDate(first.getUTCDate() - offset);
+    const todayIso = getTodayISO();
+    return Array.from({ length: 42 }, (_, idx) => {
+      const cell = new Date(gridStart);
+      cell.setUTCDate(gridStart.getUTCDate() + idx);
+      const iso = cell.toISOString().slice(0, 10);
+      return {
+        iso,
+        dayNumber: cell.getUTCDate(),
+        inMonth: cell.getUTCMonth() === month,
+        isToday: iso === todayIso,
+      };
+    });
+  }, [selectedDate]);
 
   function handleGoToday() {
     setWeekStart(getWeekStartMonday(getTodayISO()));
@@ -158,13 +206,31 @@ export function AgendaView() {
           </p>
         </header>
 
-        {/* Seletor semanal */}
+        {/* Seletor semanal / mensal */}
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-medium text-[var(--text-dark-primary)]">
-              {weekRangeLabel}
+              {viewMode === "month" ? monthLabel : weekRangeLabel}
             </h2>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-full border border-[var(--surface-dark-border)] p-0.5 text-xs" role="group" aria-label="Alternar visão da agenda">
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "week"}
+                  onClick={() => setViewMode("week")}
+                  className={`rounded-full px-3 py-1 transition-colors cursor-pointer ${viewMode === "week" ? "bg-[#f5f5f5] font-medium text-[#111111]" : "text-[var(--text-dark-secondary)] hover:text-white"}`}
+                >
+                  Semana
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "month"}
+                  onClick={() => setViewMode("month")}
+                  className={`rounded-full px-3 py-1 transition-colors cursor-pointer ${viewMode === "month" ? "bg-[#f5f5f5] font-medium text-[#111111]" : "text-[var(--text-dark-secondary)] hover:text-white"}`}
+                >
+                  Mês
+                </button>
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
@@ -181,6 +247,7 @@ export function AgendaView() {
             </div>
           </div>
 
+          {viewMode === "week" ? (
           <div
             role="group"
             aria-label="Dias da semana"
@@ -228,6 +295,50 @@ export function AgendaView() {
               );
             })}
           </div>
+          ) : (
+            <div className="mt-4 space-y-2" role="group" aria-label="Calendário mensal">
+              <div className="grid grid-cols-7 gap-1 text-center text-xs text-[var(--text-dark-secondary)]">
+                {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((wd) => (
+                  <span key={wd} className="py-1">{wd}</span>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                {monthDays.map((day) => {
+                  const selected = day.iso === selectedDate;
+                  const dayItems = state.tasks.filter((t) => t.date === day.iso);
+                  const hasUrgent = dayItems.some((t) => t.urgent && !t.completed);
+                  return (
+                    <button
+                      key={day.iso}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDate(day.iso);
+                        setWeekStart(getWeekStartMonday(day.iso));
+                      }}
+                      aria-pressed={selected}
+                      aria-label={`${day.dayNumber} (${dayItems.length} tarefas)`}
+                      className={`flex min-h-12 flex-col items-center justify-center rounded-lg border p-1 transition-colors cursor-pointer ${
+                        selected
+                          ? "border-white bg-[#f5f5f5] text-[#111111]"
+                          : day.inMonth
+                            ? "border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] text-[var(--text-dark-primary)] hover:bg-[#2a2a2a]"
+                            : "border-transparent bg-transparent text-[var(--text-dark-muted)] opacity-50 hover:opacity-80"
+                      }`}
+                    >
+                      <span className="tabular-nums text-xs font-medium">{day.dayNumber}</span>
+                      {dayItems.length > 0 && (
+                        <span
+                          aria-hidden="true"
+                          style={{ backgroundColor: hasUrgent ? "var(--role-urgent)" : selected ? "#111111" : "var(--role-work)" }}
+                          className="mt-1 h-1.5 w-1.5 rounded-full"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </Card>
 
         {/* Grid principal */}
@@ -280,14 +391,18 @@ export function AgendaView() {
                     const isWork = task.category === "work";
                     const timeColor = task.completed
                       ? "text-[var(--role-done)]"
-                      : isWork
-                        ? "text-[var(--role-work)]"
-                        : "text-[var(--role-personal)]";
+                      : task.urgent
+                        ? "text-[var(--role-urgent)]"
+                        : isWork
+                          ? "text-[var(--role-work)]"
+                          : "text-[var(--role-personal)]";
                     const subtitleColor = task.completed
                       ? "text-[var(--role-done)]"
-                      : isWork
-                        ? "text-[var(--role-work)]"
-                        : "text-[var(--role-personal)]";
+                      : task.urgent
+                        ? "text-[var(--role-urgent)]"
+                        : isWork
+                          ? "text-[var(--role-work)]"
+                          : "text-[var(--role-personal)]";
                     const categoryLabel = isWork ? "Trabalho" : "Pessoal";
 
                     const subtasks = task.subtasks ?? [];
@@ -319,6 +434,7 @@ export function AgendaView() {
                             <p className={`mt-0.5 text-xs ${subtitleColor}`}>
                               {task.completed ? "Concluída" : categoryLabel} •{" "}
                               {task.subtitle}
+                              {task.urgent && !task.completed ? " · Urgente" : ""}
                               {task.recurrence === "daily" ? " · Diária" : task.recurrence === "weekly" ? " · Semanal" : ""}
                               {subtasks.length > 0 ? ` · ${subtasksDone}/${subtasks.length} etapas` : ""}
                             </p>
@@ -542,6 +658,15 @@ export function AgendaView() {
               </select>
             </label>
           </div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-dark-primary)]">
+            <input
+              type="checkbox"
+              checked={editUrgent}
+              onChange={(e) => setEditUrgent(e.target.checked)}
+              className="size-4 accent-[var(--role-urgent)]"
+            />
+            <span>Marcar como urgente</span>
+          </label>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="secondary" onClick={() => setEditingTask(null)}>Cancelar</Button>
             <Button type="submit" variant="primary">Salvar alterações</Button>
