@@ -56,6 +56,16 @@ export function ChatView() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
+    try {
+      const prefill = sessionStorage.getItem("caderno-chat-prefill");
+      if (prefill) {
+        setDraft(prefill.slice(0, 2000));
+        sessionStorage.removeItem("caderno-chat-prefill");
+      }
+    } catch { /* Preferência opcional */ }
+  }, []);
+
+  React.useEffect(() => {
     if (!wait) return;
     const timer = window.setTimeout(() => setWait(value => Math.max(0, value - 1)), 1000);
     return () => window.clearTimeout(timer);

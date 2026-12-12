@@ -5,7 +5,7 @@ import { ListChecks, Pencil, Plus, Trash2, X } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
-import type { AgendaTask, TaskCategory } from "@/shared/types/domain";
+import type { AgendaTask, TaskCategory, TaskRecurrence } from "@/shared/types/domain";
 import { Badge, Button, Card, Checkbox, Modal } from "@/shared/ui";
 import {
   addDays,
@@ -40,6 +40,7 @@ export function AgendaView() {
   const [editTime, setEditTime] = useState("09:00");
   const [editDate, setEditDate] = useState(getTodayISO());
   const [editCategory, setEditCategory] = useState<TaskCategory>("work");
+  const [editRecurrence, setEditRecurrence] = useState<TaskRecurrence>("none");
 
   const startEditTask = (task: AgendaTask) => {
     setEditingTask(task);
@@ -48,6 +49,7 @@ export function AgendaView() {
     setEditTime(task.time);
     setEditDate(task.date);
     setEditCategory(task.category);
+    setEditRecurrence(task.recurrence ?? "none");
   };
 
   const handleSaveEditTask = (e: React.FormEvent) => {
@@ -59,6 +61,7 @@ export function AgendaView() {
       time: editTime,
       date: editDate,
       category: editCategory,
+      recurrence: editRecurrence,
     });
     setEditingTask(null);
   };
@@ -316,6 +319,7 @@ export function AgendaView() {
                             <p className={`mt-0.5 text-xs ${subtitleColor}`}>
                               {task.completed ? "Concluída" : categoryLabel} •{" "}
                               {task.subtitle}
+                              {task.recurrence === "daily" ? " · Diária" : task.recurrence === "weekly" ? " · Semanal" : ""}
                               {subtasks.length > 0 ? ` · ${subtasksDone}/${subtasks.length} etapas` : ""}
                             </p>
                           </div>
@@ -509,19 +513,35 @@ export function AgendaView() {
               <input type="time" value={editTime} onChange={(e) => setEditTime(e.target.value)} required className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
             </label>
           </div>
-          <label className="block text-sm">
-            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">
-              Categoria
-            </span>
-            <select
-              value={editCategory}
-              onChange={(e) => setEditCategory(e.target.value as TaskCategory)}
-              className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]"
-            >
-              <option value="work">Trabalho</option>
-              <option value="personal">Pessoal</option>
-            </select>
-          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-sm">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">
+                Categoria
+              </span>
+              <select
+                value={editCategory}
+                onChange={(e) => setEditCategory(e.target.value as TaskCategory)}
+                className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]"
+              >
+                <option value="work">Trabalho</option>
+                <option value="personal">Pessoal</option>
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">
+                Repetição
+              </span>
+              <select
+                value={editRecurrence}
+                onChange={(e) => setEditRecurrence(e.target.value as TaskRecurrence)}
+                className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]"
+              >
+                <option value="none">Não repetir</option>
+                <option value="daily">Diária</option>
+                <option value="weekly">Semanal</option>
+              </select>
+            </label>
+          </div>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="secondary" onClick={() => setEditingTask(null)}>Cancelar</Button>
             <Button type="submit" variant="primary">Salvar alterações</Button>

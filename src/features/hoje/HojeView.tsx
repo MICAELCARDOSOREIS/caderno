@@ -10,6 +10,7 @@ import { FocusQuickCard } from "./FocusQuickCard";
 import { HabitsQuickCard } from "./HabitsQuickCard";
 import { NewTaskModal } from "./NewTaskModal";
 import { QuickAccessSection } from "./QuickAccessSection";
+import { WeeklyReviewCard } from "./WeeklyReviewCard";
 
 function formatOverlineDate(isoDate: string): string {
   const date = new Date(`${isoDate}T12:00:00`);
@@ -78,6 +79,7 @@ export function HojeView() {
         </div>
 
         <QuickAccessSection />
+        <WeeklyReviewCard />
       </div>
 
       <NewTaskModal

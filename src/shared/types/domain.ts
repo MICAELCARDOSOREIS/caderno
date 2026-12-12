@@ -20,6 +20,8 @@ export interface TaskSubtask {
   completed: boolean;
 }
 
+export type TaskRecurrence = "none" | "daily" | "weekly";
+
 export interface AgendaTask {
   id: string;
   title: string;
@@ -29,13 +31,22 @@ export interface AgendaTask {
   time: string; // HH:mm (24h)
   completed: boolean;
   urgent?: boolean;
+  recurrence?: TaskRecurrence;
   subtasks?: TaskSubtask[];
+}
+
+export interface FocusSessionRecord {
+  id: string;
+  date: string; // YYYY-MM-DD
+  minutes: number;
+  label: string;
 }
 
 export interface FocusSessionState {
   priorityTitle: string;
   priorityDescription: string;
   durationMinutes: number;
+  sessions?: FocusSessionRecord[];
 }
 
 export interface HabitItem {

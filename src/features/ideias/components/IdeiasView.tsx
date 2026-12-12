@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Plus, Search, Trash2 } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { Plus, Search, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { Badge, Button, Card } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
@@ -17,7 +17,28 @@ const FILTER_OPTIONS: { value: IdeaFilter; label: string }[] = [
 ];
 
 export function IdeiasView() {
-  const { state, deleteIdea } = useCaderno();
+  const { state, addIdea, deleteIdea } = useCaderno();
+  const importRef = useRef<HTMLInputElement>(null);
+
+  const handleImportMarkdown = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    const raw = await file.text();
+    const lines = raw.split(/\r?\n/);
+    const headingIdx = lines.findIndex((l) => /^#\s+/.test(l.trim()));
+    const title = headingIdx >= 0
+      ? lines[headingIdx].trim().replace(/^#+\s*/, "").slice(0, 120)
+      : file.name.replace(/\.(md|txt)$/i, "");
+    const content = lines
+      .filter((_, idx) => idx !== headingIdx)
+      .join("\n")
+      .trim()
+      .slice(0, 2000);
+    if (title) {
+      addIdea({ title, content, category: "personal", pinned: false, draft: false });
+    }
+    if (importRef.current) importRef.current.value = "";
+  };
   const [list, setList] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<IdeaFilter>("all");
@@ -61,10 +82,24 @@ export function IdeiasView() {
     <AppShell
       breadcrumb="Ideias"
       primaryAction={
-        <Button variant="primary" onClick={() => setNewModalOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Nova ideia
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => importRef.current?.click()} className="gap-1.5">
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            <span>Importar .md</span>
+          </Button>
+          <Button variant="primary" onClick={() => setNewModalOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Nova ideia
+          </Button>
+          <input
+            ref={importRef}
+            type="file"
+            accept=".md,.txt,text/markdown,text/plain"
+            onChange={(e) => handleImportMarkdown(e.target.files)}
+            className="sr-only"
+            aria-label="Importar arquivo Markdown para Ideias"
+          />
+        </div>
       }
     >
       <div className="space-y-6">

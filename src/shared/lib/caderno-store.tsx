@@ -70,6 +70,7 @@ export interface CadernoContextValue {
   deleteTaskSubtask: (taskId: string, subtaskId: string) => void;
   updateFocusPriority: (priorityTitle: string, priorityDescription: string) => void;
   updateFocusDuration: (minutes: number) => void;
+  recordFocusSession: (minutes: number, label: string) => void;
   toggleHabit: (habitId: string) => void;
   addHabit: (input: Omit<HabitItem, "id" | "completedToday">) => void;
   updateHabit: (habitId: string, patch: Partial<Omit<HabitItem, "id">>) => void;
@@ -274,12 +275,33 @@ export function CadernoProvider({ children, initialState }: {
   }, []);
 
   const toggleTask = useCallback((taskId: string) => {
-    setState((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) =>
-        t.id === taskId ? { ...t, completed: !t.completed } : t
-      ),
-    }));
+    setState((prev) => {
+      const target = prev.tasks.find((t) => t.id === taskId);
+      if (!target) return prev;
+      const nextCompleted = !target.completed;
+      const updated = prev.tasks.map((t) =>
+        t.id === taskId ? { ...t, completed: nextCompleted } : t
+      );
+      if (nextCompleted && (target.recurrence === "daily" || target.recurrence === "weekly")) {
+        const base = new Date(`${target.date}T12:00:00Z`);
+        base.setUTCDate(base.getUTCDate() + (target.recurrence === "daily" ? 1 : 7));
+        const nextDate = base.toISOString().slice(0, 10);
+        const alreadyExists = updated.some(
+          (t) => t.date === nextDate && t.time === target.time && t.title === target.title
+        );
+        if (!alreadyExists) {
+          updated.push({
+            ...target,
+            id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            date: nextDate,
+            completed: false,
+            subtasks: target.subtasks?.map((s) => ({ ...s, completed: false })),
+          });
+          updated.sort((a, b) => a.time.localeCompare(b.time));
+        }
+      }
+      return { ...prev, tasks: updated };
+    });
   }, []);
 
   const addTask = useCallback(
@@ -382,6 +404,24 @@ export function CadernoProvider({ children, initialState }: {
       focus: {
         ...prev.focus,
         durationMinutes: safeMinutes,
+      },
+    }));
+  }, []);
+
+  const recordFocusSession = useCallback((minutes: number, label: string) => {
+    setState((prev) => ({
+      ...prev,
+      focus: {
+        ...prev.focus,
+        sessions: [
+          {
+            id: `focus-${Date.now()}`,
+            date: getTodayISO(),
+            minutes: Math.max(1, Math.round(minutes)),
+            label: label.trim() || "Sessão de foco",
+          },
+          ...(prev.focus.sessions ?? []),
+        ].slice(0, 100),
       },
     }));
   }, []);
@@ -753,6 +793,7 @@ export function CadernoProvider({ children, initialState }: {
       deleteTaskSubtask,
       updateFocusPriority,
       updateFocusDuration,
+      recordFocusSession,
       toggleHabit,
       addHabit,
       updateHabit,
@@ -800,6 +841,7 @@ export function CadernoProvider({ children, initialState }: {
       deleteTaskSubtask,
       updateFocusPriority,
       updateFocusDuration,
+      recordFocusSession,
       toggleHabit,
       addHabit,
       updateHabit,

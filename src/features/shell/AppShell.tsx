@@ -66,7 +66,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  const { state, hydrated, syncStatus, actionCue, triggerActionCue, clearActionCue, logout } = useCaderno();
+  const { state, hydrated, syncStatus, actionCue, triggerActionCue, clearActionCue, recordFocusSession, logout } = useCaderno();
   const { status: focusStatus } = useFocusTimer();
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -126,11 +126,16 @@ export function AppShell({
   }, [remindersOn, state.tasks, notifyUser]);
 
   useEffect(() => {
-    if (remindersOn && prevFocusStatus.current === "running" && focusStatus === "completed") {
-      notifyUser("Bloco de foco concluído!", state.focus.priorityTitle || "Hora de uma pausa.", "/foco", "Foco do Dia", "focus", "var(--role-focus)");
+    if (prevFocusStatus.current === "running" && focusStatus === "completed") {
+      if (state.focus.durationMinutes > 15) {
+        recordFocusSession(state.focus.durationMinutes, state.focus.priorityTitle || "Sessão de foco");
+      }
+      if (remindersOn) {
+        notifyUser("Bloco de foco concluído!", state.focus.priorityTitle || "Hora de uma pausa.", "/foco", "Foco do Dia", "focus", "var(--role-focus)");
+      }
     }
     prevFocusStatus.current = focusStatus;
-  }, [focusStatus, remindersOn, state.focus.priorityTitle, notifyUser]);
+  }, [focusStatus, remindersOn, state.focus.durationMinutes, state.focus.priorityTitle, recordFocusSession, notifyUser]);
 
   const toggleReminders = async () => {
     const next = !remindersOn;

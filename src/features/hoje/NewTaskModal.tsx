@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { Button, Modal } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
-import type { TaskCategory } from "@/shared/types/domain";
+import type { TaskCategory, TaskRecurrence } from "@/shared/types/domain";
 
 interface NewTaskModalProps {
   open: boolean;
@@ -22,6 +22,7 @@ export function NewTaskModal({
   const [subtitle, setSubtitle] = useState("");
   const [category, setCategory] = useState<TaskCategory>("work");
   const [time, setTime] = useState("16:00");
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>("none");
   const [error, setError] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
@@ -38,12 +39,14 @@ export function NewTaskModal({
       category,
       date: defaultDate,
       time: time || "09:00",
+      recurrence,
     });
 
     setTitle("");
     setSubtitle("");
     setCategory("work");
     setTime("16:00");
+    setRecurrence("none");
     setError("");
     onClose();
   }
@@ -146,6 +149,25 @@ export function NewTaskModal({
               className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2 text-sm text-[var(--text-dark-primary)] tabular-nums focus:border-white focus:outline-none"
             />
           </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="new-task-recurrence"
+            className="mb-1.5 block text-xs font-medium text-[var(--text-dark-secondary)]"
+          >
+            Repetição
+          </label>
+          <select
+            id="new-task-recurrence"
+            value={recurrence}
+            onChange={(e) => setRecurrence(e.target.value as TaskRecurrence)}
+            className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2 text-sm text-[var(--text-dark-primary)] focus:border-white focus:outline-none"
+          >
+            <option value="none">Não repetir</option>
+            <option value="daily">Diária</option>
+            <option value="weekly">Semanal</option>
+          </select>
         </div>
 
         <div className="mt-2 flex items-center justify-end gap-2">

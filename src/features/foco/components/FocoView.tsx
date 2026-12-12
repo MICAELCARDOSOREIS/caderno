@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
+import { getTodayISO } from "@/shared/lib/date";
 import { Badge, Button, Card } from "@/shared/ui";
 import { ChangePriorityModal } from "./ChangePriorityModal";
 import { FocusTimerCard } from "./FocusTimerCard";
@@ -23,6 +24,9 @@ const GUIDANCE_CARDS = [
 export function FocoView() {
   const { state } = useCaderno();
   const [priorityModalOpen, setPriorityModalOpen] = useState(false);
+  const today = getTodayISO();
+  const todaySessions = (state.focus.sessions ?? []).filter((s) => s.date === today);
+  const todayMinutes = todaySessions.reduce((acc, s) => acc + s.minutes, 0);
 
   return (
     <AppShell breadcrumb="Foco do Dia">
@@ -48,7 +52,7 @@ export function FocoView() {
               <p className="mt-2 text-sm leading-relaxed text-[var(--text-dark-secondary)]">
                 {state.focus.priorityDescription}
               </p>
-              <div className="mt-5">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -56,6 +60,9 @@ export function FocoView() {
                 >
                   Trocar prioridade
                 </Button>
+                <span className="tabular-nums text-xs text-[var(--text-dark-secondary)]">
+                  Hoje: {todaySessions.length} {todaySessions.length === 1 ? "bloco" : "blocos"} · {todayMinutes} min
+                </span>
               </div>
             </Card>
 

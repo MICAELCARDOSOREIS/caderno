@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useCaderno } from "@/shared/lib/caderno-store";
-import type { TaskCategory } from "@/shared/types/domain";
+import type { TaskCategory, TaskRecurrence } from "@/shared/types/domain";
 import { Button, Modal } from "@/shared/ui";
 
 interface NewTaskModalProps {
@@ -22,6 +22,7 @@ export function NewTaskModal({
   const [category, setCategory] = useState<TaskCategory>("work");
   const [date, setDate] = useState(defaultDate);
   const [time, setTime] = useState("10:00");
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>("none");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -31,6 +32,7 @@ export function NewTaskModal({
       setCategory("work");
       setDate(defaultDate);
       setTime("10:00");
+      setRecurrence("none");
       setError(null);
     }
   }, [open, defaultDate]);
@@ -57,6 +59,7 @@ export function NewTaskModal({
       category,
       date,
       time,
+      recurrence,
     });
     onClose();
   }
@@ -169,6 +172,25 @@ export function NewTaskModal({
               className="mt-1.5 w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2.5 text-sm text-[var(--text-dark-primary)] tabular-nums focus:border-[var(--text-dark-secondary)] focus:outline-none"
             />
           </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="agenda-task-recurrence"
+            className="block text-xs font-medium text-[var(--text-dark-secondary)]"
+          >
+            Repetição
+          </label>
+          <select
+            id="agenda-task-recurrence"
+            value={recurrence}
+            onChange={(e) => setRecurrence(e.target.value as TaskRecurrence)}
+            className="mt-1.5 w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2.5 text-sm text-[var(--text-dark-primary)] focus:border-[var(--text-dark-secondary)] focus:outline-none"
+          >
+            <option value="none">Não repetir</option>
+            <option value="daily">Diária</option>
+            <option value="weekly">Semanal</option>
+          </select>
         </div>
 
         {error ? (

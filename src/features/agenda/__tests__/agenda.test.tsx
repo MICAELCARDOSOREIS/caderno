@@ -188,4 +188,24 @@ describe("AgendaView (Feature F4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remover subtarefa Revisar pauta" }));
     expect(screen.queryByText("Revisar pauta")).not.toBeInTheDocument();
   });
+
+  it("cria tarefa recorrente diária e agenda o dia seguinte ao concluir", () => {
+    render(
+      <CadernoProvider>
+        <AgendaView />
+      </CadernoProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova tarefa" }));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Daily standup" } });
+    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "09:15" } });
+    fireEvent.change(screen.getByLabelText("Repetição"), { target: { value: "daily" } });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar tarefa" }));
+
+    expect(screen.getByText(/Diária/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Marcar "Daily standup" como concluída'));
+
+    fireEvent.click(screen.getByRole("button", { name: /Sáb 12/ }));
+    expect(screen.getByText("Daily standup")).toBeInTheDocument();
+  });
 });
