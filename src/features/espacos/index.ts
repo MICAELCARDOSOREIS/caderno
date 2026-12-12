@@ -1,0 +1,1 @@
+export { EspacoView } from "./EspacoView";
