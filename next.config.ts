@@ -31,6 +31,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   outputFileTracingRoot: process.cwd(),
+  outputFileTracingIncludes: {
+    "/api/library/worker": ["./node_modules/pdfjs-dist/build/pdf.worker.min.mjs"],
+  },
   async headers() {
     return [
       {

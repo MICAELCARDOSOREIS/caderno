@@ -16,6 +16,7 @@ function escapeHtml(text: string): string {
 function formatInlineHtml(text: string): string {
   return escapeHtml(text)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/==([^=]+)==/g, "<mark>$1</mark>")
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
@@ -171,7 +172,9 @@ export function parseContentToSlides(
       .trim();
 
     if (!current) {
-      current = { title: deckTitle || "Resumo", bullets: [] };
+      const fallbackTitle =
+        deckTitle && deckTitle !== "Nova conversa" ? deckTitle : "Visão geral";
+      current = { title: fallbackTitle, bullets: [] };
     }
     current.bullets.push(cleanBullet);
   }
@@ -273,6 +276,12 @@ export function buildDocumentHtml(
       background: ${isLight ? "#F2F2F0" : "#262626"};
       padding: 2px 6px;
       border-radius: 5px;
+    }
+    mark {
+      background: #FEF08A;
+      color: #111111;
+      padding: 1px 4px;
+      border-radius: 4px;
     }
     table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px; }
     th, td {

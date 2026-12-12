@@ -88,7 +88,18 @@ export interface GoalItem {
 
 export const readingStates = ["Quero ler", "Lendo", "Concluído", "Abandonado"] as const;
 
+export interface StickyNoteItem {
+  id: string;
+  text: string;
+  quote?: string;
+  color: "focus" | "habit" | "personal" | "work";
+  createdAt: string;
+  x?: number;
+  y?: number;
+}
+
 export interface LibraryItem {
+  stickyNotes?: StickyNoteItem[];
   favorite?: boolean;
   pinned?: boolean;
   archived?: boolean;

@@ -2,8 +2,10 @@
 
 import React from "react";
 
-function renderInline(text: string): React.ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+type Tone = "dark" | "light";
+
+function renderInline(text: string, tone: Tone): React.ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|==[^=]+==|`[^`]+`)/g);
   return tokens.map((token, index) => {
     if (token.startsWith("**") && token.endsWith("**") && token.length > 4) {
       return (
@@ -12,11 +14,29 @@ function renderInline(text: string): React.ReactNode[] {
         </strong>
       );
     }
+    if (token.startsWith("==") && token.endsWith("==") && token.length > 4) {
+      return (
+        <mark
+          key={index}
+          className={
+            tone === "light"
+              ? "rounded bg-[#FEF08A] px-1 text-[#111111]"
+              : "rounded bg-[#E89B54]/30 px-1 text-[var(--text-dark-primary)]"
+          }
+        >
+          {token.slice(2, -2)}
+        </mark>
+      );
+    }
     if (token.startsWith("`") && token.endsWith("`") && token.length > 2) {
       return (
         <code
           key={index}
-          className="rounded bg-[var(--surface-dark-bg)] px-1.5 py-0.5 font-mono text-[0.85em] text-[var(--text-dark-primary)]"
+          className={
+            tone === "light"
+              ? "rounded bg-[#F2F2F0] px-1.5 py-0.5 font-mono text-[0.85em] text-[#111111]"
+              : "rounded bg-[var(--surface-dark-bg)] px-1.5 py-0.5 font-mono text-[0.85em] text-[var(--text-dark-primary)]"
+          }
         >
           {token.slice(1, -1)}
         </code>
@@ -30,7 +50,14 @@ function renderInline(text: string): React.ReactNode[] {
  * Renderiza texto em Markdown simples com suporte seguro a títulos,
  * citações, tabelas, negrito (**texto**), código inline e listas.
  */
-export function RichTextContent({ content }: { content: string }) {
+export function RichTextContent({
+  content,
+  tone = "dark",
+}: {
+  content: string;
+  tone?: Tone;
+}) {
+  const isLight = tone === "light";
   const lines = content.split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
   let tableRows: string[][] = [];
@@ -44,24 +71,36 @@ export function RichTextContent({ content }: { content: string }) {
     blocks.push(
       <div
         key={`table-${keyPrefix}`}
-        className="my-2 overflow-x-auto rounded-xl border border-[var(--surface-dark-border)]"
+        className={`my-2 overflow-x-auto rounded-xl border ${
+          isLight ? "border-[#E4E4E2]" : "border-[var(--surface-dark-border)]"
+        }`}
       >
         <table className="w-full border-collapse text-left text-xs">
-          <thead className="bg-[var(--surface-dark-elevated)] text-[var(--text-dark-secondary)]">
+          <thead
+            className={
+              isLight
+                ? "bg-[#F6F6F5] text-[#5C5C5A]"
+                : "bg-[var(--surface-dark-elevated)] text-[var(--text-dark-secondary)]"
+            }
+          >
             <tr>
               {header.map((cell, cIdx) => (
                 <th key={cIdx} className="px-3 py-2 font-semibold">
-                  {renderInline(cell.trim())}
+                  {renderInline(cell.trim(), tone)}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--surface-dark-border)]">
+          <tbody
+            className={`divide-y ${
+              isLight ? "divide-[#E4E4E2]" : "divide-[var(--surface-dark-border)]"
+            }`}
+          >
             {rows.map((row, rIdx) => (
               <tr key={rIdx}>
                 {row.map((cell, cIdx) => (
                   <td key={cIdx} className="px-3 py-2">
-                    {renderInline(cell.trim())}
+                    {renderInline(cell.trim(), tone)}
                   </td>
                 ))}
               </tr>
@@ -91,7 +130,7 @@ export function RichTextContent({ content }: { content: string }) {
     if (headingMatch) {
       blocks.push(
         <p key={index} className="pt-1 text-sm font-semibold">
-          {renderInline(headingMatch[1])}
+          {renderInline(headingMatch[1], tone)}
         </p>
       );
       return;
@@ -102,9 +141,13 @@ export function RichTextContent({ content }: { content: string }) {
       blocks.push(
         <blockquote
           key={index}
-          className="border-l-2 border-[var(--text-dark-muted)] pl-3 opacity-85"
+          className={`border-l-2 pl-3 ${
+            isLight
+              ? "border-[#111111] text-[#444442]"
+              : "border-[var(--text-dark-muted)] opacity-85"
+          }`}
         >
-          {renderInline(quoteMatch[1])}
+          {renderInline(quoteMatch[1], tone)}
         </blockquote>
       );
       return;
@@ -118,7 +161,7 @@ export function RichTextContent({ content }: { content: string }) {
             aria-hidden="true"
             className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-60"
           />
-          <span>{renderInline(bulletMatch[1])}</span>
+          <span>{renderInline(bulletMatch[1], tone)}</span>
         </div>
       );
       return;
@@ -131,7 +174,7 @@ export function RichTextContent({ content }: { content: string }) {
           <span className="tabular-nums shrink-0 font-medium opacity-75">
             {numberedMatch[1]}
           </span>
-          <span>{renderInline(numberedMatch[2])}</span>
+          <span>{renderInline(numberedMatch[2], tone)}</span>
         </div>
       );
       return;
@@ -139,7 +182,7 @@ export function RichTextContent({ content }: { content: string }) {
 
     blocks.push(
       <p key={index} className="whitespace-pre-wrap">
-        {renderInline(line)}
+        {renderInline(line, tone)}
       </p>
     );
   });

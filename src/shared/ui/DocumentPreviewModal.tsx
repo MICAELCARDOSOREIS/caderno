@@ -8,9 +8,9 @@ import { RichTextContent } from "./RichTextContent";
 import {
   buildDocumentHtml,
   downloadTextFile,
-  printHtmlAsPdf,
   type ArtifactTheme,
 } from "../lib/artifact-export";
+import { downloadDocumentPdf } from "../lib/pdf-generator";
 
 interface DocumentPreviewModalProps {
   open: boolean;
@@ -34,9 +34,8 @@ export function DocumentPreviewModal({
   const [saved, setSaved] = useState(false);
   const isLight = theme === "editorial";
 
-  const handlePrintPdf = () => {
-    const html = buildDocumentHtml(title, content, theme);
-    printHtmlAsPdf(html);
+  const handleDownloadPdf = () => {
+    downloadDocumentPdf(title, content);
   };
 
   const handleDownloadWord = () => {
@@ -95,7 +94,7 @@ export function DocumentPreviewModal({
         <article
           className={`max-h-[52vh] overflow-y-auto rounded-2xl border p-6 text-sm leading-relaxed ${
             isLight
-              ? "border-[#E4E4E2] bg-white text-[#111111] [&_*]:text-[#111111]"
+              ? "border-[#E4E4E2] bg-white text-[#111111]"
               : "border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] text-[var(--text-dark-primary)]"
           }`}
         >
@@ -110,7 +109,7 @@ export function DocumentPreviewModal({
             <span>Documento</span>
           </header>
           <h3 className="mb-4 text-xl font-bold tracking-tight">{title}</h3>
-          <RichTextContent content={content} />
+          <RichTextContent content={content} tone={isLight ? "light" : "dark"} />
         </article>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -193,11 +192,11 @@ export function DocumentPreviewModal({
               type="button"
               variant="primary"
               size="sm"
-              onClick={handlePrintPdf}
+              onClick={handleDownloadPdf}
               className="gap-1.5"
             >
               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Salvar PDF</span>
+              <span>Baixar PDF</span>
             </Button>
           </div>
         </div>

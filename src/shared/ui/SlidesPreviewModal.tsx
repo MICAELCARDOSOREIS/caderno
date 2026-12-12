@@ -7,10 +7,10 @@ import { Modal } from "./Modal";
 import {
   buildSlidesHtml,
   downloadTextFile,
-  printHtmlAsPdf,
   type ArtifactTheme,
   type SlideItem,
 } from "../lib/artifact-export";
+import { downloadSlidesPdf } from "../lib/pdf-generator";
 
 interface SlidesPreviewModalProps {
   open: boolean;
@@ -42,9 +42,8 @@ export function SlidesPreviewModal({
     downloadTextFile("apresentacao-caderno.html", html, "text/html;charset=utf-8");
   };
 
-  const handlePrintPdf = () => {
-    const html = buildSlidesHtml(title, slides, theme);
-    printHtmlAsPdf(html);
+  const handleDownloadPdf = () => {
+    downloadSlidesPdf(title, slides);
   };
 
   return (
@@ -55,8 +54,8 @@ export function SlidesPreviewModal({
       subtitle={`${slides.length} ${slides.length === 1 ? "slide" : "slides"} · Design editorial`}
     >
       {current ? (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="group"
               aria-label="Tema dos slides"
@@ -85,29 +84,23 @@ export function SlidesPreviewModal({
                 Estúdio Escuro
               </button>
             </div>
+
+            <span className="tabular-nums text-xs text-[var(--text-dark-secondary)]">
+              Slide {safeIndex + 1} de {slides.length}
+            </span>
           </div>
 
+          {/* Card limpo do Slide */}
           <div
-            className={`relative flex min-h-64 flex-col justify-between overflow-hidden rounded-2xl border p-6 ${
+            className={`flex min-h-[14rem] flex-col justify-between rounded-2xl border p-5 sm:p-6 transition-colors ${
               isLight
                 ? "border-[#E4E4E2] bg-white text-[#111111]"
                 : "border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] text-[var(--text-dark-primary)]"
             }`}
           >
             <div
-              className={`absolute inset-x-0 top-0 h-0.5 ${
-                isLight ? "bg-[#E4E4E2]" : "bg-[var(--surface-dark-border)]"
-              }`}
-            >
-              <div
-                className={`h-full transition-[width] ${isLight ? "bg-[#111111]" : "bg-white"}`}
-                style={{ width: `${Math.round(((safeIndex + 1) / slides.length) * 100)}%` }}
-              />
-            </div>
-
-            <div
-              className={`flex items-center justify-between text-[11px] uppercase tracking-[0.08em] ${
-                isLight ? "text-[#5C5C5A]" : "text-[var(--text-dark-muted)]"
+              className={`flex items-center justify-between border-b pb-3 text-[11px] uppercase tracking-[0.08em] ${
+                isLight ? "border-[#EAEAE8] text-[#5C5C5A]" : "border-[var(--surface-dark-border)] text-[var(--text-dark-muted)]"
               }`}
             >
               <span>Caderno.</span>
@@ -116,9 +109,19 @@ export function SlidesPreviewModal({
               </span>
             </div>
 
-            <div className="my-5">
-              <h3 className="text-xl font-bold tracking-tight">{current.title}</h3>
-              {current.bullets.length > 0 ? (
+            <div className="my-auto py-4">
+              <h3 className="text-xl font-bold tracking-tight sm:text-2xl">
+                {current.title}
+              </h3>
+              {current.bullets.length === 1 ? (
+                <p
+                  className={`mt-3 text-sm leading-relaxed sm:text-base ${
+                    isLight ? "text-[#333331]" : "text-[var(--text-dark-secondary)]"
+                  }`}
+                >
+                  {current.bullets[0]}
+                </p>
+              ) : current.bullets.length > 1 ? (
                 <ul className="mt-4 space-y-2.5">
                   {current.bullets.map((bullet, idx) => (
                     <li
@@ -136,33 +139,59 @@ export function SlidesPreviewModal({
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={safeIndex === 0}
-                onClick={() => setIndex((i) => Math.max(0, i - 1))}
-                className="gap-1"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Anterior</span>
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={safeIndex >= slides.length - 1}
-                onClick={() => setIndex((i) => Math.min(slides.length - 1, i + 1))}
-                className="gap-1"
-              >
-                <span>Próximo</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
+            <div
+              className={`truncate border-t pt-2.5 text-[11px] ${
+                isLight ? "border-[#EAEAE8] text-[#7A7A78]" : "border-[var(--surface-dark-border)] text-[var(--text-dark-muted)]"
+              }`}
+            >
+              {title}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Barra de navegação fora do slide */}
+          <div className="flex items-center justify-between gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={safeIndex === 0}
+              onClick={() => setIndex((i) => Math.max(0, i - 1))}
+              className="gap-1"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Anterior</span>
+            </Button>
+
+            <div className="flex flex-1 items-center justify-center gap-1.5" aria-hidden="true">
+              {slides.slice(0, 12).map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => setIndex(idx)}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    idx === safeIndex
+                      ? "w-5 bg-white"
+                      : "w-1.5 bg-[var(--surface-dark-border)] hover:bg-[var(--text-dark-muted)]"
+                  }`}
+                />
+              ))}
+            </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={safeIndex >= slides.length - 1}
+              onClick={() => setIndex((i) => Math.min(slides.length - 1, i + 1))}
+              className="gap-1"
+            >
+              <span>Próximo</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-dark-border)] pt-3">
             <div className="flex flex-wrap items-center gap-2">
               {onSaveToLibrary && (
                 <>
@@ -195,7 +224,7 @@ export function SlidesPreviewModal({
                     {saved ? (
                       <>
                         <Check className="h-3.5 w-3.5 text-[var(--role-habit)]" aria-hidden="true" />
-                        <span>Salvo na Biblioteca</span>
+                        <span>Salvo</span>
                       </>
                     ) : (
                       <>
@@ -216,17 +245,17 @@ export function SlidesPreviewModal({
                 className="gap-1.5"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Baixar Slides (.html)</span>
+                <span>.html</span>
               </Button>
               <Button
                 type="button"
                 variant="primary"
                 size="sm"
-                onClick={handlePrintPdf}
+                onClick={handleDownloadPdf}
                 className="gap-1.5"
               >
                 <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Salvar como PDF</span>
+                <span>Baixar PDF</span>
               </Button>
             </div>
           </div>
