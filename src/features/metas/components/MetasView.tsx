@@ -12,7 +12,7 @@ import { NewGoalModal } from "./NewGoalModal";
 type GoalsTab = "in_progress" | "completed";
 
 export function MetasView() {
-  const { state, addGoal, incrementGoal } = useCaderno();
+  const { state, addGoal, incrementGoal, deleteGoal } = useCaderno();
   const [activeTab, setActiveTab] = useState<GoalsTab>("in_progress");
   const [modalOpen, setModalOpen] = useState(false);
 
@@ -137,6 +137,7 @@ export function MetasView() {
                 key={goal.id}
                 goal={goal}
                 onIncrement={incrementGoal}
+                onDelete={deleteGoal}
               />
             ))}
           </div>

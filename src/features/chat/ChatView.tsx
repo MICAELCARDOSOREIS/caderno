@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { ArrowUp, History, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowUp, FileText, History, Link2, PanelLeftOpen, Paperclip, Plus, X } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
+import { getActionMeta } from "@/shared/lib/assistant-actions";
 import { getTodayISO } from "@/shared/lib/date";
 import type { ChatMessage } from "@/shared/types/domain";
 import { chatLimit, chatModels } from "@/shared/lib/chat-models";
@@ -20,14 +22,17 @@ function formatNowTime(): string {
 }
 
 export function ChatView() {
+  const router = useRouter();
   const {
     state,
     addChatMessage,
     createConversation,
+    deleteConversation,
     addTask,
     markSuggestionApplied,
     applyProposal,
     dismissProposal,
+    triggerActionCue,
   } = useCaderno();
 
   const [selectedId, setSelectedId] = useState<string>(
@@ -36,6 +41,13 @@ export function ChatView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [draft, setDraft] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(true);
+  const [attachments, setAttachments] = useState<
+    { id: string; kind: "file" | "link"; label: string; content: string }[]
+  >([]);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkDraft, setLinkDraft] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [model, setModel] = useState("default");
   const [includeDay, setIncludeDay] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -83,11 +95,59 @@ export function ChatView() {
     inputRef.current?.focus();
   };
 
+  const handleDeleteConversation = (id: string) => {
+    deleteConversation(id);
+    if (selectedId === id) {
+      const next = state.conversations.find((c) => c.id !== id);
+      setSelectedId(next?.id ?? "");
+    }
+  };
+
+  const handleFilesSelected = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const added: { id: string; kind: "file" | "link"; label: string; content: string }[] = [];
+    for (const file of Array.from(files).slice(0, 4)) {
+      let text = "";
+      if (file.type.startsWith("text/") || /\.(md|txt|csv|json|js|ts|tsx|py|html|css|log)$/i.test(file.name)) {
+        text = (await file.text()).slice(0, 1200).trim();
+      }
+      added.push({
+        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: "file",
+        label: file.name,
+        content: text
+          ? `[Arquivo: ${file.name}]\n${text}`
+          : `[Arquivo: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)]`,
+      });
+    }
+    setAttachments((prev) => [...prev, ...added].slice(0, 5));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleAddLink = () => {
+    const raw = linkDraft.trim();
+    if (!raw) return;
+    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    setAttachments((prev) => [
+      ...prev,
+      {
+        id: `lnk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: "link" as const,
+        label: normalized,
+        content: `[Link: ${normalized}]`,
+      },
+    ].slice(0, 5));
+    setLinkDraft("");
+    setLinkOpen(false);
+  };
+
   const sendMessageText = async (rawText: string) => {
-    const content = rawText.trim();
+    const attachmentBlock = attachments.map((a) => a.content).join("\n");
+    const combined = [rawText.trim(), attachmentBlock].filter(Boolean).join("\n\n");
+    const content = combined.slice(0, 2000);
     if (!content) return;
     if (blocked) {
-      setDraft(content);
+      setDraft(rawText.trim());
       return;
     }
 
@@ -104,6 +164,8 @@ export function ChatView() {
     });
 
     setDraft("");
+    setAttachments([]);
+    setLinkOpen(false);
     setPendingByConversation((prev) => ({
       ...prev,
       [targetId]: (prev[targetId] ?? 0) + 1,
@@ -182,6 +244,37 @@ export function ChatView() {
       time: suggestedTask.time,
     });
     markSuggestionApplied(conversationId, messageId);
+    triggerActionCue({
+      label: `Tarefa criada · ${suggestedTask.time}`,
+      detail: suggestedTask.title,
+      role: suggestedTask.category,
+      color: suggestedTask.category === "personal" ? "var(--role-personal)" : "var(--role-work)",
+      route: "/agenda",
+      routeLabel: "Agenda",
+    });
+  };
+
+  const handleApplyProposal = (
+    conversationId: string,
+    messageId: string,
+    index: number,
+    navigateAfter = false
+  ) => {
+    const conv = state.conversations.find((c) => c.id === conversationId);
+    const proposal = conv?.messages.find((m) => m.id === messageId)?.proposals?.[index];
+    applyProposal(conversationId, messageId, index);
+    if (proposal) {
+      const meta = getActionMeta(proposal.action);
+      triggerActionCue({
+        label: meta.label,
+        detail: meta.title,
+        role: meta.role,
+        color: meta.color,
+        route: meta.route,
+        routeLabel: meta.routeLabel,
+      });
+      if (navigateAfter) router.push(meta.route);
+    }
   };
 
   return (
@@ -192,7 +285,7 @@ export function ChatView() {
       </button>
     }>
       <div className="-mx-6 -mt-2 -mb-12 flex h-[calc(100dvh-4rem)] min-h-[20rem] flex-col overflow-hidden md:-mx-10 md:flex-row lg:h-dvh">
-        <div id="conversations" className={`${historyOpen ? "block" : "hidden"} max-h-[40dvh] overflow-y-auto md:block md:max-h-none md:h-full md:shrink-0`}>
+        <div id="conversations" className={`${historyOpen ? "block" : "hidden"} ${desktopOpen ? "md:block" : "md:hidden"} max-h-[40dvh] overflow-y-auto md:max-h-none md:h-full md:shrink-0`}>
         <ConversationSidebar
           conversations={filteredConversations}
           activeConversationId={activeConversation?.id ?? ""}
@@ -200,6 +293,8 @@ export function ChatView() {
           onSearchChange={setSearchQuery}
           onSelectConversation={(id) => { setSelectedId(id); setHistoryOpen(false); }}
           onNewConversation={handleNewConversation}
+          onDeleteConversation={handleDeleteConversation}
+          onClose={() => { setHistoryOpen(false); setDesktopOpen(false); }}
         />
         </div>
 
@@ -209,17 +304,30 @@ export function ChatView() {
           className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--surface-dark-bg)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-dark-border)] px-3 py-2 text-xs sm:px-6">
-            <select aria-label="Modelo do Chat" value={model}
-              onChange={event => {
-                setModel(event.target.value);
-                setIncludeDay(false);
-              }}
-              className="min-h-10 min-w-0 max-w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-2 text-sm">
-              <option value="default">Padrão do servidor</option>
-              {Object.entries(chatModels).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}
-              <option value="local">Modo local</option>
-            </select>
-            {model !== "local" && <label className="flex min-h-9 cursor-pointer items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {!desktopOpen && (
+                <button
+                  type="button"
+                  onClick={() => setDesktopOpen(true)}
+                  aria-label="Abrir conversas"
+                  className="hidden min-h-10 items-center gap-1.5 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white md:inline-flex cursor-pointer"
+                >
+                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                  <span>Conversas</span>
+                </button>
+              )}
+              <select aria-label="Modelo do Chat" value={model}
+                onChange={event => {
+                  setModel(event.target.value);
+                  setIncludeDay(false);
+                }}
+                className="min-h-10 min-w-0 max-w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-2 text-sm">
+                <option value="default">Padrão do servidor</option>
+                {Object.entries(chatModels).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}
+                <option value="local">Modo local</option>
+              </select>
+            </div>
+            {model !== "local" && <label className="flex min-h-9 cursor-pointer items-center gap-2 pr-2">
               <input type="checkbox" checked={includeDay}
                 onChange={event => setIncludeDay(event.target.checked)} className="size-4 accent-white" />
               Usar meu dia
@@ -234,7 +342,8 @@ export function ChatView() {
             conversation={activeConversation}
             pending={pending}
             onApplySuggestion={handleApplySuggestion}
-            onApplyProposal={applyProposal}
+            onApplyProposal={(convId, msgId, index) => handleApplyProposal(convId, msgId, index, false)}
+            onApplyAndOpenProposal={(convId, msgId, index) => handleApplyProposal(convId, msgId, index, true)}
             onDismissProposal={dismissProposal}
             onQuickPrompt={(prompt) => sendMessageText(prompt)}
           />
@@ -250,6 +359,78 @@ export function ChatView() {
                 {pending ? "Preparando resposta…" : blocked ? `Tente novamente em ${wait}s ou use o modo local.` :
                   model === "local" ? "Sem envio à NVIDIA." : "Com IA ativa, a mensagem e até 6 anteriores vão para a NVIDIA."}
               </p>
+
+              {attachments.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {attachments.map((att) => (
+                    <span
+                      key={att.id}
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-1 text-xs text-[var(--text-dark-primary)]"
+                    >
+                      {att.kind === "link" ? (
+                        <Link2 className="h-3 w-3 shrink-0 text-[var(--role-work)]" aria-hidden="true" />
+                      ) : (
+                        <FileText className="h-3 w-3 shrink-0 text-[var(--role-personal)]" aria-hidden="true" />
+                      )}
+                      <span className="truncate max-w-[14rem]">{att.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+                        aria-label={`Remover anexo ${att.label}`}
+                        className="rounded-full p-0.5 text-[var(--text-dark-secondary)] hover:text-white cursor-pointer"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {linkOpen && (
+                <div className="mb-2 flex items-center gap-2 rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2">
+                  <Link2 className="h-4 w-4 shrink-0 text-[var(--role-work)]" aria-hidden="true" />
+                  <input
+                    type="url"
+                    value={linkDraft}
+                    onChange={(e) => setLinkDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddLink();
+                      }
+                    }}
+                    placeholder="Cole um link (https://...)"
+                    aria-label="URL do link"
+                    className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddLink}
+                    className="rounded-full bg-[var(--surface-dark-elevated)] px-3 py-1 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
+                  >
+                    Adicionar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setLinkOpen(false); setLinkDraft(""); }}
+                    aria-label="Cancelar link"
+                    className="rounded-full p-1 text-[var(--text-dark-secondary)] hover:text-white cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".txt,.md,.csv,.json,.js,.ts,.tsx,.py,.html,.css,.log,.pdf"
+                onChange={(e) => handleFilesSelected(e.target.files)}
+                className="sr-only"
+                aria-label="Selecionar arquivos"
+              />
+
               <form
                 onSubmit={handleSubmit}
                 className="relative flex items-center gap-1 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2 focus-within:border-[var(--text-dark-secondary)]"
@@ -262,6 +443,26 @@ export function ChatView() {
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Anexar arquivo"
+                  title="Anexar arquivo"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                >
+                  <Paperclip className="h-4 w-4" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setLinkOpen((open) => !open)}
+                  aria-label="Anexar link"
+                  title="Anexar link"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                >
+                  <Link2 className="h-4 w-4" aria-hidden="true" />
                 </button>
 
                 <input
@@ -283,7 +484,7 @@ export function ChatView() {
                 <button
                   type="submit"
                   aria-label="Enviar mensagem"
-                  disabled={blocked || !draft.trim()}
+                  disabled={blocked || (!draft.trim() && attachments.length === 0)}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
                   <ArrowUp className="h-4 w-4" aria-hidden="true" />

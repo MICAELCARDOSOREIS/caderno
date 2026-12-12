@@ -15,6 +15,7 @@ import {
   Target,
   LogOut, KeyRound, PanelLeft,
   Menu,
+  MousePointer2,
   X,
 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
@@ -57,8 +58,30 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  const { state, hydrated, syncStatus, logout } = useCaderno();
+  const { state, hydrated, syncStatus, actionCue, clearActionCue, logout } = useCaderno();
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
+  const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!actionCue) {
+      setCursorPos(null);
+      return;
+    }
+    const startX = Math.round(window.innerWidth * 0.56);
+    const startY = Math.round(window.innerHeight * 0.62);
+    setCursorPos({ x: startX, y: startY });
+
+    const raf = window.requestAnimationFrame(() => {
+      const target = document.querySelector(`aside.app-nav a[href="${actionCue.route}"]`);
+      if (target) {
+        const rect = target.getBoundingClientRect();
+        setCursorPos({ x: Math.round(rect.left + rect.width - 20), y: Math.round(rect.top + rect.height / 2) });
+      } else {
+        setCursorPos({ x: 24, y: 84 });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [actionCue]);
 
   const [recovery, setRecovery] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -121,6 +144,7 @@ export function AppShell({
             )}
             {group.map(({ href, label, Icon }) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
+              const highlighted = actionCue?.route === href;
               return (
                 <Link
                   key={href}
@@ -128,6 +152,7 @@ export function AppShell({
                   onClick={closeMenu}
                   title={label} aria-label={label}
                   aria-current={active ? "page" : undefined}
+                  style={highlighted ? { boxShadow: `0 0 0 1px ${actionCue.color}` } : undefined}
                   className={`mb-1 flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors ${
                     active
                       ? "bg-[var(--surface-dark-elevated)] font-medium"
@@ -136,6 +161,13 @@ export function AppShell({
                 >
                   <Icon className="size-[18px] shrink-0" />
                   <span className="truncate">{label}</span>
+                  {highlighted && (
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: actionCue.color }}
+                      className="ml-auto h-2 w-2 shrink-0 rounded-full animate-pulse"
+                    />
+                  )}
                 </Link>
               );
             })}
@@ -233,6 +265,59 @@ export function AppShell({
         open={spaceModalOpen}
         onClose={() => setSpaceModalOpen(false)}
       />
+
+      {actionCue && (
+        <div
+          key={actionCue.id}
+          role="status"
+          aria-live="polite"
+          style={{
+            left: cursorPos ? `${cursorPos.x}px` : "56vw",
+            top: cursorPos ? `${cursorPos.y}px` : "62vh",
+            transition: "left 750ms cubic-bezier(0.22, 1, 0.36, 1), top 750ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+          className="fixed z-50 flex items-start gap-2"
+        >
+          <span
+            aria-hidden="true"
+            style={{ color: actionCue.color, filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.65))" }}
+            className="-mt-1 -ml-1 shrink-0"
+          >
+            <MousePointer2 className="h-6 w-6 fill-current" />
+          </span>
+          <div
+            style={{ borderColor: actionCue.color }}
+            className="action-cue-float flex max-w-[16rem] items-start gap-2 rounded-2xl border bg-[var(--surface-dark-card)] p-3 text-xs text-[var(--text-dark-primary)] shadow-xl"
+          >
+            <div className="min-w-0 flex-1">
+              <p style={{ color: actionCue.color }} className="font-semibold">
+                {actionCue.label}
+              </p>
+              <p className="mt-0.5 truncate text-[var(--text-dark-secondary)]">
+                {actionCue.detail}
+              </p>
+              {pathname !== actionCue.route && (
+                <Link
+                  href={actionCue.route}
+                  onClick={clearActionCue}
+                  style={{ color: actionCue.color }}
+                  className="mt-1.5 inline-block font-medium underline underline-offset-4 hover:opacity-80"
+                >
+                  Ver em {actionCue.routeLabel} →
+                </Link>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={clearActionCue}
+              aria-label="Fechar aviso"
+              className="rounded-full p-1 text-[var(--text-dark-secondary)] hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

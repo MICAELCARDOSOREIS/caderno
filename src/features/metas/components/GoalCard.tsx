@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Check } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { Badge, Button, Card } from "@/shared/ui";
 import type { GoalItem } from "@/shared/types/domain";
 import { GOAL_ROLE_COLOR, getGoalPercentage } from "../constants";
@@ -9,9 +9,10 @@ import { GOAL_ROLE_COLOR, getGoalPercentage } from "../constants";
 interface GoalCardProps {
   goal: GoalItem;
   onIncrement: (goalId: string) => void;
+  onDelete?: (goalId: string) => void;
 }
 
-export function GoalCard({ goal, onIncrement }: GoalCardProps) {
+export function GoalCard({ goal, onIncrement, onDelete }: GoalCardProps) {
   const percent = getGoalPercentage(goal);
   const completed = goal.current >= goal.target;
   const roleColor = GOAL_ROLE_COLOR[goal.role];
@@ -20,7 +21,20 @@ export function GoalCard({ goal, onIncrement }: GoalCardProps) {
   return (
     <Card className="flex h-full flex-col justify-between p-5 sm:p-6">
       <div>
-        <Badge role={goal.role}>{goal.badgeLabel}</Badge>
+        <div className="flex items-center justify-between gap-2">
+          <Badge role={goal.role}>{goal.badgeLabel}</Badge>
+          {onDelete ? (
+            <button
+              type="button"
+              onClick={() => onDelete(goal.id)}
+              aria-label={`Excluir meta ${goal.title}`}
+              title="Excluir meta"
+              className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
         <h3 className="mt-4 text-lg font-semibold leading-snug text-[var(--text-dark-primary)]">
           {goal.title}
         </h3>
