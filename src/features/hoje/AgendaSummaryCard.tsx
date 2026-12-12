@@ -114,9 +114,11 @@ export function AgendaSummaryCard({
                 const categoryLabel = isWork ? "Trabalho" : "Pessoal";
                 const accentTextClass = task.completed
                   ? "text-[var(--role-done)]"
-                  : isWork
-                    ? "text-[var(--role-work)]"
-                    : "text-[var(--role-personal)]";
+                  : task.urgent
+                    ? "text-[var(--role-urgent)]"
+                    : isWork
+                      ? "text-[var(--role-work)]"
+                      : "text-[var(--role-personal)]";
 
                 return (
                   <li

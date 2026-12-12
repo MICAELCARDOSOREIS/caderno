@@ -208,4 +208,24 @@ describe("AgendaView (Feature F4)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sáb 12/ }));
     expect(screen.getByText("Daily standup")).toBeInTheDocument();
   });
+
+  it("alterna para visão mensal e destaca tarefas urgentes", () => {
+    render(
+      <CadernoProvider>
+        <AgendaView />
+      </CadernoProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Mês" }));
+    expect(screen.getByRole("group", { name: "Calendário mensal" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova tarefa" }));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Entrega crítica" } });
+    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "17:00" } });
+    fireEvent.click(screen.getByLabelText("Marcar como urgente"));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar tarefa" }));
+
+    expect(screen.getByText("Entrega crítica")).toBeInTheDocument();
+    expect(screen.getByText(/Urgente/)).toBeInTheDocument();
+  });
 });

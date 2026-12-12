@@ -23,6 +23,7 @@ export function NewTaskModal({
   const [date, setDate] = useState(defaultDate);
   const [time, setTime] = useState("10:00");
   const [recurrence, setRecurrence] = useState<TaskRecurrence>("none");
+  const [urgent, setUrgent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,6 +34,7 @@ export function NewTaskModal({
       setDate(defaultDate);
       setTime("10:00");
       setRecurrence("none");
+      setUrgent(false);
       setError(null);
     }
   }, [open, defaultDate]);
@@ -60,6 +62,7 @@ export function NewTaskModal({
       date,
       time,
       recurrence,
+      urgent,
     });
     onClose();
   }
@@ -192,6 +195,16 @@ export function NewTaskModal({
             <option value="weekly">Semanal</option>
           </select>
         </div>
+
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-dark-primary)]">
+          <input
+            type="checkbox"
+            checked={urgent}
+            onChange={(e) => setUrgent(e.target.checked)}
+            className="size-4 accent-[var(--role-urgent)]"
+          />
+          <span>Marcar como urgente</span>
+        </label>
 
         {error ? (
           <p role="alert" className="text-xs text-[var(--role-urgent)]">
