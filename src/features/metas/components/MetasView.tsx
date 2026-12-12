@@ -4,7 +4,8 @@ import React, { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
-import { Button, Card } from "@/shared/ui";
+import { Button, Card, Modal } from "@/shared/ui";
+import type { GoalItem } from "@/shared/types/domain";
 import { GOAL_ROLE_COLOR, getGoalPercentage } from "../constants";
 import { GoalCard } from "./GoalCard";
 import { NewGoalModal } from "./NewGoalModal";
@@ -12,9 +13,35 @@ import { NewGoalModal } from "./NewGoalModal";
 type GoalsTab = "in_progress" | "completed";
 
 export function MetasView() {
-  const { state, addGoal, incrementGoal, deleteGoal } = useCaderno();
+  const { state, addGoal, incrementGoal, updateGoal, deleteGoal } = useCaderno();
   const [activeTab, setActiveTab] = useState<GoalsTab>("in_progress");
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<GoalItem | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editTarget, setEditTarget] = useState("1");
+  const [editUnit, setEditUnit] = useState("");
+
+  const startEdit = (goal: GoalItem) => {
+    setEditingGoal(goal);
+    setEditTitle(goal.title);
+    setEditDesc(goal.description ?? "");
+    setEditTarget(String(goal.target));
+    setEditUnit(goal.unitLabel);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingGoal || !editTitle.trim()) return;
+    const parsedTarget = Math.max(1, Number.parseInt(editTarget, 10) || 1);
+    updateGoal(editingGoal.id, {
+      title: editTitle.trim(),
+      description: editDesc.trim(),
+      target: parsedTarget,
+      unitLabel: editUnit.trim() || editingGoal.unitLabel,
+    });
+    setEditingGoal(null);
+  };
 
   const inProgressGoals = useMemo(
     () => state.goals.filter((goal) => goal.current < goal.target),
@@ -137,6 +164,7 @@ export function MetasView() {
                 key={goal.id}
                 goal={goal}
                 onIncrement={incrementGoal}
+                onEdit={startEdit}
                 onDelete={deleteGoal}
               />
             ))}
@@ -158,6 +186,33 @@ export function MetasView() {
         onClose={() => setModalOpen(false)}
         onCreate={addGoal}
       />
+
+      <Modal open={editingGoal !== null} onClose={() => setEditingGoal(null)} title="Editar meta">
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <label className="block text-sm">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">Título da meta</span>
+            <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">Descrição</span>
+            <input value={editDesc} onChange={(e) => setEditDesc(e.target.value)} className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-sm">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">Total</span>
+              <input type="number" min={1} value={editTarget} onChange={(e) => setEditTarget(e.target.value)} required className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--text-dark-secondary)]">Unidade</span>
+              <input value={editUnit} onChange={(e) => setEditUnit(e.target.value)} required className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2.5 text-sm text-[var(--text-dark-primary)]" />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="secondary" onClick={() => setEditingGoal(null)}>Cancelar</Button>
+            <Button type="submit" variant="primary">Salvar alterações</Button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

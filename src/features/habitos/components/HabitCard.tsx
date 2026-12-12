@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { Badge, Button, Card, Checkbox } from "@/shared/ui";
 import { getTodayISO } from "@/shared/lib/date";
 import type { HabitItem } from "@/shared/types/domain";
@@ -9,10 +9,11 @@ import type { HabitItem } from "@/shared/types/domain";
 interface HabitCardProps {
   habit: HabitItem;
   onToggle: (habitId: string) => void;
+  onEdit?: (habit: HabitItem) => void;
   onDelete?: (habitId: string) => void;
 }
 
-export function HabitCard({ habit, onToggle, onDelete }: HabitCardProps) {
+export function HabitCard({ habit, onToggle, onEdit, onDelete }: HabitCardProps) {
   const isCompleted = habit.completedToday;
   const today = getTodayISO();
   const dates = new Set(habit.dates ?? (isCompleted ? [today] : []));
@@ -40,6 +41,17 @@ export function HabitCard({ habit, onToggle, onDelete }: HabitCardProps) {
           </h3>
           <div className="flex items-center gap-1.5">
             <Badge>{habit.frequency}</Badge>
+            {onEdit ? (
+              <button
+                type="button"
+                onClick={() => onEdit(habit)}
+                aria-label={`Editar hábito ${habit.title}`}
+                title="Editar hábito"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
             {onDelete ? (
               <button
                 type="button"

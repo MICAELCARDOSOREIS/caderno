@@ -8,6 +8,7 @@ import {
   Calendar,
   CheckSquare,
   Clock,
+  Download,
   LayoutGrid,
   Lightbulb,
   MessageCircle,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import type { SpaceIconName } from "@/shared/types/domain";
+import { BackupModal } from "./BackupModal";
 import { RecoveryModal } from "./RecoveryModal";
 import { CreateSpaceModal } from "./CreateSpaceModal";
 
@@ -84,6 +86,7 @@ export function AppShell({
   }, [actionCue]);
 
   const [recovery, setRecovery] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     try { setCollapsed(sessionStorage.getItem("compact-menu") === "true"); } catch { /* Preferência opcional */ }
@@ -203,6 +206,11 @@ export function AppShell({
           {state.user.name.slice(0, 1)}
         </span>
         <span className="flex-1 truncate text-sm">{state.user.name}</span>
+        <button type="button" title="Backup do Caderno" aria-label="Backup do Caderno"
+          className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-[var(--surface-dark-elevated)]"
+          onClick={() => { closeMenu(); setBackupOpen(true); }}>
+          <Download size={17} />
+        </button>
         <button type="button" title="Recuperação da conta" aria-label="Recuperação da conta"
           className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-[var(--surface-dark-elevated)]"
           onClick={() => { closeMenu(); setRecovery(true); }}>
@@ -260,6 +268,7 @@ export function AppShell({
         </main>
       </div>
 
+      {backupOpen && <BackupModal onClose={() => setBackupOpen(false)} />}
       {recovery && <RecoveryModal onClose={() => setRecovery(false)} />}
       <CreateSpaceModal
         open={spaceModalOpen}

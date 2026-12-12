@@ -148,4 +148,21 @@ describe("AgendaView (Feature F4)", () => {
     expect(screen.getByText("1 de 4 itens concluídos")).toBeInTheDocument();
     expect(screen.getByText("3 pendências")).toBeInTheDocument();
   });
+
+  it("edita e exclui tarefa de forma otimista", () => {
+    render(
+      <CadernoProvider>
+        <AgendaView />
+      </CadernoProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar tarefa Reunião de produto" }));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Proposta revisada" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    expect(screen.getByText("Proposta revisada")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Excluir tarefa Proposta revisada" }));
+    expect(screen.queryByText("Proposta revisada")).not.toBeInTheDocument();
+  });
 });
