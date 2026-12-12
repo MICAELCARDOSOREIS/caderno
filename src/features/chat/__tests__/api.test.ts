@@ -97,4 +97,12 @@ describe("F11 — integração do Chat", () => {
     expect(response.status).toBe(502);
     expect(await response.text()).toBe("");
   });
+
+  it("extrai JSON mesmo quando há bloco <think> ou texto ao redor", async () => {
+    const content = '<think>raciocínio</think>\nAqui está:\n```json\n{"content":"Organizado!","actions":[]}\n```';
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content } }] }));
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: "Organizado!" });
+  });
 });

@@ -31,8 +31,18 @@ function limited(seconds: number) {
   return new Response(null, { status: 429, headers: { "Retry-After": String(seconds) } });
 }
 
+function extractJson(text: string): string {
+  const withoutThink = text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const fenced = withoutThink.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fenced?.[1]) return fenced[1].trim();
+  const start = withoutThink.indexOf("{");
+  const end = withoutThink.lastIndexOf("}");
+  if (start !== -1 && end > start) return withoutThink.slice(start, end + 1);
+  return withoutThink;
+}
+
 function parseReply(text: string) {
-  const { content, suggestedTask: task, actions } = JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1"));
+  const { content, suggestedTask: task, actions } = JSON.parse(extractJson(text));
   if (typeof content !== "string" || !content.trim()) throw new Error();
   if (actions !== undefined) {
     if (Array.isArray(actions) && !actions.length) return { content };
@@ -103,10 +113,21 @@ export async function POST(request: NextRequest) {
       const seconds = Number(retry) || (Date.parse(retry ?? "") - Date.now()) / 1000;
       return limited(seconds > 0 && Number.isFinite(seconds) ? Math.ceil(seconds) : 60);
     }
-    if (!result.ok) throw new Error();
+    if (!result.ok) {
+      console.warn(`[/api/chat] NVIDIA HTTP ${result.status} (model=${model})`);
+      throw new Error();
+    }
     const data = await result.json();
-    return Response.json({ ...parseReply(data.choices[0].message.content), remaining: quota.remaining });
-  } catch {
+    const rawContent = data?.choices?.[0]?.message?.content;
+    if (typeof rawContent !== "string") {
+      console.warn(`[/api/chat] Resposta sem content (model=${model})`);
+      throw new Error();
+    }
+    return Response.json({ ...parseReply(rawContent), remaining: quota.remaining });
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      console.warn(`[/api/chat] JSON inválido na resposta do modelo (model=${model})`);
+    }
     return new Response(null, { status: 502 });
   }
 }
