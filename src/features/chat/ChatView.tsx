@@ -2,17 +2,38 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, FileText, History, Link2, PanelLeftOpen, Paperclip, X } from "lucide-react";
+import { ArrowUp, Download, FileText, History, Link2, PanelLeftOpen, Paperclip, Plus, Printer, X } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getActionMeta } from "@/shared/lib/assistant-actions";
 import { getTodayISO } from "@/shared/lib/date";
 import type { ChatMessage } from "@/shared/types/domain";
-import { chatLimit, chatModels } from "@/shared/lib/chat-models";
+import { chatLimit } from "@/shared/lib/chat-models";
+import styles from "./chat.module.css";
 import { Dictation } from "./Dictation";
 import { ChatMessageList } from "./ChatMessageList";
 import { ConversationSidebar } from "./ConversationSidebar";
-import { generateAssistantReply } from "./generateAssistantReply";
+import { LocalHelp } from "./LocalHelp";
+import { ModelPicker } from "./ModelPicker";
+import { SlidesPreviewModal } from "./SlidesPreviewModal";
+import { DocumentPreviewModal } from "./DocumentPreviewModal";
+import {
+  buildConversationPdfHtml,
+  downloadTextFile,
+  parseContentToSlides,
+  printHtmlAsPdf,
+  type SlideItem,
+} from "./exportArtifacts";
+
+const SLASH_COMMANDS = [
+  { cmd: "/plano", label: "Plano de 7 dias", template: "Monte um plano de 7 dias com sessões diárias às 19:00 para " },
+  { cmd: "/doc", label: "Documento / Relatório", template: "Escreva um documento bem estruturado (com títulos ##, resumo executivo e tabela se útil) sobre " },
+  { cmd: "/slides", label: "Criar slides", template: "Crie um roteiro estruturado em slides (com títulos ## Slide 1: ...) sobre " },
+  { cmd: "/hoje", label: "Organizar meu dia", template: "Organize meu dia de hoje com blocos de foco e pausas." },
+  { cmd: "/meta", label: "Criar meta", template: "Crie uma meta com etapas práticas para " },
+  { cmd: "/habito", label: "Sugerir hábito", template: "Sugira um hábito leve diário para " },
+  { cmd: "/resumo", label: "Resumir pendências", template: "Resuma minhas pendências e prioridades de hoje." },
+];
 
 function formatNowTime(): string {
   const now = new Date();
@@ -29,6 +50,7 @@ export function ChatView() {
     createConversation,
     deleteConversation,
     addTask,
+    addLibraryItem,
     markSuggestionApplied,
     applyProposal,
     dismissProposal,
@@ -48,17 +70,22 @@ export function ChatView() {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkDraft, setLinkDraft] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [model, setModel] = useState("default");
+  const [remoteModel, setRemoteModel] = useState("ultra");
+  const [help, setHelp] = useState(false);
   const [customModels, setCustomModels] = useState<{ id: string; label: string; modelId: string }[]>([]);
   const [includeDay, setIncludeDay] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [wait, setWait] = useState(0);
   const [pendingByConversation, setPendingByConversation] = useState<Record<string, number>>({});
+  const [slidesDeck, setSlidesDeck] = useState<{ title: string; slides: SlideItem[] } | null>(null);
+  const [docPreview, setDocPreview] = useState<{ title: string; content: string } | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   React.useEffect(() => {
-    if (!draft && inputRef.current) {
-      inputRef.current.style.height = "auto";
+    const input = inputRef.current;
+    if (input) {
+      input.style.height = "auto";
+      if (draft) input.style.height = `${Math.min(input.scrollHeight, 144)}px`;
     }
   }, [draft]);
 
@@ -94,7 +121,7 @@ export function ChatView() {
     return () => window.clearTimeout(timer);
   }, [remaining]);
 
-  const blocked = wait > 0 && model !== "local";
+  const blocked = wait > 0;
   const filteredConversations = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return state.conversations;
@@ -115,6 +142,7 @@ export function ChatView() {
   const pending = (pendingByConversation[activeConversation?.id ?? ""] ?? 0) > 0;
 
   const handleNewConversation = () => {
+    setHelp(false);
     setHistoryOpen(false);
     const newId = createConversation("Nova conversa");
     setSelectedId(newId);
@@ -205,8 +233,8 @@ export function ChatView() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Caderno-Model": model,
-          ...(includeDay && model !== "local" ? { "X-Caderno-Context": "today" } : {}),
+          "X-Caderno-Model": remoteModel,
+          ...(includeDay ? { "X-Caderno-Context": "today" } : {}),
         },
         body: JSON.stringify([...history, { role: "user", content }]),
         signal: AbortSignal.timeout(50000),
@@ -216,7 +244,7 @@ export function ChatView() {
         setRemaining(null);
         addChatMessage(targetId, {
           sender: "assistant", timestamp: formatNowTime(),
-          content: "Limite temporário atingido. Aguarde para reenviar ou escolha o modo local.",
+          content: "Limite temporário atingido. Aguarde para reenviar.",
         });
         setDraft(current => current || content);
         return;
@@ -225,8 +253,10 @@ export function ChatView() {
       const data = await response.json();
       if (typeof data.remaining === "number") setRemaining(data.remaining);
       if (data.local) {
-        const reply = generateAssistantReply(content);
-        addChatMessage(targetId, { ...reply, content: "Modo local · " + reply.content });
+        addChatMessage(targetId, {
+          sender: "assistant", timestamp: formatNowTime(),
+          content: "IA indisponível. Confira o provedor em Configurações. Para dúvidas sobre o Caderno, abra Ajuda local no seletor de modelos.",
+        });
       } else {
         addChatMessage(targetId, {
           sender: "assistant", content: data.content,
@@ -318,7 +348,7 @@ export function ChatView() {
           activeConversationId={activeConversation?.id ?? ""}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          onSelectConversation={(id) => { setSelectedId(id); setHistoryOpen(false); }}
+          onSelectConversation={(id) => { setHelp(false); setSelectedId(id); setHistoryOpen(false); }}
           onNewConversation={handleNewConversation}
           onDeleteConversation={handleDeleteConversation}
           onClose={() => { setHistoryOpen(false); setDesktopOpen(false); }}
@@ -328,58 +358,98 @@ export function ChatView() {
         {/* Área principal de chat */}
         <section
           aria-label="Área de chat"
-          className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--surface-dark-bg)]"
+          className={`${styles.chat} flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--surface-dark-bg)]`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-dark-border)] px-3 py-2.5 text-xs sm:px-6">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--surface-dark-border)] px-3 py-2 text-xs sm:px-5">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {!desktopOpen && (
-                <button
-                  type="button"
-                  onClick={() => setDesktopOpen(true)}
-                  aria-label="Abrir conversas"
-                  className="hidden min-h-9 items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white md:inline-flex cursor-pointer"
-                >
-                  <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Conversas</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setDesktopOpen(true)}
+                    aria-label="Abrir conversas"
+                    className="hidden min-h-9 items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white md:inline-flex cursor-pointer"
+                  >
+                    <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Conversas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNewConversation}
+                    aria-label="Nova conversa"
+                    className="hidden min-h-9 items-center gap-1 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white md:inline-flex cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Nova</span>
+                  </button>
+                </>
               )}
-              <select aria-label="Modelo do Chat" value={model}
-                onChange={event => {
-                  setModel(event.target.value);
+              <ModelPicker value={help ? "local" : remoteModel} custom={customModels}
+                onChange={key => {
+                  setHelp(key === "local");
+                  if (key !== "local") setRemoteModel(key);
                   setIncludeDay(false);
-                }}
-                className="min-h-9 min-w-0 max-w-full rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs sm:text-sm">
-                <option value="default">Padrão do servidor</option>
-                {Object.entries(chatModels).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}
-                {customModels.length > 0 && (
-                  <optgroup label="Meus modelos">
-                    {customModels.map((item) => (
-                      <option value={`custom:${item.id}`} key={item.id}>{item.label}</option>
-                    ))}
-                  </optgroup>
-                )}
-                <option value="local">Modo local</option>
-              </select>
+                  setHistoryOpen(false);
+                }} />
+              {!help && <span title={`Limite compartilhado de ${chatLimit} pedidos/min`}
+                className="tabular-nums text-xs text-[var(--text-dark-secondary)]">
+                {remaining !== null ? `${remaining}/${chatLimit} restantes` : `${chatLimit}/min`}
+              </span>}
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {model !== "local" && <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-primary)]">
+            {!help && <div className="flex flex-wrap items-center gap-3">
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 px-1 text-xs text-[var(--text-dark-primary)]">
                 <input type="checkbox" checked={includeDay}
                   onChange={event => setIncludeDay(event.target.checked)} className="size-3.5 accent-white" />
                 <span>Usar meu dia</span>
-              </label>}
-              <span
-                title={model === "local" ? "Regras locais para sugestões de agenda. Sem uso da cota." : `Limite compartilhado de ${chatLimit} pedidos/min`}
-                className="tabular-nums rounded-full border border-[var(--surface-dark-border)] px-2.5 py-1 text-[11px] text-[var(--text-dark-secondary)]"
-              >
-                {model === "local" ? "Modo local" : remaining !== null ? `Restavam ${remaining}/${chatLimit}` : `${chatLimit}/min`}
-              </span>
-            </div>
+              </label>
+              {activeConversation && activeConversation.messages.length > 0 && (
+                <div role="group" aria-label="Exportar conversa" className="flex items-center divide-x divide-[var(--surface-dark-border)] rounded-lg border border-[var(--surface-dark-border)]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const md = [
+                        `# ${activeConversation.title}`,
+                        "",
+                        ...activeConversation.messages.map(
+                          (m) => `**${m.sender === "user" ? "Você" : "Caderno IA"} (${m.timestamp}):**\n${m.content}`
+                        ),
+                      ].join("\n\n") + "\n";
+                      downloadTextFile(`${activeConversation.id}.md`, md, "text/markdown;charset=utf-8");
+                    }}
+                    aria-label="Exportar conversa em Markdown"
+                    title="Exportar conversa (.md)"
+                    className="inline-flex min-h-9 items-center gap-2 px-3 text-xs hover:bg-[var(--surface-dark-elevated)] text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">.md</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const html = buildConversationPdfHtml(
+                        activeConversation.title,
+                        activeConversation.messages
+                      );
+                      printHtmlAsPdf(html);
+                    }}
+                    aria-label="Exportar conversa em PDF"
+                    title="Salvar conversa em PDF"
+                    className="inline-flex min-h-9 items-center gap-2 px-3 text-xs hover:bg-[var(--surface-dark-elevated)] text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">PDF</span>
+                  </button>
+                </div>
+              )}
+            </div>}
             {includeDay && (
               <p className="w-full text-[11px] text-[var(--text-dark-secondary)]">
                 Envia à NVIDIA tarefas de hoje, hábitos, metas ativas e foco.
               </p>
             )}
           </div>
+          <LocalHelp key={state.user.email} active={help} />
+          {!help && <>
           <ChatMessageList
             conversation={activeConversation}
             pending={pending}
@@ -387,26 +457,30 @@ export function ChatView() {
             onApplyProposal={(convId, msgId, index) => handleApplyProposal(convId, msgId, index, false)}
             onApplyAndOpenProposal={(convId, msgId, index) => handleApplyProposal(convId, msgId, index, true)}
             onDismissProposal={dismissProposal}
-            onQuickPrompt={(prompt) => sendMessageText(prompt)}
+            onQuickPrompt={(prompt) => {
+              setDraft(current => [current, prompt].filter(Boolean).join("\n").slice(0, 2000));
+              inputRef.current?.focus();
+            }}
             onReusePrompt={(text) => {
               setDraft(text);
               inputRef.current?.focus();
             }}
+            onCreateSlides={(content) => {
+              const title = activeConversation?.title || "Apresentação";
+              setSlidesDeck({
+                title,
+                slides: parseContentToSlides(title, content),
+              });
+            }}
+            onCreateDocument={(content) => {
+              const title = activeConversation?.title || "Documento";
+              setDocPreview({ title, content });
+            }}
           />
 
           {/* Rodapé do chat */}
-          <div className="px-3 pb-3 pt-2 md:px-8 md:pb-6">
-            <div className="mx-auto max-w-3xl">
-              <p role="status" className="mb-2 text-center text-xs text-[var(--text-dark-secondary)]">
-                {pending
-                  ? "Preparando resposta…"
-                  : blocked
-                    ? `Tente novamente em ${wait}s ou use o modo local.`
-                    : model === "local"
-                      ? "Sem envio à NVIDIA · Confira as sugestões antes de aplicar."
-                      : "IA ativa (envia até 6 mensagens anteriores) · Confira antes de aplicar."}
-              </p>
-
+          <div className="max-h-[50dvh] overflow-y-auto px-4 pb-2 pt-2 [scrollbar-gutter:stable_both-edges] md:px-8 md:pb-3">
+            <div className="mx-auto max-w-[46rem]">
               {attachments.length > 0 && (
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   {attachments.map((att) => (
@@ -415,9 +489,9 @@ export function ChatView() {
                       className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-1 text-xs text-[var(--text-dark-primary)]"
                     >
                       {att.kind === "link" ? (
-                        <Link2 className="h-3 w-3 shrink-0 text-[var(--role-work)]" aria-hidden="true" />
+                        <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                       ) : (
-                        <FileText className="h-3 w-3 shrink-0 text-[var(--role-personal)]" aria-hidden="true" />
+                        <FileText className="h-3 w-3 shrink-0 text-[var(--role-work)]" aria-hidden="true" />
                       )}
                       <span className="truncate max-w-[14rem]">{att.label}</span>
                       <button
@@ -435,7 +509,7 @@ export function ChatView() {
 
               {linkOpen && (
                 <div className="mb-2 flex items-center gap-2 rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2">
-                  <Link2 className="h-4 w-4 shrink-0 text-[var(--role-work)]" aria-hidden="true" />
+                  <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <input
                     type="url"
                     value={linkDraft}
@@ -478,10 +552,59 @@ export function ChatView() {
                 aria-label="Selecionar arquivos"
               />
 
+              {draft.startsWith("/") && !draft.includes(" ") && (
+                <div
+                  role="listbox"
+                  aria-label="Comandos rápidos"
+                  className="mb-2 flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-2"
+                >
+                  {SLASH_COMMANDS.filter((item) =>
+                    item.cmd.startsWith(draft.toLowerCase())
+                  ).map((item) => (
+                    <button
+                      key={item.cmd}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      onClick={() => {
+                        setDraft(item.template);
+                        inputRef.current?.focus();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] px-3 py-1 text-xs text-[var(--text-dark-primary)] transition-colors hover:border-white/40 cursor-pointer"
+                    >
+                      <span className="font-mono font-semibold">
+                        {item.cmd}
+                      </span>
+                      <span className="text-[var(--text-dark-secondary)]">
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <form
                 onSubmit={handleSubmit}
-                className="relative flex items-end gap-1 rounded-3xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2 focus-within:border-[var(--text-dark-secondary)]"
+                className="relative flex flex-wrap items-center gap-1 rounded-2xl shadow-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2 focus-within:border-[var(--text-dark-secondary)]"
               >
+                <textarea
+                  ref={inputRef}
+                  rows={1}
+                  maxLength={2000}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && draft === "/") setDraft("");
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  placeholder="Escreva uma mensagem…"
+                  aria-label="Mensagem"
+                  className="max-h-36 min-w-0 basis-full resize-none bg-transparent px-1 py-1.5 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:outline-none"
+                />
+
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -502,26 +625,26 @@ export function ChatView() {
                   <Link2 className="h-4 w-4" aria-hidden="true" />
                 </button>
 
-                <textarea
-                  ref={inputRef}
-                  rows={1}
-                  maxLength={2000}
-                  value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    e.target.style.height = "auto";
-                    e.target.style.height = `${Math.min(e.target.scrollHeight, 144)}px`;
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      e.currentTarget.form?.requestSubmit();
-                    }
-                  }}
-                  placeholder="Mensagem (Shift+Enter para quebrar linha)"
-                  aria-label="Mensagem"
-                  className="max-h-36 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:outline-none"
-                />
+                {!draft && (
+                  <button
+                    type="button"
+                    aria-label="Mostrar comandos rápidos"
+                    onClick={() => {
+                      setDraft("/");
+                      inputRef.current?.focus();
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-xs text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-white"
+                  >
+                    <kbd className="font-mono">/</kbd>
+                    <span className="hidden sm:inline">Atalhos</span>
+                  </button>
+                )}
+                <span className="flex-1" />
+                {draft.length > 1400 && (
+                  <span className="tabular-nums self-center px-1 text-[10px] text-[var(--text-dark-secondary)]">
+                    {draft.length}/2000
+                  </span>
+                )}
 
                 <Dictation key={activeConversation?.id} append={text => {
                   setDraft(current => [current, text].filter(Boolean).join(" ").slice(0, 2000));
@@ -537,10 +660,79 @@ export function ChatView() {
                   <ArrowUp className="h-4 w-4" aria-hidden="true" />
                 </button>
               </form>
+              <p role="status" className="mt-2 text-center text-[11px] leading-4 text-[var(--text-dark-secondary)]">
+                {pending
+                  ? "Preparando resposta…"
+                  : blocked
+                    ? `Tente novamente em ${wait}s.`
+                    : "IA ativa (envia até 6 mensagens anteriores) · Confira antes de aplicar."}
+              </p>
+
             </div>
           </div>
+          </>}
         </section>
       </div>
+
+      <SlidesPreviewModal
+        key={slidesDeck ? slidesDeck.title + slidesDeck.slides.length : "slides-closed"}
+        open={slidesDeck !== null}
+        onClose={() => setSlidesDeck(null)}
+        title={slidesDeck?.title ?? "Apresentação"}
+        slides={slidesDeck?.slides ?? []}
+        spaces={state.spaces}
+        onSaveToLibrary={(spaceId) => {
+          if (!slidesDeck) return;
+          const markdown = slidesDeck.slides
+            .map(
+              (s) =>
+                `## ${s.title}\n${s.bullets.map((b) => `- ${b}`).join("\n")}`
+            )
+            .join("\n\n");
+          addLibraryItem({
+            type: "Documento",
+            title: slidesDeck.title,
+            subtitle: `Apresentação · ${slidesDeck.slides.length} slides`,
+            content: markdown,
+            ...(spaceId ? { spaceId } : {}),
+          });
+          triggerActionCue({
+            label: "Salvo na Biblioteca",
+            detail: slidesDeck.title,
+            role: "work",
+            color: "var(--role-work)",
+            route: "/biblioteca",
+            routeLabel: "Biblioteca",
+          });
+        }}
+      />
+
+      <DocumentPreviewModal
+        key={docPreview ? docPreview.title + docPreview.content.slice(0, 24) : "doc-closed"}
+        open={docPreview !== null}
+        onClose={() => setDocPreview(null)}
+        title={docPreview?.title ?? "Documento"}
+        content={docPreview?.content ?? ""}
+        spaces={state.spaces}
+        onSaveToLibrary={(spaceId) => {
+          if (!docPreview) return;
+          addLibraryItem({
+            type: "Documento",
+            title: docPreview.title,
+            subtitle: "Documento gerado no Chat IA",
+            content: docPreview.content,
+            ...(spaceId ? { spaceId } : {}),
+          });
+          triggerActionCue({
+            label: "Salvo na Biblioteca",
+            detail: docPreview.title,
+            role: "work",
+            color: "var(--role-work)",
+            route: "/biblioteca",
+            routeLabel: "Biblioteca",
+          });
+        }}
+      />
     </AppShell>
   );
 }

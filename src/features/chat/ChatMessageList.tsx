@@ -1,11 +1,14 @@
 "use client";
 
-import React from "react";
-import { ArrowUpRight, BookOpen, Calendar, CalendarPlus, Check, CheckSquare, Flame, FolderPlus, Lightbulb, Target, X } from "lucide-react";
+import React, { useState } from "react";
+import styles from "./chat.module.css";
+import Link from "next/link";
+import { ArrowDown, ArrowUpRight, BookOpen, Calendar, CalendarPlus, Check, CheckSquare, Copy, FileText, Flame, FolderPlus, Lightbulb, Presentation, RotateCcw, Sparkles, Target, X } from "lucide-react";
 import { Badge, Button } from "@/shared/ui";
 import { getCategoryLabel } from "@/shared/lib/caderno-store";
 import { getActionMeta, type ActionRole } from "@/shared/lib/assistant-actions";
 import type { ChatConversation, ChatMessage } from "@/shared/types/domain";
+import { FormattedMessageContent } from "./FormattedMessageContent";
 
 function ActionIcon({ type }: { type: string }) {
   switch (type) {
@@ -42,12 +45,16 @@ interface ChatMessageListProps {
   onApplyAndOpenProposal?: (conversationId: string, messageId: string, index: number) => void;
   onDismissProposal?: (conversationId: string, messageId: string, index: number) => void;
   onQuickPrompt: (prompt: string) => void;
+  onReusePrompt?: (prompt: string) => void;
+  onCreateSlides?: (content: string) => void;
+  onCreateDocument?: (content: string) => void;
 }
 
 const QUICK_PROMPTS = [
-  "Organizar minha tarde com blocos de foco",
-  "Agendar revisão da proposta às 16:00",
-  "Reservar 20 min para leitura às 19:00",
+  { icon: Flame, role: "focus", label: "Foco", text: "Organizar minha tarde com blocos de foco" },
+  { icon: Calendar, role: "work", label: "Trabalho", text: "Agendar revisão da proposta às 16:00" },
+  { icon: BookOpen, role: "personal", label: "Leitura", text: "Reservar 20 min para leitura às 19:00" },
+  { icon: CheckSquare, role: "habit", label: "Hábitos", text: "Criar um hábito de caminhar 15 minutos por dia" },
 ];
 
 export function ChatMessageList({
@@ -58,33 +65,69 @@ export function ChatMessageList({
   onApplyAndOpenProposal,
   onDismissProposal,
   onQuickPrompt,
+  onReusePrompt,
+  onCreateSlides,
+  onCreateDocument,
 }: ChatMessageListProps) {
   const log = React.useRef<HTMLDivElement>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const [away, setAway] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const follow = React.useRef(true);
+  const lastMessage = conversation?.messages.at(-1);
+
   React.useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [conversation?.id, conversation?.messages.length, pending]);
+    follow.current = true;
+    setAway(false);
+  }, [conversation?.id]);
+
+  React.useEffect(() => {
+    const node = log.current;
+    if (node && (follow.current || lastMessage?.sender === "user")) {
+      node.scrollTop = node.scrollHeight;
+    }
+  }, [conversation?.id, lastMessage?.id, lastMessage?.sender, pending]);
+
+  const handleCopyMessage = async (messageId: string, text: string) => {
+    setCopyError(null);
+    setCopiedId(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(messageId);
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === messageId ? null : prev));
+      }, 1800);
+    } catch {
+      setCopyError(messageId);
+    }
+  };
 
   if (!conversation || conversation.messages.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-4 text-center">
-        <div className="my-auto max-w-md space-y-4">
-          <h2 className="text-lg font-semibold text-[var(--text-dark-primary)]">
-            {conversation ? conversation.title : "Nova conversa"}
+      <div className="flex min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8">
+        <div className={`${styles.welcome} m-auto grid w-full max-w-2xl gap-4`}>
+          <h2 className="text-balance text-2xl font-semibold tracking-tight sm:text-4xl">
+            {conversation?.title && conversation.title !== "Nova conversa"
+              ? conversation.title : "O que vamos organizar hoje?"}
           </h2>
           <p className="text-sm text-[var(--text-dark-secondary)]">
-            Peça ajuda para organizar seu dia, encaixar compromissos ou criar
-            blocos de foco. Você revisa qualquer sugestão antes de aplicar à
-            sua agenda.
+            Escolha uma sugestão para editar antes de enviar.
           </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             {QUICK_PROMPTS.map((prompt) => (
               <button
-                key={prompt}
+                key={prompt.text}
                 type="button"
-                onClick={() => onQuickPrompt(prompt)}
-                className="rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3.5 py-1.5 text-xs text-[var(--text-dark-secondary)] transition-colors hover:border-[var(--text-dark-secondary)] hover:text-white cursor-pointer"
+                onClick={() => onQuickPrompt(prompt.text)}
+                className="group grid cursor-pointer grid-cols-[1fr_auto] items-center gap-1 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-3 text-left hover:bg-[var(--surface-dark-elevated)] sm:p-4"
               >
-                {prompt}
+                <span className="flex items-center gap-2 text-xs font-medium">
+                  <prompt.icon size={16} style={{ color: `var(--role-${prompt.role})` }} aria-hidden="true" />
+                  {prompt.label}
+                </span>
+                <ArrowUpRight size={16} aria-hidden="true" className="text-[var(--text-dark-muted)] group-hover:text-white" />
+                <span className="col-span-2 text-sm text-[var(--text-dark-secondary)]">{prompt.text}</span>
               </button>
             ))}
           </div>
@@ -94,13 +137,19 @@ export function ChatMessageList({
   }
 
   return (
+    <div className="relative flex min-h-0 flex-1">
     <div
       ref={log}
+      onScroll={({ currentTarget }) => {
+        const distance = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight;
+        follow.current = distance < 64;
+        setAway(!follow.current);
+      }}
       role="log" tabIndex={0}
       aria-label="Histórico de mensagens"
-      className="flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-8"
+      className="min-w-0 flex-1 overflow-y-auto px-4 py-5 [scrollbar-gutter:stable_both-edges] md:px-8 md:py-6"
     >
-      <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <div className="mx-auto flex max-w-[46rem] flex-col gap-7">
         {conversation.messages.map((message) => {
           const isUser = message.sender === "user";
           return (
@@ -109,13 +158,19 @@ export function ChatMessageList({
               className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
             >
               <div
-                className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed md:max-w-[75%] ${
+                className={`min-w-0 text-sm leading-[1.7] sm:text-[15px] [overflow-wrap:anywhere] ${
                   isUser
-                    ? "bg-[var(--surface-dark-elevated)] text-[var(--text-dark-primary)]"
-                    : "border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] text-[var(--text-dark-primary)]"
+                    ? "max-w-[90%] rounded-2xl rounded-br-sm bg-[var(--surface-dark-elevated)] px-4 py-2.5 text-[var(--text-dark-primary)]"
+                    : "w-full text-[var(--text-dark-primary)]"
                 }`}
               >
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
+                {!isUser && (
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-dark-secondary)]">
+                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    <span>Caderno IA</span>
+                  </div>
+                )}
+                <FormattedMessageContent content={message.content} />
 
                 {message.suggestedTask ? (
                   <div className="mt-3 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-3.5">
@@ -172,7 +227,7 @@ export function ChatMessageList({
                   </div>
                 ) : null}
 
-                {message.proposals?.length ? (
+                {message.proposals?.length === 1 ? (
                   <div className="mt-3 space-y-2.5">
                     {message.proposals.map((proposal, index) => {
                       const meta = getActionMeta(proposal.action);
@@ -180,10 +235,9 @@ export function ChatMessageList({
                         <div
                           key={index}
                           style={{
-                            backgroundColor: meta.bg,
                             borderLeftColor: meta.color,
                           }}
-                          className={`rounded-xl border border-l-4 ${ROLE_BORDER[meta.role]} p-3.5 transition-colors`}
+                          className={`rounded-xl border border-l-4 ${ROLE_BORDER[meta.role]} bg-[var(--surface-dark-elevated)]/60 p-3.5 transition-colors`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span
@@ -215,10 +269,19 @@ export function ChatMessageList({
 
                           <div className="mt-3 flex flex-wrap items-center gap-2">
                             {proposal.status === "applied" ? (
-                              <Button type="button" variant="secondary" size="sm" disabled className="gap-1.5 opacity-85">
-                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Aplicado</span>
-                              </Button>
+                              <>
+                                <Button type="button" variant="secondary" size="sm" disabled className="gap-1.5 opacity-85">
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Aplicado</span>
+                                </Button>
+                                <Link
+                                  href={meta.route}
+                                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-dark-primary)] transition-colors hover:bg-[var(--surface-dark-elevated)]"
+                                >
+                                  <span>Abrir em {meta.routeLabel}</span>
+                                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                </Link>
+                              </>
                             ) : proposal.status === "dismissed" ? (
                               <span className="text-xs text-[var(--text-dark-muted)]">Descartado</span>
                             ) : (
@@ -259,12 +322,210 @@ export function ChatMessageList({
                       );
                     })}
                   </div>
+                ) : message.proposals && message.proposals.length > 1 ? (
+                  (() => {
+                    const total = message.proposals.length;
+                    const appliedCount = message.proposals.filter((p) => p.status === "applied").length;
+                    const pendingIndices = message.proposals
+                      .map((p, idx) => (!p.status ? idx : -1))
+                      .filter((idx) => idx !== -1);
+                    const appliedRoutes = Array.from(
+                      new Map(
+                        message.proposals
+                          .filter((p) => p.status === "applied")
+                          .map((p) => {
+                            const m = getActionMeta(p.action);
+                            return [m.route, m.routeLabel] as const;
+                          })
+                      ).entries()
+                    );
+
+                    return (
+                      <div className="mt-3 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)]/45 p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-dark-border)] pb-2.5">
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="font-semibold text-[var(--text-dark-primary)]">
+                              Plano sugerido
+                            </span>
+                            <span className="tabular-nums text-[var(--text-dark-secondary)]">
+                              {appliedCount}/{total} {appliedCount === 1 ? "aplicada" : "aplicadas"}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {pendingIndices.length > 0 && onApplyProposal ? (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() => {
+                                  for (const idx of pendingIndices) {
+                                    onApplyProposal(conversation.id, message.id, idx);
+                                  }
+                                }}
+                                className="gap-1"
+                              >
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Aplicar tudo</span>
+                              </Button>
+                            ) : null}
+                            {pendingIndices.length > 0 && onDismissProposal ? (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  for (const idx of pendingIndices) {
+                                    onDismissProposal(conversation.id, message.id, idx);
+                                  }
+                                }}
+                                className="gap-1"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Descartar tudo</span>
+                              </Button>
+                            ) : null}
+                            {appliedRoutes.map(([route, label]) => (
+                              <Link
+                                key={route}
+                                href={route}
+                                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-1 text-xs font-medium text-[var(--text-dark-primary)] transition-colors hover:bg-[var(--surface-dark-elevated)]"
+                              >
+                                <span>Abrir em {label}</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+
+                        <ul className="divide-y divide-[var(--surface-dark-border)]">
+                          {message.proposals.map((proposal, index) => {
+                            const meta = getActionMeta(proposal.action);
+                            return (
+                              <li key={index} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                  <span
+                                    style={{ color: meta.color }}
+                                    className="mt-0.5 shrink-0"
+                                  >
+                                    <ActionIcon type={proposal.action.type} />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p className="truncate text-xs font-semibold text-[var(--text-dark-primary)]">
+                                      {meta.title}
+                                    </p>
+                                    <p className="tabular-nums truncate text-[11px] text-[var(--text-dark-secondary)]">
+                                      {meta.label}{meta.detail ? ` · ${meta.detail}` : ""}
+                                    </p>
+                                    {proposal.error ? (
+                                      <p role="alert" className="mt-1 text-[11px] text-[var(--role-urgent)]">
+                                        {proposal.error}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                </div>
+
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  {proposal.status === "applied" ? (
+                                    <Button type="button" variant="secondary" size="sm" disabled className="gap-1 opacity-85">
+                                      <Check className="h-3 w-3" aria-hidden="true" />
+                                      <span>Aplicado</span>
+                                    </Button>
+                                  ) : proposal.status === "dismissed" ? (
+                                    <span className="text-[11px] text-[var(--text-dark-muted)]">Descartado</span>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        style={{ backgroundColor: meta.color }}
+                                        onClick={() => onApplyProposal?.(conversation.id, message.id, index)}
+                                        className="inline-flex min-h-7 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[#111111] transition-opacity hover:opacity-90 cursor-pointer"
+                                      >
+                                        <Check className="h-3 w-3" aria-hidden="true" />
+                                        <span>Aplicar</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => onDismissProposal?.(conversation.id, message.id, index)}
+                                        aria-label="Descartar"
+                                        title={`Descartar ${meta.title}`}
+                                        className="rounded-full p-1 text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-card)] hover:text-white cursor-pointer"
+                                      >
+                                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    );
+                  })()
                 ) : null}
               </div>
 
-              <span className="tabular-nums mt-1.5 px-1 text-xs text-[var(--text-dark-secondary)]">
-                {message.timestamp}
-              </span>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-dark-secondary)]">
+                <span className="tabular-nums">{message.timestamp}</span>
+                {isUser && onReusePrompt && (
+                  <button
+                    type="button"
+                    onClick={() => onReusePrompt(message.content)}
+                    aria-label="Reutilizar mensagem"
+                    className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <span>Reutilizar</span>
+                  </button>
+                )}
+                {!isUser && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyMessage(message.id, message.content)}
+                      aria-label="Copiar resposta"
+                      className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                    >
+                      {copiedId === message.id ? (
+                        <>
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                          <span>Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                          <span>Copiar</span>
+                        </>
+                      )}
+                    </button>
+                    {copyError === message.id && (
+                      <span role="status">Não foi possível copiar. Selecione o texto e copie manualmente.</span>
+                    )}
+                    {onCreateSlides && (
+                      <button
+                        type="button"
+                        onClick={() => onCreateSlides(message.content)}
+                        aria-label="Gerar slides desta resposta"
+                        className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                      >
+                        <Presentation className="h-3 w-3" aria-hidden="true" />
+                        <span>Slides</span>
+                      </button>
+                    )}
+                    {onCreateDocument && (
+                      <button
+                        type="button"
+                        onClick={() => onCreateDocument(message.content)}
+                        aria-label="Ler ou exportar documento"
+                        className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                      >
+                        <FileText className="h-3 w-3" aria-hidden="true" />
+                        <span>Documento</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           );
         })}
@@ -278,9 +539,9 @@ export function ChatMessageList({
             <div className="max-w-[85%] rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-4 py-3 text-sm text-[var(--text-dark-secondary)] md:max-w-[75%]">
               <div className="flex items-center gap-2">
                 <span className="inline-flex gap-1" aria-hidden="true">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--text-dark-secondary)]" />
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:150ms]" />
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:300ms]" />
+                  <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)]" />
+                  <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:150ms]" />
+                  <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:300ms]" />
                 </span>
                 <span>Pensando…</span>
               </div>
@@ -288,6 +549,20 @@ export function ChatMessageList({
           </div>
         ) : null}
       </div>
+    </div>
+    {away && (
+      <button
+        type="button"
+        aria-label="Ir para a última mensagem"
+        onClick={() => {
+          const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+          log.current?.scrollTo({ top: log.current.scrollHeight, behavior });
+        }}
+        className="absolute bottom-3 left-1/2 grid size-10 -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] shadow-lg hover:border-white"
+      >
+        <ArrowDown size={18} aria-hidden="true" />
+      </button>
+    )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider, useCaderno } from "@/shared/lib/caderno-store";
 import { ChatView } from "../ChatView";
@@ -50,7 +50,7 @@ describe("F11 — Chat IA (/chat)", () => {
     renderChatWithProvider();
     fireEvent.click(screen.getByRole("button", { name: "Entrada por voz" }));
     expect(screen.getByLabelText("Mensagem")).toHaveValue("Vamos estudar");
-    expect(screen.queryByText("Vamos estudar")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("log")).queryByText("Vamos estudar")).not.toBeInTheDocument();
   });
 
   it("explica quando o navegador não oferece ditado", () => {
@@ -68,9 +68,7 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(screen.getByText("Lista de leituras")).toBeInTheDocument();
 
     expect(
-      screen.getByText(
-        "Confira as sugestões antes de aplicá-las à sua agenda."
-      )
+      screen.getByText(/Confira antes de aplicar/i)
     ).toBeInTheDocument();
 
     expect(screen.getByText("Revisar indicadores Q4")).toBeInTheDocument();
@@ -91,7 +89,21 @@ describe("F11 — Chat IA (/chat)", () => {
     ).toBeInTheDocument();
   });
 
-  it("envia mensagem do usuário e gera resposta estruturada do assistente", async () => {
+  it("prepara uma sugestão sem enviar e permite sair dos atalhos", () => {
+    renderChatWithProvider();
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    const input = screen.getByLabelText("Mensagem");
+    fireEvent.click(screen.getByLabelText("Mostrar comandos rápidos"));
+    expect(screen.getByLabelText("Comandos rápidos")).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByLabelText("Comandos rápidos")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Reservar 20 min para leitura às 19:00"));
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("Reservar 20 min para leitura às 19:00");
+    expect(screen.queryByRole("log")).not.toBeInTheDocument();
+  });
+
+  it("orienta sobre a configuração sem simular uma resposta remota", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ local: true })));
     renderChatWithProvider();
 
@@ -106,14 +118,10 @@ describe("F11 — Chat IA (/chat)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     expect(
-      screen.getByText("Agendar revisão da proposta às 16:00")
+      within(screen.getByRole("log")).getByText("Agendar revisão da proposta às 16:00")
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText("Revisar proposta de arquitetura")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Aplicar à Agenda" })
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/IA indisponível/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aplicar à Agenda" })).toBeNull();
   });
 
   it("permite usar o modo local durante a espera e mantém o texto", async () => {
@@ -123,7 +131,11 @@ describe("F11 — Chat IA (/chat)", () => {
     vi.stubGlobal("fetch", provider);
     renderChatWithProvider();
     const select = screen.getByLabelText("Modelo do Chat");
-    fireEvent.change(select, { target: { value: "bolt" } });
+    fireEvent.click(select);
+    expect(screen.queryByText("Padrão do servidor")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Buscar modelo"), { target: { value: "bolt" } });
+    expect(screen.queryByText("Nemotron 3.5 Lightning")).toBeNull();
+    fireEvent.click(screen.getByText("Nemotron 3.5 Bolt"));
     fireEvent.click(screen.getByLabelText("Usar meu dia"));
     const input = screen.getByLabelText("Mensagem");
     fireEvent.change(input, { target: { value: "Agendar reunião às 14h30" } });
@@ -135,10 +147,16 @@ describe("F11 — Chat IA (/chat)", () => {
       "X-Caderno-Model": "bolt", "X-Caderno-Context": "today",
     });
     expect(send).toBeDisabled();
-    fireEvent.change(select, { target: { value: "local" } });
-    fireEvent.click(send);
-    expect(await screen.findByText(/Modo local ·/)).toBeInTheDocument();
-    expect(provider.mock.calls[1][1].headers["X-Caderno-Context"]).toBeUndefined();
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole("button", {name: /Ajuda local/}));
+    fireEvent.click(screen.getByText("Como criar uma tarefa?"));
+    expect(screen.getByText(/Abra Agenda → Nova tarefa/)).toBeInTheDocument();
+    expect(screen.queryByText("Aplicar à Agenda")).toBeNull();
+    expect(screen.queryByLabelText("Usar meu dia")).toBeNull();
+    expect(provider).toHaveBeenCalledTimes(1);
+    fireEvent.click(select);
+    fireEvent.click(screen.getByText("Nemotron 3 Ultra"));
+    expect(screen.getByLabelText("Mensagem")).toHaveValue("Agendar reunião às 14h30");
   });
 
   it("aplica a resposta remota apenas após confirmação", async () => {
@@ -196,7 +214,7 @@ describe("F11 — Chat IA (/chat)", () => {
     fireEvent.change(input, { target: { value: "Organizar blocos da tarde" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
-    expect(screen.getByText("Organizar blocos da tarde")).toBeInTheDocument();
+    expect(within(screen.getByRole("log")).getByText("Organizar blocos da tarde")).toBeInTheDocument();
     expect(screen.getByText("Pensando…")).toBeInTheDocument();
     expect(screen.getByLabelText("Modelo do Chat")).toBeEnabled();
     expect(screen.getByLabelText("Usar meu dia")).toBeEnabled();

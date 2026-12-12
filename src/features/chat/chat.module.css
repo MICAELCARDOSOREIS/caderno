@@ -1,0 +1,43 @@
+.chat :is(button, select):focus-visible {
+  outline: 2px solid var(--text-dark-primary);
+  outline-offset: 2px;
+}
+
+.chat form:focus-within {
+  box-shadow: 0 0 0 3px var(--surface-dark-elevated);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes appear {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+
+  .welcome, .chat [role="listbox"], .chat [role="log"] > div > div:last-child {
+    animation: appear 210ms ease-out;
+  }
+
+  .welcome button, .chat form, .chat form button[type="submit"] svg {
+    transition: transform 160ms ease-out, border-color 160ms, box-shadow 160ms, background-color 160ms;
+  }
+
+  @media (hover: hover) {
+    .welcome button:hover { transform: translateY(-2px); }
+    .chat form button[type="submit"]:enabled:hover svg { transform: translateY(-2px); }
+  }
+}
+
+.chat [role="log"] table {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat [role="log"] :is(td, th) {
+  padding: 0.625rem 0.875rem;
+  vertical-align: top;
+}
+
+.chat [role="log"] tbody tr:hover {
+  background: var(--surface-dark-card);
+}

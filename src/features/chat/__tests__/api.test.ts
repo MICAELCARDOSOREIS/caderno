@@ -41,14 +41,15 @@ describe("F11 — integração do Chat", () => {
     vi.unstubAllEnvs();
   });
 
-  it.each([["14h30", "14:30"], ["14:30", "14:30"], ["9h", "09:00"], ["8h05", "08:05"]])(
-    "reconhece %s no modo local", (prompt, time) => {
-      expect(generateAssistantReply(prompt).suggestedTask?.time).toBe(time);
-    }
-  );
-
-  it("não substitui um horário inválido pelo horário padrão", () => {
-    expect(generateAssistantReply("Agendar reunião às 24h30").suggestedTask).toBeUndefined();
+  it.each([
+    ["Agendar reunião às 14h30", "Agenda → Nova tarefa"],
+    ["Como usar o foco?", "cronômetro"],
+    ["Esqueci a senha", "Recuperação da conta"],
+    ["Como abrir PDF?", "Biblioteca"],
+    ["Faça uma receita de bolo", "Para outros assuntos"],
+  ])("orienta sobre o Caderno sem executar ações: %s", (prompt, hint) => {
+    expect(generateAssistantReply(prompt)).toContain(hint);
+    expect(provider).not.toHaveBeenCalled();
   });
 
   it("exige sessão antes de consultar o provedor", async () => {
