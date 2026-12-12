@@ -60,8 +60,7 @@ src/
 
 ## 3. Estratégia de Estado e Persistência (Fase Inicial vs. Evolução)
 
-- **Fase 1 (Foco em UX, UI e Regras de Negócio locais):** camada de persistência abstraída por repositórios tipados com armazenamento local (`localStorage` + seed inicial realista baseado nas telas do PDF, como os dados da Marina para prévia/demonstração).
-- **Evolução futura:** substituição transparente dos repositórios locais por API Routes / Server Actions + banco de dados (ex.: PostgreSQL/Supabase) sem alterar os componentes de UI.
+- O servidor mantém sessões e dados por conta em SQLite com controle de revisão. Veja o [ADR 005](adr/ADR-005-autenticacao-sqlite.md).
 
 ## 4. Limites de Ambiente (Referência `obsidian-mind`)
 

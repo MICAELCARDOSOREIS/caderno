@@ -10,7 +10,7 @@ export function LandingPage() {
       <div className="relative overflow-hidden bg-[#121212] text-[#F5F5F5]">
         <EditorialPaperBackdrop />
 
-        <header className="relative z-10 mx-auto flex max-w-[1200px] items-center justify-between px-6 py-6 sm:px-10">
+        <header className="relative z-10 mx-auto flex max-w-[1200px] items-center justify-between px-4 py-5 sm:px-10">
           <Link
             href="/"
             className="text-[18px] font-bold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
@@ -18,9 +18,11 @@ export function LandingPage() {
             Caderno.
           </Link>
 
+          <div className="flex items-center gap-3 sm:gap-6">
+          <Link href="/entrar" className="py-2 text-sm hover:underline">Entrar</Link>
           <Link
             href="/criar-conta"
-            className="inline-flex items-center gap-2.5 bg-white px-4 py-2 text-[12px] font-medium text-[#111111] transition-colors hover:bg-[#EAEAE8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="inline-flex items-center gap-2 bg-white px-2 sm:px-4 py-2 text-[12px] font-medium text-[#111111] transition-colors hover:bg-[#EAEAE8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <span>Começar agora</span>
             <span
@@ -28,6 +30,7 @@ export function LandingPage() {
               className="h-3 w-3 shrink-0 bg-[#111111]"
             />
           </Link>
+          </div>
         </header>
 
         <section
@@ -39,8 +42,8 @@ export function LandingPage() {
               <p className="text-[12px] font-medium text-[#F5F5F5]">
                 Organizador pessoal
               </p>
-              <p className="text-[12px] text-[#9A9A98]">
-                Sex, 11 dez • Foco, agenda e hábitos
+              <p className="text-sm text-[#B5B5B2]">
+                Foco, agenda e hábitos
               </p>
             </div>
 
@@ -52,7 +55,7 @@ export function LandingPage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/criar-conta"
-                className="inline-flex items-center gap-2.5 bg-white px-4 py-2.5 text-[12px] font-medium text-[#111111] transition-colors hover:bg-[#EAEAE8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="inline-flex items-center gap-2 bg-white px-2 sm:px-4 py-2.5 text-[12px] font-medium text-[#111111] transition-colors hover:bg-[#EAEAE8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <span>Criar meu caderno</span>
                 <span
@@ -72,7 +75,7 @@ export function LandingPage() {
 
           <h1
             id="hero-title"
-            className="mt-14 select-none text-[clamp(3.75rem,16.5vw,11.75rem)] leading-[0.86] font-extrabold tracking-[-0.045em] text-white sm:mt-20"
+            className="mt-14 select-none text-[clamp(2.75rem,15.6vw,11.75rem)] leading-[0.86] font-extrabold tracking-[-0.045em] text-white sm:mt-20"
           >
             CADERNO.
           </h1>
@@ -84,7 +87,7 @@ export function LandingPage() {
         <section
           id="previa"
           aria-labelledby="previa-heading"
-          className="mx-auto max-w-[1200px] px-6 py-20 sm:px-10 sm:py-24"
+          className="mx-auto max-w-[1200px] px-6 py-12 sm:px-10 sm:py-24"
         >
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <div className="lg:col-span-3">
@@ -129,7 +132,7 @@ export function LandingPage() {
             {RECURSOS.map((recurso, index) => (
               <div
                 key={recurso.id}
-                className={`py-8 md:py-10 ${
+                className={`py-5 md:py-10 ${
                   index === 0
                     ? "md:pr-8"
                     : index === 1
@@ -145,7 +148,7 @@ export function LandingPage() {
                 </p>
 
                 <div className="mt-8">
-                  <p className="pb-3 text-[11px] font-medium text-[#7A7A78]">
+                  <p className="pb-3 text-xs font-medium text-[#60605E]">
                     Inclui
                   </p>
                   <ul className="divide-y divide-[#E4E4E2] border-y border-[#E4E4E2]">
@@ -223,7 +226,7 @@ export function LandingPage() {
           className="relative overflow-hidden bg-[#121212] text-white"
         >
           <EditorialPaperBackdrop />
-          <div className="relative z-10 mx-auto flex max-w-[1200px] flex-col justify-between gap-8 px-6 py-24 sm:flex-row sm:items-end sm:px-10 sm:py-28">
+          <div className="relative z-10 mx-auto flex max-w-[1200px] flex-col justify-between gap-8 px-6 py-14 sm:flex-row sm:items-end sm:px-10 sm:py-28">
             <h2
               id="cta-heading"
               className="max-w-[520px] text-[2.25rem] leading-[1.05] font-bold tracking-[-0.03em] text-white sm:text-[3.5rem]"
@@ -249,7 +252,7 @@ export function LandingPage() {
       <footer className="bg-white text-[#111111]">
         <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-8 px-6 py-12 sm:grid-cols-3 sm:px-10 sm:py-16">
           <div>
-            <p className="text-[12px] font-medium text-[#7A7A78]">Menu</p>
+            <p className="text-[12px] font-medium text-[#60605E]">Menu</p>
             <ul className="mt-3 space-y-2 text-[12px]">
               <li>
                 <a
@@ -276,7 +279,7 @@ export function LandingPage() {
           </div>
 
           <div>
-            <p className="text-[12px] font-medium text-[#7A7A78]">Espaços</p>
+            <p className="text-[12px] font-medium text-[#60605E]">Espaços</p>
             <ul className="mt-3 space-y-2 text-[12px]">
               <li>
                 <Link href="/hoje" className="text-[#111111] hover:underline">
@@ -300,7 +303,7 @@ export function LandingPage() {
           </div>
 
           <div>
-            <p className="text-[12px] font-medium text-[#7A7A78]">Caderno</p>
+            <p className="text-[12px] font-medium text-[#60605E]">Caderno</p>
             <ul className="mt-3 space-y-2 text-[12px] text-[#111111]">
               <li>Organizador pessoal</li>
               <li>2026</li>

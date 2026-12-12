@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { Button, Modal } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
-import { DEFAULT_TODAY_ISO } from "@/shared/lib/seed";
+import { getTodayISO } from "@/shared/lib/date";
 import type { TaskCategory } from "@/shared/types/domain";
 
 interface NewTaskModalProps {
@@ -15,7 +15,7 @@ interface NewTaskModalProps {
 export function NewTaskModal({
   open,
   onClose,
-  defaultDate = DEFAULT_TODAY_ISO,
+  defaultDate = getTodayISO(),
 }: NewTaskModalProps) {
   const { addTask } = useCaderno();
   const [title, setTitle] = useState("");

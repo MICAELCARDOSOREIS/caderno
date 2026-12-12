@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Badge, Button, Card, Checkbox } from "@/shared/ui";
+import { getTodayISO } from "@/shared/lib/date";
 import type { HabitItem } from "@/shared/types/domain";
 
 interface HabitCardProps {
@@ -11,6 +12,16 @@ interface HabitCardProps {
 
 export function HabitCard({ habit, onToggle }: HabitCardProps) {
   const isCompleted = habit.completedToday;
+  const today = getTodayISO();
+  const dates = new Set(habit.dates ?? (isCompleted ? [today] : []));
+  const dateAt = (offset: number) => {
+    const date = new Date(today + "T12:00:00Z");
+    date.setUTCDate(date.getUTCDate() - offset);
+    return date.toISOString().slice(0, 10);
+  };
+  let streak = 0;
+  const start = isCompleted ? 0 : 1;
+  while (dates.has(dateAt(streak + start))) streak++;
 
   return (
     <Card
@@ -56,6 +67,21 @@ export function HabitCard({ habit, onToggle }: HabitCardProps) {
       </div>
 
       <div className="mt-5">
+        <ol className="mb-3 grid grid-cols-7 gap-1 text-center text-xs" aria-label="Últimos sete dias">
+          {Array.from({ length: 7 }, (_, i) => {
+            const iso = dateAt(6 - i);
+            const done = dates.has(iso);
+            const label = new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
+            return <li key={iso} aria-label={label + (done ? ", concluído" : ", sem registro")} title={label}
+              className={`rounded-lg py-2 ${done ? "bg-[var(--role-habit)] text-black" : "bg-black/20"}`}>
+              {iso.slice(-2)}{done && " ✓"}
+            </li>;
+          })}
+        </ol>
+        <p className="mb-4 text-sm text-[var(--text-dark-secondary)]">
+          {habit.frequency === "Diário" ? `Sequência de ${streak} ${streak === 1 ? "dia" : "dias"}` :
+            `${Array.from({ length: 7 }, (_, i) => dateAt(i)).filter(d => dates.has(d)).length} registros nos últimos sete dias`}
+        </p>
         {isCompleted ? (
           <Button
             variant="secondary"

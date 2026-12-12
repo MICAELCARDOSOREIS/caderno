@@ -24,7 +24,7 @@ function getProgressSubtitle(progress: HabitsProgressSummary): string {
 
 export function HabitProgressCard({
   progress,
-  dateLabel = "Hoje • 11 de dezembro",
+  dateLabel = `Hoje • ${new Date().toLocaleDateString("pt-BR", {timeZone: "America/Sao_Paulo", day: "numeric", month: "long"})}`,
 }: HabitProgressCardProps) {
   const subtitle = getProgressSubtitle(progress);
 

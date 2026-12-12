@@ -8,7 +8,7 @@ function formatCurrentTime(): string {
 }
 
 function extractTimeFromPrompt(prompt: string): string | null {
-  const match = prompt.match(/\b([01]?\d|2[0-3])(?:h|:([0-5]\d))\b/i);
+  const match = prompt.match(/\b([01]?\d|2[0-3])(?:[h:]([0-5]\d)|h)\b/i);
   if (!match) return null;
   const hour = match[1].padStart(2, "0");
   const minute = (match[2] ?? "00").padStart(2, "0");
@@ -97,6 +97,15 @@ export function generateAssistantReply(
   const trimmed = prompt.trim();
   const timestamp = formatCurrentTime();
 
+  const requestedTime = extractTimeFromPrompt(trimmed);
+  if (!requestedTime && /\b\d{1,2}(?:h\d*|:\d+)\b/i.test(trimmed)) {
+    return {
+      sender: "assistant",
+      content: "Esse horário é inválido. Use um horário de 00:00 a 23:59.",
+      timestamp,
+    };
+  }
+
   if (!shouldSuggestTask(trimmed)) {
     return {
       sender: "assistant",
@@ -107,7 +116,7 @@ export function generateAssistantReply(
   }
 
   const category = inferCategory(trimmed);
-  const time = extractTimeFromPrompt(trimmed) ?? (category === "personal" ? "19:00" : "16:00");
+  const time = requestedTime ?? (category === "personal" ? "19:00" : "16:00");
   const title = buildSuggestedTitle(trimmed, category);
 
   return {
@@ -116,7 +125,7 @@ export function generateAssistantReply(
     timestamp,
     suggestedTask: {
       title,
-      subtitle: "Sugestão estruturada pelo Chat IA",
+      subtitle: "Sugestão local para hoje",
       category,
       time,
       applied: false,

@@ -93,3 +93,11 @@ Este plano organiza a construção do **Caderno.** em **fatias verticais (featur
 - Sub-sidebar de `Conversas` com busca e histórico `Recentes`.
 - Área de mensagens com envio de prompt, respostas simuladas/assistidas estruturadas (ex.: organizar tarde, sugerir blocos) e botão explícito para **aplicar sugestão à Agenda** (com confirmação do usuário).
 - **Critério de aceite:** usuário consegue criar conversa, enviar mensagem e aplicar uma sugestão diretamente na Agenda.
+
+### Integração após F11
+
+Seguindo o Obsidian Mind (`brain/Regras de Engenharia.md` e `brain/Gotchas.md`), validar em sequência com dois workers de teste. O fluxo de aceite inclui cadastro, sugestão às 14h30, confirmação na Agenda, isolamento ao trocar de conta e recuperação dos dados após novo login. Conferir o menu no celular e a barra lateral no desktop. O E2E usa um banco temporário. A validação ao vivo da NVIDIA depende da configuração em [Chat](ia.md).
+
+### Revisão de interface e acessibilidade
+
+A revisão segue o sistema de design local e as orientações de verificação do Obsidian Mind em `brain/Regras de Engenharia.md` e `brain/Gotchas.md`. O fluxo de aceite cobre foco de teclado e retorno ao acionador, continuidade de Hoje para Foco, ditado quando disponível, histórico móvel, conclusão diária de hábitos, troca de conta e recuperação com código. Capturar 12 rotas no Chromium em 320, 375, 768 e 1440 px e executar axe-core em 375 e 1440 px. Verificar separadamente leitores de tela e microfones reais.

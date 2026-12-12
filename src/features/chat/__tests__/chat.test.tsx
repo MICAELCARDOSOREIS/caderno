@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider, useCaderno } from "@/shared/lib/caderno-store";
 import { ChatView } from "../ChatView";
 
@@ -31,8 +31,32 @@ function renderChatWithProvider() {
 }
 
 describe("F11 — Chat IA (/chat)", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  it("transcreve o ditado em português sem enviar a mensagem", () => {
+    class Speech {
+      lang = "";
+      onresult?: (event: object) => void;
+      onend?: () => void;
+      start() {
+        this.onresult?.({ results: [[{ transcript: "Vamos estudar" }]] });
+      }
+      abort() {}
+    }
+    vi.stubGlobal("SpeechRecognition", Speech);
+    renderChatWithProvider();
+    fireEvent.click(screen.getByRole("button", { name: "Entrada por voz" }));
+    expect(screen.getByLabelText("Mensagem")).toHaveValue("Vamos estudar");
+    expect(screen.queryByText("Vamos estudar")).not.toBeInTheDocument();
+  });
+
+  it("explica quando o navegador não oferece ditado", () => {
+    renderChatWithProvider();
+    fireEvent.click(screen.getByRole("button", { name: "Entrada por voz" }));
+    expect(screen.getByText(/não oferece ditado/)).toBeInTheDocument();
   });
 
   it("exibe conversas recentes, aviso discreto e histórico da conversa ativa", () => {
@@ -67,7 +91,8 @@ describe("F11 — Chat IA (/chat)", () => {
     ).toBeInTheDocument();
   });
 
-  it("envia mensagem do usuário e gera resposta estruturada do assistente", () => {
+  it("envia mensagem do usuário e gera resposta estruturada do assistente", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ local: true })));
     renderChatWithProvider();
 
     fireEvent.click(
@@ -84,11 +109,61 @@ describe("F11 — Chat IA (/chat)", () => {
       screen.getByText("Agendar revisão da proposta às 16:00")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Revisar proposta de arquitetura")
+      await screen.findByText("Revisar proposta de arquitetura")
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Aplicar à Agenda" })
     ).toBeInTheDocument();
+  });
+
+  it("permite usar o modo local durante a espera e mantém o texto", async () => {
+    const provider = vi.fn().mockResolvedValueOnce(new Response(null, {
+      status: 429, headers: { "Retry-After": "45" },
+    })).mockResolvedValueOnce(Response.json({ local: true }));
+    vi.stubGlobal("fetch", provider);
+    renderChatWithProvider();
+    const select = screen.getByLabelText("Modelo do Chat");
+    fireEvent.change(select, { target: { value: "bolt" } });
+    fireEvent.click(screen.getByLabelText("Usar meu dia"));
+    const input = screen.getByLabelText("Mensagem");
+    fireEvent.change(input, { target: { value: "Agendar reunião às 14h30" } });
+    const send = screen.getByRole("button", { name: "Enviar mensagem" });
+    fireEvent.click(send);
+    expect(await screen.findByText(/Tente novamente em/)).toBeInTheDocument();
+    expect(input).toHaveValue("Agendar reunião às 14h30");
+    expect(provider.mock.calls[0][1].headers).toMatchObject({
+      "X-Caderno-Model": "bolt", "X-Caderno-Context": "today",
+    });
+    expect(send).toBeDisabled();
+    fireEvent.change(select, { target: { value: "local" } });
+    fireEvent.click(send);
+    expect(await screen.findByText(/Modo local ·/)).toBeInTheDocument();
+    expect(provider.mock.calls[1][1].headers["X-Caderno-Context"]).toBeUndefined();
+  });
+
+  it("aplica a resposta remota apenas após confirmação", async () => {
+    const provider = vi.fn().mockResolvedValue(Response.json({
+      content: "Quer agendar a reunião?",
+      suggestedTask: {
+        title: "Reunião de alinhamento", subtitle: "Para hoje",
+        category: "work", time: "14:30", applied: false,
+      },
+    }));
+    vi.stubGlobal("fetch", provider);
+    renderChatWithProvider();
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    fireEvent.change(screen.getByLabelText("Mensagem"), {
+      target: { value: "Agendar reunião às 14h30" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByText("Quer agendar a reunião?")).toBeInTheDocument();
+    expect(JSON.parse(provider.mock.calls[0][1].body)).toEqual([
+      { role: "user", content: "Agendar reunião às 14h30" },
+    ]);
+    const tasks = screen.getByTestId("tasks-probe");
+    expect(tasks).not.toHaveTextContent("Reunião de alinhamento");
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar à Agenda" }));
+    expect(tasks).toHaveTextContent("Reunião de alinhamento@14:30");
   });
 
   it("aplica sugestão do assistente diretamente à Agenda", () => {

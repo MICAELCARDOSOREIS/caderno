@@ -62,7 +62,7 @@ export function AgendaSummaryCard({
   const totalCount = tasks.length;
 
   return (
-    <Card className="flex flex-col justify-between p-6">
+    <Card className="flex h-full flex-col justify-between p-4 sm:p-6">
       <div>
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="text-2xl font-semibold tracking-[-0.01em] text-[var(--text-dark-primary)]">
@@ -87,7 +87,7 @@ export function AgendaSummaryCard({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(option.id)}
-                className={`rounded-full px-3.5 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                className={`min-h-10 rounded-full px-3 py-1 text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                   active ? option.activeClass : option.idleClass
                 }`}
               >
@@ -98,7 +98,7 @@ export function AgendaSummaryCard({
         </div>
 
         <div className="mt-6">
-          <div className="flex items-center justify-between border-b border-[var(--surface-dark-border)] pb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-dark-muted)]">
+          <div className="flex items-center justify-between border-b border-[var(--surface-dark-border)] pb-2 text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
             <span>Compromisso</span>
             <span>Horário</span>
           </div>
@@ -131,7 +131,7 @@ export function AgendaSummaryCard({
                       />
                       <div className="min-w-0">
                         <p
-                          className={`truncate text-sm font-medium ${
+                          className={`wrap-anywhere text-sm font-medium ${
                             task.completed
                               ? "line-through text-[var(--role-done)]"
                               : "text-[var(--text-dark-primary)]"
@@ -140,9 +140,9 @@ export function AgendaSummaryCard({
                           {task.title}
                         </p>
                         <p
-                          className={`mt-0.5 truncate text-xs ${
+                          className={`mt-0.5 wrap-anywhere text-xs ${
                             task.completed
-                              ? "text-[var(--text-dark-muted)]"
+                              ? "text-[var(--text-dark-secondary)]"
                               : accentTextClass
                           }`}
                         >
@@ -166,26 +166,20 @@ export function AgendaSummaryCard({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--surface-dark-border)] pt-4">
-        <div className="flex flex-col gap-2">
+      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-t border-[var(--surface-dark-border)] pt-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
           <span className="text-xs text-[var(--text-dark-secondary)] tabular-nums">
             {completedCount} de {totalCount}{" "}
             {totalCount === 1 ? "item concluído" : "itens concluídos"}
           </span>
           <div
-            className="flex items-center gap-1.5"
+            className="h-1.5 max-w-56 overflow-hidden rounded-full bg-[var(--surface-dark-elevated)]"
             aria-hidden="true"
           >
-            {Array.from({ length: Math.max(totalCount, 1) }).map((_, idx) => (
-              <span
-                key={idx}
-                className={`h-1 w-9 rounded-full transition-colors ${
-                  idx < completedCount
-                    ? "bg-[var(--role-done)]"
-                    : "bg-[var(--surface-dark-elevated)]"
-                }`}
-              />
-            ))}
+            <div
+              className="h-full rounded-full bg-[var(--role-done)] motion-safe:transition-[width]"
+              style={{ width: `${totalCount ? (completedCount / totalCount) * 100 : 0}%` }}
+            />
           </div>
         </div>
 

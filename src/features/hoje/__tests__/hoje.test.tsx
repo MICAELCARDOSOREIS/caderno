@@ -4,6 +4,11 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { HojeView } from "@/features/hoje";
 
+vi.mock("@/shared/lib/date", async (original) => ({
+  ...await original<typeof import("@/shared/lib/date")>(),
+  getTodayISO: () => "2026-12-11",
+}));
+
 vi.mock("next/navigation", () => ({
   usePathname: () => "/hoje",
   useRouter: () => ({
@@ -31,10 +36,10 @@ describe("Feature F3 — Hoje (/hoje)", () => {
 
     expect(screen.getByText("SEXTA-FEIRA, 11 DE DEZEMBRO")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Bom dia, Marina." })
+      screen.getByRole("heading", { name: /^(Bom dia|Boa tarde|Boa noite), Marina/ })
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Seu foco, sua agenda e seus hábitos de hoje.")
+      screen.getByText(/tarefas pendentes hoje/)
     ).toBeInTheDocument();
 
     expect(

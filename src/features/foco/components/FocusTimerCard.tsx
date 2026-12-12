@@ -21,16 +21,13 @@ const PRIMARY_ACTION_LABELS: Record<FocusTimerStatus, string> = {
   completed: "Iniciar foco",
 };
 
-interface FocusTimerCardProps {
-  durationMinutes: number;
-}
 
 const CIRCLE_RADIUS = 112;
 const CIRCLE_CIRCUMFERENCE = 2 * Math.PI * CIRCLE_RADIUS;
 
-export function FocusTimerCard({ durationMinutes }: FocusTimerCardProps) {
+export function FocusTimerCard() {
   const { formattedTime, status, progress, start, pause, resume, reset } =
-    useFocusTimer(durationMinutes);
+    useFocusTimer();
 
   const handlePrimaryAction = () => {
     if (status === "idle" || status === "completed") {

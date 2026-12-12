@@ -27,25 +27,34 @@ Antes de iniciar qualquer implementação, consulte:
 - [Plano por Features](docs/plano-por-features.md)
 - [ADRs (Decisões Arquiteturais)](docs/adr/)
 
-## Instalação e Execução *(após inicialização da Feature F0)*
+## Execução
+
+Use Node.js 24 com SQLite integrado. O servidor cria o banco em `.data/caderno.sqlite`. Para hospedagem, configure `CADERNO_DB_PATH` em volume persistente e consulte o [ADR 005](docs/adr/ADR-005-autenticacao-sqlite.md). Contas novas começam vazias. Os dados antigos do navegador permanecem no localStorage sem associação automática a uma conta.
+
+Hoje e Agenda usam o fuso de São Paulo. Para ativar a NVIDIA, siga o [guia do Chat](docs/ia.md). Sem chave, o Chat usa regras locais.
 
 ```bash
-# Instalar dependências
-npm install
-
-# Rodar em desenvolvimento
+npm ci
 npm run dev
+```
 
-# Verificações de qualidade
+## Verificação
+
+```bash
 npm run typecheck
 npm run lint
 npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-## Status Atual
+O E2E executa o build de produção na porta 3417 com banco temporário e IA local. Defina `CADERNO_CAPTURAS` com um diretório para salvar imagens do fluxo.
 
-- [x] Especificação, Arquitetura, Design System, ADRs e Plano por Features documentados
-- [ ] **F0** — Fundação, Design System & Shell
-- [ ] **F1** — Landing Page & Prévia Interativa
-- [ ] **F2–F11** — Demais features conforme `docs/plano-por-features.md`
+## Conta e navegação
+
+Para habilitar a recuperação, abra o ícone de chave **Recuperação da conta** na parte inferior do menu, confirme a senha atual e guarde o código fora do aplicativo. Um novo código substitui o anterior. Em **Entrar → Esqueci minha senha**, use e-mail, código e nova senha. O código só pode ser usado uma vez e a redefinição revoga as sessões anteriores. Sem código previamente gerado ou sessão com a senha atual, não há recuperação por e-mail.
+
+O cronômetro acompanha a navegação na mesma sessão da página. Recarregar a aba ou sair da conta reinicia o relógio. Hábitos registram as datas das novas marcações no fuso de São Paulo. No Chat, o ditado usa o serviço de reconhecimento do navegador, que pode processar áudio remotamente. Revise a transcrição antes de enviar.
+
+Para revisar todas as rotas após o build, execute `CADERNO_CAPTURAS=/tmp/caderno-telas npm run test:e2e`. O fluxo grava 48 imagens, mede largura e verifica acessibilidade com axe-core.

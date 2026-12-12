@@ -70,8 +70,12 @@ export function MetasView() {
             </p>
           </div>
 
+          {state.goals.length > 0 && <div className="min-w-0 flex-1 sm:mx-6">
+            <p className="mb-2 text-sm tabular-nums">{completedGoals.length} de {state.goals.length} concluídas</p>
+            <progress aria-label="Metas concluídas" className="h-2 w-full accent-white" max={state.goals.length} value={completedGoals.length} />
+          </div>}
           <div className="sm:text-right">
-            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
+            <p className="text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
               MAIOR PROGRESSO
             </p>
             {topGoal ? (
@@ -143,6 +147,7 @@ export function MetasView() {
                 ? "Nenhuma meta em andamento no momento."
                 : "Nenhuma meta concluída ainda."}
             </p>
+            {!state.goals.length && <Button className="mt-4" onClick={() => setModalOpen(true)}>Definir primeira meta</Button>}
           </Card>
         )}
       </div>

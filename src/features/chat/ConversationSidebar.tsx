@@ -43,7 +43,7 @@ export function ConversationSidebar({
       </div>
 
       {/* Cabeçalho Conversas + Nova conversa */}
-      <div className="mt-5 flex items-center justify-between px-1">
+      <div className="mt-2 flex items-center md:mt-5 justify-between px-1">
         <h1 className="text-sm font-semibold text-[var(--text-dark-primary)]">
           Conversas
         </h1>
@@ -58,14 +58,14 @@ export function ConversationSidebar({
       </div>
 
       {/* Seção Recentes */}
-      <p className="mt-4 px-1 text-xs font-medium text-[var(--text-dark-secondary)]">
+      <p className="mt-4 hidden px-1 text-xs md:block font-medium text-[var(--text-dark-secondary)]">
         Recentes
       </p>
 
       <ul
         role="list"
         aria-label="Conversas recentes"
-        className="mt-2 flex flex-1 flex-col gap-1 overflow-y-auto"
+        className="mt-2 flex gap-1 overflow-x-auto md:flex-1 md:flex-col md:overflow-y-auto"
       >
         {conversations.length === 0 ? (
           <li className="px-2 py-4 text-xs text-[var(--text-dark-muted)]">
@@ -75,7 +75,7 @@ export function ConversationSidebar({
           conversations.map((conversation) => {
             const active = conversation.id === activeConversationId;
             return (
-              <li key={conversation.id}>
+              <li key={conversation.id} className="w-44 shrink-0 md:w-full">
                 <button
                   type="button"
                   onClick={() => onSelectConversation(conversation.id)}
@@ -89,7 +89,7 @@ export function ConversationSidebar({
                   <span className="w-full truncate text-sm font-medium text-[var(--text-dark-primary)]">
                     {conversation.title}
                   </span>
-                  <span className="mt-0.5 text-xs text-[var(--text-dark-secondary)]">
+                  <span className="mt-0.5 hidden text-xs md:block text-[var(--text-dark-secondary)]">
                     {conversation.dateLabel}
                   </span>
                 </button>

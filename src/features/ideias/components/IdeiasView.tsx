@@ -18,6 +18,7 @@ const FILTER_OPTIONS: { value: IdeaFilter; label: string }[] = [
 
 export function IdeiasView() {
   const { state } = useCaderno();
+  const [list, setList] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<IdeaFilter>("all");
   const [newModalOpen, setNewModalOpen] = useState(false);
@@ -96,7 +97,7 @@ export function IdeiasView() {
           <div
             role="group"
             aria-label="Filtrar ideias"
-            className="flex shrink-0 items-center gap-2"
+            className="flex flex-wrap items-center gap-2"
           >
             {FILTER_OPTIONS.map((option) => {
               const active = filter === option.value;
@@ -119,14 +120,23 @@ export function IdeiasView() {
           </div>
         </div>
 
+        {hasResults && <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="text-[var(--text-dark-secondary)]">{filteredIdeas.length} {filteredIdeas.length === 1 ? "ideia" : "ideias"}</span>
+          <div className="flex rounded-full border border-white/15 p-1" role="group" aria-label="Visualização">
+            {["Grade", "Lista"].map((label, i) => <button key={label} aria-pressed={list === Boolean(i)}
+              className="rounded-full px-4 py-1.5 aria-pressed:bg-white aria-pressed:text-black"
+              onClick={() => setList(Boolean(i))}>{label}</button>)}
+          </div>
+        </div>}
         {!hasResults ? (
           <Card className="p-8 text-center">
             <p className="text-sm font-medium text-[var(--text-dark-primary)]">
               Nenhuma ideia encontrada.
             </p>
             <p className="mt-1 text-xs text-[var(--text-dark-secondary)]">
-              Tente outro termo de busca ou crie uma nova ideia.
+              {state.ideas.length ? "Experimente outro termo ou filtro." : "Guarde uma frase, uma referência ou o começo de um projeto."}
             </p>
+            {state.ideas.length === 0 && <Button className="mt-5" onClick={() => setNewModalOpen(true)}>Escrever primeira ideia</Button>}
           </Card>
         ) : (
           <div className="space-y-6">
@@ -158,7 +168,7 @@ export function IdeiasView() {
                 >
                   Recentes
                 </h2>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className={list ? "space-y-3" : "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"}>
                   {recentIdeas.map((idea) => (
                     <RecentIdeaCard
                       key={idea.id}
