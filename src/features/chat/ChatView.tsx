@@ -49,11 +49,18 @@ export function ChatView() {
   const [linkDraft, setLinkDraft] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [model, setModel] = useState("default");
+  const [customModels, setCustomModels] = useState<{ id: string; label: string; modelId: string }[]>([]);
   const [includeDay, setIncludeDay] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [wait, setWait] = useState(0);
   const [pendingByConversation, setPendingByConversation] = useState<Record<string, number>>({});
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  React.useEffect(() => {
+    if (!draft && inputRef.current) {
+      inputRef.current.style.height = "auto";
+    }
+  }, [draft]);
 
   React.useEffect(() => {
     try {
@@ -64,6 +71,16 @@ export function ChatView() {
       }
     } catch { /* Preferência opcional */ }
   }, []);
+
+  React.useEffect(() => {
+    if (process.env.NODE_ENV === "test" || !state.user.authenticated) return;
+    fetch("/api/ai-config", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.models)) setCustomModels(data.models);
+      })
+      .catch(() => {});
+  }, [state.user.authenticated]);
 
   React.useEffect(() => {
     if (!wait) return;
@@ -334,6 +351,13 @@ export function ChatView() {
                 className="min-h-9 min-w-0 max-w-full rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs sm:text-sm">
                 <option value="default">Padrão do servidor</option>
                 {Object.entries(chatModels).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}
+                {customModels.length > 0 && (
+                  <optgroup label="Meus modelos">
+                    {customModels.map((item) => (
+                      <option value={`custom:${item.id}`} key={item.id}>{item.label}</option>
+                    ))}
+                  </optgroup>
+                )}
                 <option value="local">Modo local</option>
               </select>
             </div>
@@ -364,6 +388,10 @@ export function ChatView() {
             onApplyAndOpenProposal={(convId, msgId, index) => handleApplyProposal(convId, msgId, index, true)}
             onDismissProposal={dismissProposal}
             onQuickPrompt={(prompt) => sendMessageText(prompt)}
+            onReusePrompt={(text) => {
+              setDraft(text);
+              inputRef.current?.focus();
+            }}
           />
 
           {/* Rodapé do chat */}
@@ -452,7 +480,7 @@ export function ChatView() {
 
               <form
                 onSubmit={handleSubmit}
-                className="relative flex items-center gap-1 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2 focus-within:border-[var(--text-dark-secondary)]"
+                className="relative flex items-end gap-1 rounded-3xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2 focus-within:border-[var(--text-dark-secondary)]"
               >
                 <button
                   type="button"
@@ -474,15 +502,25 @@ export function ChatView() {
                   <Link2 className="h-4 w-4" aria-hidden="true" />
                 </button>
 
-                <input
+                <textarea
                   ref={inputRef}
-                  type="text"
+                  rows={1}
                   maxLength={2000}
                   value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Mensagem"
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    e.target.style.height = "auto";
+                    e.target.style.height = `${Math.min(e.target.scrollHeight, 144)}px`;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  placeholder="Mensagem (Shift+Enter para quebrar linha)"
                   aria-label="Mensagem"
-                  className="min-w-0 flex-1 bg-transparent px-1 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:outline-none"
+                  className="max-h-36 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:outline-none"
                 />
 
                 <Dictation key={activeConversation?.id} append={text => {
