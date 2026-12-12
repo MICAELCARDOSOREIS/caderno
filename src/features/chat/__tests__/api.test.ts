@@ -105,4 +105,12 @@ describe("F11 — integração do Chat", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ content: "Organizado!" });
   });
+
+  it("repara quebras de linha literais e vírgula sobrando dentro do JSON", async () => {
+    const content = '{"content":"Linha 1\nLinha 2","actions":[],}';
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content } }] }));
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: "Linha 1\nLinha 2" });
+  });
 });
