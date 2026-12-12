@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   Plus,
   Target,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { Badge, Button, Card, Checkbox } from "@/shared/ui";
@@ -64,6 +65,39 @@ export function EspacoView({ slug }: EspacoViewProps) {
   const notes = space?.notes ?? [];
   const setNotes = (update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => updateNotes(slug, update);
   const [draftNote, setDraftNote] = useState("");
+  const importRef = useRef<HTMLInputElement>(null);
+
+  const handleImportMarkdown = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    const raw = await file.text();
+    const imported: SpaceNoteItem[] = [];
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const checkedMatch = trimmed.match(/^-\s*\[([xX ])\]\s+(.*)$/);
+      if (checkedMatch) {
+        imported.push({
+          id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          text: checkedMatch[2].trim(),
+          completed: checkedMatch[1].toLowerCase() === "x",
+        });
+      } else {
+        const clean = trimmed.replace(/^[-*]\s+/, "");
+        if (clean) {
+          imported.push({
+            id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            text: clean,
+            completed: false,
+          });
+        }
+      }
+    }
+    if (imported.length) {
+      setNotes((prev) => [...imported, ...prev]);
+    }
+    if (importRef.current) importRef.current.value = "";
+  };
 
   if (!space) {
     return (
@@ -223,6 +257,25 @@ export function EspacoView({ slug }: EspacoViewProps) {
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Exportar .md</span>
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => importRef.current?.click()}
+              aria-label={`Importar Markdown em ${space.name}`}
+              className="gap-1.5"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Importar .md</span>
+            </Button>
+            <input
+              ref={importRef}
+              type="file"
+              accept=".md,.txt,text/markdown,text/plain"
+              onChange={(e) => handleImportMarkdown(e.target.files)}
+              className="sr-only"
+              aria-label="Importar arquivo Markdown para o espaço"
+            />
             <Button
               type="button"
               variant="secondary"
