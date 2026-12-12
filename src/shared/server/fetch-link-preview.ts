@@ -2,8 +2,8 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 const MAX_URLS = 2;
-const MAX_BYTES = 128 * 1024;
-const MAX_TEXT = 1800;
+const MAX_BYTES = 96 * 1024;
+const MAX_TEXT = 1200;
 
 function isPrivateIp(ip: string): boolean {
   const normalized = ip.toLowerCase();
@@ -98,7 +98,7 @@ export async function fetchLinksContext(messageText: string): Promise<string> {
           method: "GET",
           headers: { Accept: "text/html,text/plain,application/json", "User-Agent": "CadernoBot/1.0" },
           redirect: "manual",
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(3500),
         });
         if (res.status >= 300 && res.status < 400) {
           const location = res.headers.get("location");
@@ -110,7 +110,7 @@ export async function fetchLinksContext(messageText: string): Promise<string> {
             method: "GET",
             headers: { Accept: "text/html,text/plain,application/json", "User-Agent": "CadernoBot/1.0" },
             redirect: "error",
-            signal: AbortSignal.timeout(5000),
+            signal: AbortSignal.timeout(3500),
           });
         }
         if (!res.ok) return "";
