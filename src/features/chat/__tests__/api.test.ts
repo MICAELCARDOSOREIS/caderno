@@ -113,4 +113,14 @@ describe("F11 — integração do Chat", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ content: "Linha 1\nLinha 2" });
   });
+
+  it("solicita conversão para JSON quando o modelo responde em texto simples", async () => {
+    provider
+      .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: "stop", message: { content: "Perfeito! Qual horário você prefere para organizar sua tarde?" } }] }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: "stop", message: { content: '{"content":"Perfeito! Qual horário você prefere para organizar sua tarde?","actions":[]}' } }] }));
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: "Perfeito! Qual horário você prefere para organizar sua tarde?" });
+    expect(provider).toHaveBeenCalledTimes(2);
+  });
 });
