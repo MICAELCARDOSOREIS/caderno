@@ -159,4 +159,14 @@ describe("F11 — integração do Chat", () => {
     const sentBody = JSON.parse(provider.mock.calls[1][1].body);
     expect(sentBody.messages.some((m: { content: string }) => m.content.includes("Título: Portfólio"))).toBe(true);
   });
+
+  it("faz fallback automático para Lightning quando o modelo padrão expira ou falha", async () => {
+    provider
+      .mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"content":"Respondido via Lightning!","actions":[]}' } }] }));
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: "Respondido via Lightning!" });
+    expect(JSON.parse(provider.mock.calls[1][1].body).model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
+  });
 });

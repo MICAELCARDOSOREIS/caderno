@@ -142,42 +142,43 @@ export async function POST(request: NextRequest) {
     ...(summary ? [{ role: "user", content: "Dados do dia (resumo limitado): " + summary }] : []),
     ...messages.map(({ role, content }) => ({ role, content })),
   ];
-  const callProvider = (providerMessages: { role: string; content: string }[]) =>
+  const callProvider = (targetModel: string, providerMessages: { role: string; content: string }[]) =>
     fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(22000),
       body: JSON.stringify({
-        model,
+        model: targetModel,
         stream: false,
         max_tokens: 1800,
-        ...(model === chatModels.ultra.id ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        ...(targetModel === chatModels.ultra.id ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         messages: providerMessages,
       }),
     });
-  try {
-    const result = await callProvider(baseMessages);
+
+  const runModel = async (targetModel: string) => {
+    const result = await callProvider(targetModel, baseMessages);
     if (result.status === 429) {
       const retry = result.headers.get("retry-after");
       const seconds = Number(retry) || (Date.parse(retry ?? "") - Date.now()) / 1000;
-      return limited(seconds > 0 && Number.isFinite(seconds) ? Math.ceil(seconds) : 60);
+      return { limitedSeconds: seconds > 0 && Number.isFinite(seconds) ? Math.ceil(seconds) : 60 };
     }
     if (!result.ok) {
-      console.warn(`[/api/chat] NVIDIA HTTP ${result.status} (model=${model})`);
-      throw new Error();
+      console.warn(`[/api/chat] NVIDIA HTTP ${result.status} (model=${targetModel})`);
+      throw new Error(`HTTP_${result.status}`);
     }
     const data = await result.json();
     const rawContent = data?.choices?.[0]?.message?.content;
     const finishReason = data?.choices?.[0]?.finish_reason;
     if (typeof rawContent !== "string") {
-      console.warn(`[/api/chat] Resposta sem content (model=${model}, finish=${finishReason})`);
-      throw new Error();
+      console.warn(`[/api/chat] Resposta sem content (model=${targetModel}, finish=${finishReason})`);
+      throw new Error("EMPTY_CONTENT");
     }
     try {
-      return Response.json({ ...parseReply(rawContent), remaining: quota.remaining });
+      return { payload: parseReply(rawContent) };
     } catch (parseErr) {
       if (parseErr instanceof SyntaxError && !rawContent.includes("{") && rawContent.trim().length > 20) {
-        const retryResult = await callProvider([
+        const retryResult = await callProvider(targetModel, [
           ...baseMessages,
           { role: "assistant", content: rawContent },
           { role: "user", content: 'Converta sua resposta anterior para JSON válido em uma única linha: {"content":"...","actions":[]}' },
@@ -186,16 +187,30 @@ export async function POST(request: NextRequest) {
           const retryData = await retryResult.json();
           const retryContent = retryData?.choices?.[0]?.message?.content;
           if (typeof retryContent === "string") {
-            return Response.json({ ...parseReply(retryContent), remaining: quota.remaining });
+            return { payload: parseReply(retryContent) };
           }
         }
       }
       if (parseErr instanceof SyntaxError) {
         const trimmed = rawContent.trim();
-        console.warn(`[/api/chat] JSON inválido na resposta do modelo (model=${model}, finish=${finishReason}, len=${trimmed.length}, hasBrace=${trimmed.includes("{")})`);
+        console.warn(`[/api/chat] JSON inválido na resposta do modelo (model=${targetModel}, finish=${finishReason}, len=${trimmed.length}, hasBrace=${trimmed.includes("{")})`);
       }
       throw parseErr;
     }
+  };
+
+  try {
+    let outcome;
+    try {
+      outcome = await runModel(model);
+    } catch (primaryErr) {
+      const canFallback = choice === "default" && model !== chatModels.lightning.id && !(primaryErr instanceof SyntaxError);
+      if (!canFallback) throw primaryErr;
+      console.warn(`[/api/chat] Fallback para ${chatModels.lightning.id} após falha em ${model}`);
+      outcome = await runModel(chatModels.lightning.id);
+    }
+    if (outcome.limitedSeconds) return limited(outcome.limitedSeconds);
+    return Response.json({ ...outcome.payload, remaining: quota.remaining });
   } catch (err) {
     if (!(err instanceof SyntaxError)) {
       console.warn(`[/api/chat] Falha ao consultar modelo (model=${model}): ${err instanceof Error ? err.name : "erro"}`);
