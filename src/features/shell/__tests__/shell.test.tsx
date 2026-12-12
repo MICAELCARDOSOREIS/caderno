@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
+import { ConfiguracoesView } from "@/features/configuracoes/ConfiguracoesView";
 import { AppShell } from "../AppShell";
 
 const push = vi.fn();
@@ -35,17 +36,16 @@ describe("Shell — Busca rápida (Ctrl+K) e Lembretes", () => {
     expect(push).toHaveBeenCalledWith("/agenda");
   });
 
-  it("alterna o botão de lembretes no navegador", () => {
+  it("alterna lembretes na página de Configurações e exibe link no rodapé", () => {
     render(
       <CadernoProvider>
-        <AppShell breadcrumb="Hoje">
-          <div>Conteúdo</div>
-        </AppShell>
+        <ConfiguracoesView />
       </CadernoProvider>
     );
 
+    expect(screen.getByRole("link", { name: "Configurações" })).toHaveAttribute("href", "/configuracoes");
     const toggle = screen.getByRole("button", { name: "Ativar lembretes" });
     fireEvent.click(toggle);
-    expect(screen.getByRole("button", { name: "Desativar lembretes" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Lembretes ativos" })).toHaveAttribute("aria-pressed", "true");
   });
 });

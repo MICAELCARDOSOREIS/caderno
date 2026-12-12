@@ -4,20 +4,18 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell,
-  BellOff,
   BookOpen,
   Calendar,
   CheckSquare,
   Clock,
-  Download,
   LayoutGrid,
   Lightbulb,
   MessageCircle,
   Plus,
   Search,
+  Settings,
   Target,
-  LogOut, KeyRound, PanelLeft,
+  LogOut, PanelLeft,
   Menu,
   X,
 } from "lucide-react";
@@ -25,9 +23,7 @@ import { useCaderno } from "@/shared/lib/caderno-store";
 import { useFocusTimer } from "@/shared/lib/focus-clock";
 import { getTodayISO } from "@/shared/lib/date";
 import type { SpaceIconName } from "@/shared/types/domain";
-import { BackupModal } from "./BackupModal";
 import { QuickSearchModal } from "./QuickSearchModal";
-import { RecoveryModal } from "./RecoveryModal";
 import { CreateSpaceModal } from "./CreateSpaceModal";
 
 const NAV_ITEMS = [
@@ -74,9 +70,14 @@ export function AppShell({
   const prevFocusStatus = useRef(focusStatus);
 
   useEffect(() => {
-    try {
-      setRemindersOn(localStorage.getItem("caderno-reminders") === "on");
-    } catch { /* Preferência opcional */ }
+    const syncReminders = () => {
+      try {
+        setRemindersOn(localStorage.getItem("caderno-reminders") === "on");
+      } catch { /* Preferência opcional */ }
+    };
+    syncReminders();
+    window.addEventListener("caderno-reminders-changed", syncReminders);
+    return () => window.removeEventListener("caderno-reminders-changed", syncReminders);
   }, []);
 
   useEffect(() => {
@@ -135,17 +136,6 @@ export function AppShell({
     prevFocusStatus.current = focusStatus;
   }, [focusStatus, remindersOn, state.focus.durationMinutes, state.focus.priorityTitle, recordFocusSession, notifyUser]);
 
-  const toggleReminders = async () => {
-    const next = !remindersOn;
-    if (next && typeof Notification !== "undefined" && Notification.permission === "default") {
-      await Notification.requestPermission().catch(() => {});
-    }
-    setRemindersOn(next);
-    try { localStorage.setItem("caderno-reminders", next ? "on" : "off"); } catch { /* Preferência opcional */ }
-  };
-
-  const [recovery, setRecovery] = useState(false);
-  const [backupOpen, setBackupOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     try { setCollapsed(sessionStorage.getItem("compact-menu") === "true"); } catch { /* Preferência opcional */ }
@@ -276,26 +266,16 @@ export function AppShell({
           {state.user.name.slice(0, 1)}
         </span>
         <span className="flex-1 truncate text-sm">{state.user.name}</span>
-        <button
-          type="button"
-          title={remindersOn ? "Desativar lembretes" : "Ativar lembretes"}
-          aria-label={remindersOn ? "Desativar lembretes" : "Ativar lembretes"}
-          aria-pressed={remindersOn}
-          className={`grid size-10 shrink-0 place-items-center rounded-xl hover:bg-[var(--surface-dark-elevated)] ${remindersOn ? "text-[var(--role-focus)]" : ""}`}
-          onClick={toggleReminders}
+        <Link
+          href="/configuracoes"
+          onClick={closeMenu}
+          title="Configurações"
+          aria-label="Configurações"
+          aria-current={pathname === "/configuracoes" ? "page" : undefined}
+          className={`grid size-10 shrink-0 place-items-center rounded-xl transition-colors hover:bg-[var(--surface-dark-elevated)] ${pathname === "/configuracoes" ? "bg-[var(--surface-dark-elevated)] text-white" : "text-[var(--text-dark-secondary)]"}`}
         >
-          {remindersOn ? <Bell size={17} /> : <BellOff size={17} />}
-        </button>
-        <button type="button" title="Backup do Caderno" aria-label="Backup do Caderno"
-          className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-[var(--surface-dark-elevated)]"
-          onClick={() => { closeMenu(); setBackupOpen(true); }}>
-          <Download size={17} />
-        </button>
-        <button type="button" title="Recuperação da conta" aria-label="Recuperação da conta"
-          className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-[var(--surface-dark-elevated)]"
-          onClick={() => { closeMenu(); setRecovery(true); }}>
-          <KeyRound size={17} />
-        </button>
+          <Settings size={17} />
+        </Link>
         <button
           type="button"
           onClick={logout}
@@ -349,8 +329,6 @@ export function AppShell({
       </div>
 
       <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
-      {backupOpen && <BackupModal onClose={() => setBackupOpen(false)} />}
-      {recovery && <RecoveryModal onClose={() => setRecovery(false)} />}
       <CreateSpaceModal
         open={spaceModalOpen}
         onClose={() => setSpaceModalOpen(false)}

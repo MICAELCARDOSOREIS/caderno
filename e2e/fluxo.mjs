@@ -134,6 +134,8 @@ try {
   await logout();
   await account("primeira@example.org", false);
   assert.equal((await snapshot()).tasks.length, 1);
+  await page.getByRole("link", { name: "Configurações" }).click();
+  await page.waitForURL("**/configuracoes");
   await button("Recuperação da conta").click();
   await page.getByLabel("Senha atual").fill("Exemplo123!");
   await button("Gerar código").click();

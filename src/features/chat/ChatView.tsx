@@ -313,16 +313,16 @@ export function ChatView() {
           aria-label="Área de chat"
           className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--surface-dark-bg)]"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-dark-border)] px-3 py-2 text-xs sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-dark-border)] px-3 py-2.5 text-xs sm:px-6">
             <div className="flex flex-wrap items-center gap-2">
               {!desktopOpen && (
                 <button
                   type="button"
                   onClick={() => setDesktopOpen(true)}
                   aria-label="Abrir conversas"
-                  className="hidden min-h-10 items-center gap-1.5 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white md:inline-flex cursor-pointer"
+                  className="hidden min-h-9 items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white md:inline-flex cursor-pointer"
                 >
-                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                  <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Conversas</span>
                 </button>
               )}
@@ -331,22 +331,30 @@ export function ChatView() {
                   setModel(event.target.value);
                   setIncludeDay(false);
                 }}
-                className="min-h-10 min-w-0 max-w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-2 text-sm">
+                className="min-h-9 min-w-0 max-w-full rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs sm:text-sm">
                 <option value="default">Padrão do servidor</option>
                 {Object.entries(chatModels).map(([key, item]) => <option value={key} key={key}>{item.label}</option>)}
                 <option value="local">Modo local</option>
               </select>
             </div>
-            {model !== "local" && <label className="flex min-h-9 cursor-pointer items-center gap-2 pr-2">
-              <input type="checkbox" checked={includeDay}
-                onChange={event => setIncludeDay(event.target.checked)} className="size-4 accent-white" />
-              Usar meu dia
-            </label>}
-            <p className="w-full text-[var(--text-dark-secondary)]">
-              {model === "local" ? "Regras locais para sugestões de agenda. Sem uso da cota." :
-                `Limite compartilhado de ${chatLimit} pedidos/min${remaining !== null ? " · Restavam " + remaining + " após o envio" : ""}`}
-              {includeDay && " · Envia à NVIDIA tarefas de hoje, hábitos, metas ativas e foco."}
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              {model !== "local" && <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-primary)]">
+                <input type="checkbox" checked={includeDay}
+                  onChange={event => setIncludeDay(event.target.checked)} className="size-3.5 accent-white" />
+                <span>Usar meu dia</span>
+              </label>}
+              <span
+                title={model === "local" ? "Regras locais para sugestões de agenda. Sem uso da cota." : `Limite compartilhado de ${chatLimit} pedidos/min`}
+                className="tabular-nums rounded-full border border-[var(--surface-dark-border)] px-2.5 py-1 text-[11px] text-[var(--text-dark-secondary)]"
+              >
+                {model === "local" ? "Modo local" : remaining !== null ? `Restavam ${remaining}/${chatLimit}` : `${chatLimit}/min`}
+              </span>
+            </div>
+            {includeDay && (
+              <p className="w-full text-[11px] text-[var(--text-dark-secondary)]">
+                Envia à NVIDIA tarefas de hoje, hábitos, metas ativas e foco.
+              </p>
+            )}
           </div>
           <ChatMessageList
             conversation={activeConversation}
@@ -361,13 +369,14 @@ export function ChatView() {
           {/* Rodapé do chat */}
           <div className="px-3 pb-3 pt-2 md:px-8 md:pb-6">
             <div className="mx-auto max-w-3xl">
-              <p className="mb-2.5 hidden sm:block text-center text-xs text-[var(--text-dark-secondary)]">
-                Confira as sugestões antes de aplicá-las à sua agenda.
-              </p>
-
               <p role="status" className="mb-2 text-center text-xs text-[var(--text-dark-secondary)]">
-                {pending ? "Preparando resposta…" : blocked ? `Tente novamente em ${wait}s ou use o modo local.` :
-                  model === "local" ? "Sem envio à NVIDIA." : "Com IA ativa, a mensagem e até 6 anteriores vão para a NVIDIA."}
+                {pending
+                  ? "Preparando resposta…"
+                  : blocked
+                    ? `Tente novamente em ${wait}s ou use o modo local.`
+                    : model === "local"
+                      ? "Sem envio à NVIDIA · Confira as sugestões antes de aplicar."
+                      : "IA ativa (envia até 6 mensagens anteriores) · Confira antes de aplicar."}
               </p>
 
               {attachments.length > 0 && (
