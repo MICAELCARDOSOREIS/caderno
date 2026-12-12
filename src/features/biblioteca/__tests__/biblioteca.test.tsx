@@ -16,7 +16,7 @@ function renderBiblioteca() {
   return render(
     <CadernoProvider>
       <BibliotecaView />
-    </CadernoProvider>
+    </CadernoProvider>,
   );
 }
 
@@ -29,26 +29,26 @@ describe("BibliotecaView (F9)", () => {
     renderBiblioteca();
 
     expect(
-      screen.getByRole("heading", { name: "Biblioteca", level: 1 })
+      screen.getByRole("heading", { name: "Biblioteca", level: 1 }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Encontre suas leituras, documentos e referências salvas."
-      )
+        "Encontre suas leituras, documentos e referências salvas.",
+      ),
     ).toBeInTheDocument();
 
     const nav = screen.getByRole("navigation", { name: "Tipos de material" });
     expect(
-      within(nav).getByRole("button", { name: /Todos/i })
+      within(nav).getByRole("button", { name: /Todos/i }),
     ).toHaveTextContent("4");
     expect(
-      within(nav).getByRole("button", { name: /Documentos/i })
+      within(nav).getByRole("button", { name: /Documentos/i }),
     ).toHaveTextContent("2");
     expect(
-      within(nav).getByRole("button", { name: /Livros/i })
+      within(nav).getByRole("button", { name: /Livros/i }),
     ).toHaveTextContent("1");
     expect(
-      within(nav).getByRole("button", { name: /Links/i })
+      within(nav).getByRole("button", { name: /Links/i }),
     ).toHaveTextContent("1");
 
     expect(screen.getByText("4 itens")).toBeInTheDocument();
@@ -67,7 +67,7 @@ describe("BibliotecaView (F9)", () => {
     expect(screen.getByText("1 item")).toBeInTheDocument();
     expect(screen.getByText("A arte de fazer acontecer")).toBeInTheDocument();
     expect(
-      screen.queryByText("Proposta de arquitetura")
+      screen.queryByText("Proposta de arquitetura"),
     ).not.toBeInTheDocument();
 
     fireEvent.click(within(nav).getByRole("button", { name: /Documentos/i }));
@@ -75,7 +75,7 @@ describe("BibliotecaView (F9)", () => {
     expect(screen.getByText("Proposta de arquitetura")).toBeInTheDocument();
     expect(screen.getByText("Planilha Q4")).toBeInTheDocument();
     expect(
-      screen.queryByText("A arte de fazer acontecer")
+      screen.queryByText("A arte de fazer acontecer"),
     ).not.toBeInTheDocument();
 
     fireEvent.click(within(nav).getByRole("button", { name: /Links/i }));
@@ -102,9 +102,7 @@ describe("BibliotecaView (F9)", () => {
       target: { value: "termo-inexistente-xyz" },
     });
     expect(screen.getByText("0 itens")).toBeInTheDocument();
-    expect(
-      screen.getByText("Nenhum material encontrado.")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Nenhum material encontrado.")).toBeInTheDocument();
   });
 
   it("adiciona um novo material pelo modal + Adicionar item e atualiza contadores", () => {
@@ -113,13 +111,15 @@ describe("BibliotecaView (F9)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Adicionar item/i }));
     const dialog = screen.getByRole("dialog");
     expect(
-      within(dialog).getByRole("heading", { name: "Adicionar item" })
+      within(dialog).getByRole("heading", { name: "Adicionar item" }),
     ).toBeInTheDocument();
 
     // Valida envio sem título
-    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar material" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Salvar material" }),
+    );
     expect(
-      within(dialog).getByText("Informe um título para o material.")
+      within(dialog).getByText("Informe um título para o material."),
     ).toBeInTheDocument();
 
     // Seleciona tipo Livro e preenche campos
@@ -131,7 +131,9 @@ describe("BibliotecaView (F9)", () => {
       target: { value: "Cal Newport" },
     });
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar material" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Salvar material" }),
+    );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("5 itens")).toBeInTheDocument();
@@ -140,10 +142,10 @@ describe("BibliotecaView (F9)", () => {
 
     const nav = screen.getByRole("navigation", { name: "Tipos de material" });
     expect(
-      within(nav).getByRole("button", { name: /Todos/i })
+      within(nav).getByRole("button", { name: /Todos/i }),
     ).toHaveTextContent("5");
     expect(
-      within(nav).getByRole("button", { name: /Livros/i })
+      within(nav).getByRole("button", { name: /Livros/i }),
     ).toHaveTextContent("2");
   });
 
@@ -159,13 +161,11 @@ describe("BibliotecaView (F9)", () => {
     expect(
       within(dialog).getByRole("heading", {
         name: "Referências de arquitetura",
-      })
+      }),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText("Adicionado em 9 dez")).toBeInTheDocument();
     expect(
-      within(dialog).getByText("Adicionado em 9 dez")
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Coleção de referências para o projeto")
+      within(dialog).getByText("Coleção de referências para o projeto"),
     ).toBeInTheDocument();
 
     const externalLink = within(dialog).getByRole("link", {
@@ -177,4 +177,83 @@ describe("BibliotecaView (F9)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+});
+
+describe("Biblioteca pessoal", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("mostra filtros e seleção de estudo somente quando solicitados", () => {
+    renderBiblioteca();
+    expect(screen.getByLabelText("Exibir")).not.toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /Selecionar Planilha/ })).toBeNull();
+    fireEvent.click(screen.getByText("Selecionar para estudar"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar Planilha Q4" }));
+    expect(screen.getByText("Estudar seleção (1)")).toBeEnabled();
+    fireEvent.click(screen.getByText("Cancelar"));
+    expect(screen.queryByText("Estudar seleção (1)")).toBeNull();
+  });
+
+  it("recupera itens da lixeira e mantém favoritos", () => {
+    renderBiblioteca();
+    const action = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    action("Favoritar Planilha Q4");
+    action("Mais opções de Planilha Q4");
+    action("Mover para a lixeira");
+    expect(screen.queryByText("Planilha Q4")).toBeNull();
+    action("Desfazer");
+    action("Filtros");
+    fireEvent.change(screen.getByLabelText("Exibir"), {
+      target: { value: "Favoritos" },
+    });
+    expect(screen.getByText("Planilha Q4")).toBeInTheDocument();
+    expect(screen.getByText("1 item")).toBeInTheDocument();
+  });
+
+  it("retoma a leitura e pesquisa notas sem acentos", () => {
+    renderBiblioteca();
+    fireEvent.click(screen.getByText("Planilha Q4"));
+    fireEvent.change(screen.getByLabelText("Anotações"), {
+      target: { value: "Referência à avaliação anual" },
+    });
+    fireEvent.change(screen.getByLabelText("Leitura"), {
+      target: { value: "Lendo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "+1%" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.getByText("Continuar lendo")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "avaliacao" },
+    });
+    expect(screen.getByText("1 item")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Planilha Q4"));
+    expect(screen.getByLabelText("Porcentagem")).toHaveValue(1);
+  });
+});
+
+it("envia somente o material escolhido após confirmação e exibe o cartão", async () => {
+  window.localStorage.clear();
+  const request = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ content: "O que revisar? | O trimestre [1]" }),
+  });
+  vi.stubGlobal("fetch", request);
+  try {
+    renderBiblioteca();
+    fireEvent.click(screen.getByText("Planilha Q4"));
+    fireEvent.click(screen.getByRole("button", { name: "Estudar com IA" }));
+    fireEvent.change(screen.getByLabelText("Atividade"), {
+      target: { value: "Flashcards" },
+    });
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar à IA" }));
+    expect(await screen.findByText("O que revisar?")).toBeInTheDocument();
+    const [url, options] = request.mock.calls[0];
+    expect(url).toBe("/api/chat");
+    expect(options.headers["X-Caderno-Context"]).toBe("library");
+    expect(options.body).toContain("Planilha Q4");
+    expect(options.body).not.toContain("Proposta de arquitetura");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

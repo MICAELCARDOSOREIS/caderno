@@ -1,11 +1,28 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Plus, Search, Trash2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { readerLabel, useReaderLinks } from "./readerLinks";
+import { matches, percent } from "./library";
+import { readingStates } from "@/shared/types/domain";
+import { Study } from "./Study";
+import { Transfer } from "./Transfer";
+import styles from "./library.module.css";
+import {
+  Ellipsis,
+  SlidersHorizontal,
+  Plus,
+  Search,
+  Trash2,
+  Star,
+  Pin,
+  Archive,
+  LayoutGrid,
+  List,
+} from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import type { LibraryItem, SemanticRole } from "@/shared/types/domain";
-import { Badge, Button, Card } from "@/shared/ui";
+import { Badge, Button, Card, Modal } from "@/shared/ui";
 import { AddLibraryItemModal } from "./AddLibraryItemModal";
 import { LibraryItemDetailModal } from "./LibraryItemDetailModal";
 
@@ -29,40 +46,95 @@ const TYPE_ROLE_MAP: Record<LibraryItem["type"], SemanticRole> = {
 };
 
 export function BibliotecaView() {
-  const { state, addLibraryItem, updateLibraryItem, deleteLibraryItem } = useCaderno();
+  const { state, addLibraryItem, updateLibraryItem, deleteLibraryItem } =
+    useCaderno();
   const [activeFilter, setActiveFilter] = useState<LibraryFilter>("Todos");
   const [searchQuery, setSearchQuery] = useState("");
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<LibraryItem | null>(null);
-
-  const counts = useMemo(() => {
-    const library = state.library;
-    return {
-      Todos: library.length,
-      Documentos: library.filter((item) => item.type === "Documento").length,
-      Livros: library.filter((item) => item.type === "Livro").length,
-      Links: library.filter((item) => item.type === "Link").length,
-    };
-  }, [state.library]);
-
-  const filteredItems = useMemo(() => {
-    const filterDef = FILTER_OPTIONS.find((f) => f.key === activeFilter);
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-
-    return state.library.filter((item) => {
-      if (filterDef?.matchType && item.type !== filterDef.matchType) {
-        return false;
-      }
-      if (!normalizedQuery) return true;
-
+  const [selected, setSelected] = useState("");
+  const [section, setSection] = useState("Ativos");
+  const [collection, setCollection] = useState("");
+  const [tag, setTag] = useState("");
+  const [order, setOrder] = useState("Adicionados");
+  const [grid, setGrid] = useState(false);
+  const [checked, check] = useState<string[]>([]);
+  const [optionsId, setOptionsId] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [study, setStudy] = useState(false);
+  const [undo, setUndo] = useState("");
+  const all = state.library;
+  const readerUrl = useReaderLinks();
+  const options = all.find(item => item.id === optionsId);
+  const active = all.filter((i) => !i.archived && !i.trashed);
+  const selectedItem = all.find((i) => i.id === selected && !i.trashed) ?? null;
+  const trash = section === "Lixeira";
+  const library = all
+    .filter((i) => {
+      if (trash) return i.trashed;
+      if (i.trashed) return false;
+      if (section === "Arquivados") return i.archived;
+      if (i.archived) return false;
+      if (section === "Favoritos") return i.favorite;
+      if (section === "Recentes") return i.accessed;
+      return section === "Ativos" || section === i.reading;
+    })
+    .filter(
+      (i) =>
+        (!collection || i.collection === collection) &&
+        (!tag || i.tags?.includes(tag)) &&
+        matches(i, searchQuery),
+    );
+  const counts = {
+    Todos: library.length,
+    Documentos: library.filter((i) => i.type === "Documento").length,
+    Livros: library.filter((i) => i.type === "Livro").length,
+    Links: library.filter((i) => i.type === "Link").length,
+  };
+  const type = FILTER_OPTIONS.find((o) => o.key === activeFilter)?.matchType;
+  const filteredItems = library
+    .filter((i) => !type || type === i.type)
+    .sort((a, b) => {
+      if (section === "Recentes" || order === "Último acesso")
+        return (b.accessed || 0) - (a.accessed || 0);
       return (
-        item.title.toLowerCase().includes(normalizedQuery) ||
-        item.subtitle.toLowerCase().includes(normalizedQuery) ||
-        item.type.toLowerCase().includes(normalizedQuery)
+        Number(!!b.pinned) - Number(!!a.pinned) ||
+        (order === "Título" ? a.title.localeCompare(b.title, "pt-BR") : 0)
       );
     });
-  }, [state.library, activeFilter, searchQuery]);
-
+  const collections = [
+    ...new Set(all.map((i) => i.collection).filter(Boolean)),
+  ];
+  const tags = [...new Set(all.flatMap((i) => i.tags ?? []))];
+  const reading = active
+    .filter((i) => i.reading === "Lendo")
+    .sort((a, b) => (b.accessed || 0) - (a.accessed || 0));
+  function open(id: string) {
+    setSelected(id);
+    updateLibraryItem(id, { accessed: Date.now() });
+  }
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("item");
+    if (id) setSelected(id);
+  }, []);
+  function reset() {
+    setSection("Ativos");
+    setCollection("");
+    setTag("");
+    setActiveFilter("Todos");
+    setSearchQuery("");
+    check([]);
+    setSelecting(false);
+    setOrder("Adicionados");
+  }
+  const sources = filteredItems.filter((i) => checked.includes(i.id));
+  const filterLabels = [section !== "Ativos" && section, collection, tag && "#" + tag].filter(Boolean);
+  const clear =
+    section === "Ativos" &&
+    !collection &&
+    !tag &&
+    !searchQuery &&
+    activeFilter === "Todos";
   const itemsCountLabel =
     filteredItems.length === 1 ? "1 item" : `${filteredItems.length} itens`;
 
@@ -76,7 +148,7 @@ export function BibliotecaView() {
         </Button>
       }
     >
-      <div className="space-y-8">
+      <div className="space-y-5">
         <header>
           <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-dark-primary)] sm:text-4xl">
             Biblioteca
@@ -86,13 +158,52 @@ export function BibliotecaView() {
           </p>
         </header>
 
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[240px_1fr]">
+        {clear && reading.length > 0 && (
+          <section>
+            <h2 className="mb-3 font-semibold">Continuar lendo</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {reading.slice(0, 3).map((i) => (
+                <a
+                  key={i.id}
+                  className="min-w-0 cursor-pointer rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-4 text-left hover:border-[var(--text-dark-muted)]"
+                  href={readerUrl(i) || `/biblioteca?item=${encodeURIComponent(i.id)}`}
+                  target={readerLabel(i) ? "_blank" : undefined}
+                  rel="noopener noreferrer"
+                  onClick={(event) => {
+                    if (!readerLabel(i)) {
+                      event.preventDefault();
+                      open(i.id);
+                    }
+                  }}
+                >
+                  <span className="block truncate">{i.title}</span>
+                  <span className="text-xs">
+                    {i.pages
+                      ? "Página " + (i.page || 1) + " de " + i.pages + " · "
+                      : ""}
+                    {percent(i)}%
+                  </span>
+                  <progress
+                    aria-label={i.title}
+                    className="block mt-2 h-1 w-full accent-current"
+                    max={100}
+                    value={percent(i)}
+                  />
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[200px_minmax(0,1fr)]">
           {/* Painel esquerdo: Tipos de material */}
-          <Card className="p-4">
-            <h2 className="mb-3 px-2 text-sm font-medium text-[var(--text-dark-primary)]">
+          <div className="min-w-0 lg:pt-2">
+            <h2 className="mb-3 hidden xl:block px-2 text-sm font-medium text-[var(--text-dark-primary)]">
               Tipos de material
             </h2>
-            <nav aria-label="Tipos de material" className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1">
+            <nav
+              aria-label="Tipos de material"
+              className="grid grid-cols-2 gap-1 sm:grid-cols-4 xl:grid-cols-1"
+            >
               {FILTER_OPTIONS.map((option) => {
                 const isActive = activeFilter === option.key;
                 const count = counts[option.key];
@@ -102,8 +213,8 @@ export function BibliotecaView() {
                     key={option.key}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => setActiveFilter(option.key)}
-                    className={`flex w-full items-center justify-between rounded-xl px-1 py-2 text-xs sm:px-3 sm:text-sm transition-colors cursor-pointer ${
+                    onClick={() => { setActiveFilter(option.key); check([]); }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-xs sm:px-3 sm:text-sm transition-colors cursor-pointer ${
                       isActive
                         ? "bg-[#f5f5f5] font-medium text-[#111111]"
                         : "text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)]"
@@ -123,11 +234,17 @@ export function BibliotecaView() {
                 );
               })}
             </nav>
-          </Card>
+            <datalist id="existing-collections">
+              {collections.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </div>
 
           {/* Área principal: Busca + Materiais salvos */}
-          <div className="space-y-4">
-            <div className="relative">
+          <div className="min-w-0 space-y-4">
+            <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
               <Search
                 aria-hidden="true"
                 className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-dark-secondary)]"
@@ -136,38 +253,164 @@ export function BibliotecaView() {
                 type="search"
                 aria-label="Buscar na Biblioteca"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar na Biblioteca"
+                onChange={(e) => { setSearchQuery(e.target.value); check([]); }}
+                placeholder="Buscar…"
                 className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] py-2.5 pl-11 pr-4 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-muted)] focus:border-white/30 focus:outline-none"
               />
             </div>
 
-            <Card className="overflow-hidden">
-              <div className="flex items-center justify-between px-6 py-5">
-                <h2 className="text-lg font-semibold text-[var(--text-dark-primary)]">
-                  Materiais salvos
-                </h2>
-                <span className="text-xs text-[var(--text-dark-secondary)] tabular-nums">
-                  {itemsCountLabel}
-                </span>
+              <button
+                type="button"
+                aria-expanded={filtersOpen}
+                aria-controls="library-filters"
+                onClick={() => setFiltersOpen(!filtersOpen)}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[var(--surface-dark-border)] px-3 text-sm hover:bg-[var(--surface-dark-card)] aria-expanded:bg-[var(--surface-dark-elevated)]"
+              >
+                <SlidersHorizontal size={16} aria-hidden="true" /> Filtros
+              </button>
+            </div>
+            <div id="library-filters" hidden={!filtersOpen}>
+              <div className={styles.fields}>
+              <label>
+                Exibir
+                <select
+                  value={section}
+                  onChange={(e) => {
+                    check([]);
+                    setSelecting(false);
+                    setSection(e.target.value);
+                  }}
+                >
+                  {[
+                    "Ativos",
+                    "Favoritos",
+                    "Recentes",
+                    ...readingStates,
+                    "Arquivados",
+                    "Lixeira",
+                  ].map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Coleção
+                <select
+                  value={collection}
+                  onChange={(e) => setCollection(e.target.value)}
+                >
+                  <option value="">Todas</option>
+                  {collections.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Etiqueta
+                <select value={tag} onChange={(e) => setTag(e.target.value)}>
+                  <option value="">Todas</option>
+                  {tags.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+                <label>
+                  Ordenar por
+              <select
+                aria-label="Ordenar"
+                value={section === "Recentes" ? "Último acesso" : order}
+                disabled={section === "Recentes"}
+                onChange={(e) => setOrder(e.target.value)}
+              >
+                {["Adicionados", "Título", "Último acesso"].map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+                </label>
               </div>
-
+            </div>
+            {(!clear || order !== "Adicionados") && (
+              <div className="flex flex-wrap gap-3 text-sm text-[var(--text-dark-secondary)]">
+                <span className="break-all empty:hidden">{filterLabels.join(" · ")}</span>
+                <button className="cursor-pointer underline underline-offset-4" onClick={reset}>Limpar filtros</button>
+              </div>
+            )}
+            {selecting && !trash && (
+              <div className={styles.tools}>
+                <p className="flex-1 text-sm">Marque os materiais que quer estudar.</p>
+                <button disabled={!sources.length} onClick={() => setStudy(true)}>
+                  Estudar seleção ({sources.length})
+                </button>
+                <button onClick={() => { setSelecting(false); check([]); }}>Cancelar</button>
+              </div>
+            )}
+            {undo && (
+              <p role="status">
+                Movido para a lixeira.{" "}
+                <button
+                  className="underline"
+                  onClick={() => {
+                    updateLibraryItem(undo, { trashed: false });
+                    setUndo("");
+                  }}
+                >
+                  Desfazer
+                </button>
+              </p>
+            )}
+            <Card className="overflow-hidden">
+              <div className="flex items-center justify-between gap-2 px-3 py-3 sm:px-4">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <h2 className="font-semibold">{trash ? "Lixeira" : "Materiais salvos"}</h2>
+                  <span className="text-xs text-[var(--text-dark-secondary)]">{itemsCountLabel}</span>
+                </div>
+                <div className={styles.tools}>
+              <button
+                title="Lista" aria-label="Lista"
+                aria-pressed={!grid}
+                onClick={() => setGrid(false)}
+              >
+                <List size={18} />
+              </button>
+              <button
+                title="Grade" aria-label="Grade"
+                aria-pressed={grid}
+                onClick={() => setGrid(true)}
+              >
+                <LayoutGrid size={18} />
+              </button>
+                </div>
+              </div>
               {filteredItems.length === 0 ? (
                 <div className="border-t border-[var(--surface-dark-border)] px-6 py-12 text-center">
                   <p className="text-sm font-medium text-[var(--text-dark-primary)]">
                     Nenhum material encontrado.
                   </p>
                   <p className="mt-1 text-xs text-[var(--text-dark-secondary)]">
-                    {state.library.length ? "Experimente outro termo ou tipo de material." : "Salve livros, documentos e links para consultar depois."}
+                    {state.library.length
+                      ? "Experimente outro termo ou tipo de material."
+                      : "Salve livros, documentos e links para consultar depois."}
                   </p>
-                  {!state.library.length && <Button className="mt-5" onClick={() => setAddModalOpen(true)}>Salvar primeiro material</Button>}
+                  {!state.library.length && (
+                    <Button
+                      className="mt-5"
+                      onClick={() => setAddModalOpen(true)}
+                    >
+                      Salvar primeiro material
+                    </Button>
+                  )}
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="library-table w-full border-collapse text-left">
+                <div className={styles.results}>
+                  <table
+                    className={
+                      "library-table w-full border-collapse text-left " +
+                      (grid ? styles.grid : styles.list)
+                    }
+                  >
                     <thead>
                       <tr className="border-t border-[var(--surface-dark-border)] text-xs text-[var(--text-dark-secondary)]">
-                        <th className="py-3 pl-6 pr-4 font-medium">Tipo</th>
+                        <th className="py-3 pl-4 pr-2 font-medium">Tipo</th>
                         <th className="py-3 px-4 font-medium">Material</th>
                         <th className="py-3 px-4 font-medium">Adicionado</th>
                         <th className="py-3 pl-4 pr-6 text-right font-medium">
@@ -181,41 +424,131 @@ export function BibliotecaView() {
                           key={item.id}
                           className="border-t border-[var(--surface-dark-border)] transition-colors hover:bg-[var(--surface-dark-elevated)]/40"
                         >
-                          <td className="py-4 pl-6 pr-4 align-middle whitespace-nowrap">
+                          <td className="py-4 pl-4 pr-2 align-middle whitespace-nowrap">
+                            {selecting && !trash && (
+                              <input
+                                className="mr-2 accent-current"
+                                type="checkbox"
+                                aria-label={"Selecionar " + item.title}
+                                checked={checked.includes(item.id)}
+                                onChange={(e) =>
+                                  check(
+                                    e.target.checked
+                                      ? [...checked, item.id]
+                                      : checked.filter((id) => id !== item.id),
+                                  )
+                                }
+                              />
+                            )}
                             <Badge role={TYPE_ROLE_MAP[item.type]}>
                               {item.type}
                             </Badge>
                           </td>
-                          <td className="py-4 px-4 align-middle">
-                            <p className="text-sm font-medium text-[var(--text-dark-primary)]">
+                          <td className="py-4 px-4 align-middle [overflow-wrap:anywhere]">
+                            {item.cover && /^https:\/\//i.test(item.cover) && (
+                              <span
+                                className="float-left mr-3 block h-16 w-11 rounded bg-cover bg-center"
+                                style={{
+                                  backgroundImage:
+                                    "url(" + JSON.stringify(item.cover) + ")",
+                                }}
+                              />
+                            )}
+                            {readerLabel(item) && !trash ? (
+                              <a
+                                href={readerUrl(item)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Ler em nova aba"
+                                className="text-sm font-medium hover:underline [overflow-wrap:anywhere]"
+                              >
+                                {item.title}
+                              </a>
+                            ) : (
+                            <button
+                              disabled={trash}
+                              className="cursor-pointer text-left text-sm font-medium [overflow-wrap:anywhere]"
+                              onClick={() => open(item.id)}
+                            >
                               {item.title}
-                            </p>
+                            </button>
+                            )}
+                            <div className="text-xs text-[var(--text-dark-secondary)]">
+                              {[
+                                item.collection,
+                                item.reading,
+                                item.tags?.map((t) => "#" + t).join(" "),
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </div>
                             <p className="mt-0.5 text-xs text-[var(--text-dark-secondary)]">
-                              {item.subtitle}
-                              {item.url && /^https?:\/\//i.test(item.url) && <span className="mt-1 block truncate text-[var(--text-dark-primary)]">{item.url.split("/")[2]}</span>}
+                              {item.subtitle !== "Material salvo na biblioteca" && item.subtitle}
+                              {item.url && /^https?:\/\//i.test(item.url) && (
+                                <span className="mt-1 block truncate text-[var(--text-dark-primary)]">
+                                  {item.url.split("/")[2]}
+                                </span>
+                              )}
                             </p>
                           </td>
                           <td className="py-4 px-4 align-middle text-xs text-[var(--text-dark-secondary)] tabular-nums whitespace-nowrap">
                             {item.addedLabel}
                           </td>
-                          <td className="py-4 pl-4 pr-6 text-right align-middle whitespace-nowrap">
-                            <div className="inline-flex items-center gap-2">
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => setSelectedItem(item)}
-                              >
-                                Abrir →
-                              </Button>
-                              <button
-                                type="button"
-                                onClick={() => deleteLibraryItem(item.id)}
-                                aria-label={`Excluir material ${item.title}`}
-                                title="Excluir material"
-                                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] cursor-pointer"
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              </button>
+                          <td className="py-4 pl-2 pr-4 text-right align-middle whitespace-nowrap">
+                            <div className="inline-flex flex-wrap items-center gap-1">
+                              {trash ? (
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => {
+                                    updateLibraryItem(item.id, {
+                                      trashed: false,
+                                    });
+                                    setUndo("");
+                                  }}
+                                >
+                                  Restaurar
+                                </Button>
+                              ) : (
+                                <>
+                                  {item.pinned && <Pin size={14} aria-label="Fixado" />}
+                                  <button
+                                    title={item.favorite ? "Remover dos favoritos" : "Favoritar"}
+                                    aria-label={"Favoritar " + item.title}
+                                    aria-pressed={!!item.favorite}
+                                    className="grid size-9 cursor-pointer place-items-center rounded-lg text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)]"
+                                    onClick={() => updateLibraryItem(item.id, { favorite: !item.favorite })}
+                                  >
+                                    <Star size={16} fill={item.favorite ? "currentColor" : "none"} />
+                                  </button>
+                                  {readerLabel(item) ? (
+                                    <a
+                                      href={readerUrl(item)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--surface-dark-elevated)] px-3 text-sm font-medium hover:underline"
+                                    >
+                                      {readerLabel(item)} <span aria-hidden="true">↗</span>
+                                    </a>
+                                  ) : (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => open(item.id)}
+                                  >
+                                    Abrir →
+                                  </Button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setOptionsId(item.id)}
+                                    aria-label={`Mais opções de ${item.title}`}
+                                    title="Mais opções"
+                                    className="grid size-9 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-dark-elevated)]"
+                                  >
+                                    <Ellipsis size={18} aria-hidden="true" />
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -225,19 +558,78 @@ export function BibliotecaView() {
                 </div>
               )}
             </Card>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[var(--text-dark-secondary)]">
+              {!trash && !selecting && filteredItems.length > 0 && (
+                <>
+                  <button className="cursor-pointer hover:underline" onClick={() => setSelecting(true)}>
+                    Selecionar para estudar
+                  </button>
+                  <button className="cursor-pointer hover:underline" onClick={() => setStudy(true)}>
+                    Buscar com IA
+                  </button>
+                </>
+              )}
+              <Transfer />
+            </div>
           </div>
         </div>
       </div>
 
+      {options && (
+        <Modal open title={options.title} onClose={() => setOptionsId("")}>
+          <div className={styles.actions}>
+            <button onClick={() => {
+              setOptionsId("");
+              open(options.id);
+            }}>
+              Detalhes e anotações
+            </button>
+            <button onClick={() => {
+              updateLibraryItem(options.id, { pinned: !options.pinned });
+              setOptionsId("");
+            }}>
+              <Pin size={17} /> {options.pinned ? "Desafixar" : "Fixar no topo"}
+            </button>
+            <button onClick={() => {
+              updateLibraryItem(options.id, { archived: !options.archived });
+              setOptionsId("");
+            }}>
+              <Archive size={17} /> {options.archived ? "Desarquivar" : "Arquivar"}
+            </button>
+            <button onClick={() => {
+              deleteLibraryItem(options.id);
+              setUndo(options.id);
+              setOptionsId("");
+            }}>
+              <Trash2 size={17} /> Mover para a lixeira
+            </button>
+          </div>
+        </Modal>
+      )}
       <AddLibraryItemModal
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
-        onAdd={addLibraryItem}
+        onAdd={(input) => {
+          reset();
+          addLibraryItem(input);
+        }}
       />
 
+      {study && (
+        <Study
+          items={sources.length ? sources : filteredItems}
+          search={!sources.length}
+          close={() => setStudy(false)}
+          open={(id) => {
+            setStudy(false);
+            open(id);
+          }}
+        />
+      )}
       <LibraryItemDetailModal
         item={selectedItem}
-        onClose={() => setSelectedItem(null)}
+        readerUrl={selectedItem ? readerUrl(selectedItem) : undefined}
+        onClose={() => setSelected("")}
         onUpdate={updateLibraryItem}
       />
     </AppShell>

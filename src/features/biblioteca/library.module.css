@@ -1,0 +1,185 @@
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tools button,
+.tools select,
+.tools input,
+.tools a,
+.fields :is(input, select, textarea),
+.tools label {
+  border: 1px solid var(--surface-dark-border);
+  border-radius: 0.75rem;
+  background: var(--surface-dark-card);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.875rem;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-dark-primary);
+}
+.tools :is(button, a, label, select),
+.fields select {
+  cursor: pointer;
+}
+.tools :is(button, a, label):hover,
+.tools button[aria-pressed="true"] {
+  background: var(--surface-dark-elevated);
+}
+.tools button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-dark-secondary);
+}
+.fields :is(input, select, textarea) {
+  width: 100%;
+  display: block;
+  margin-top: 0.3rem;
+  background: var(--surface-dark-bg);
+}
+.grid tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+.grid tr {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border: 1px solid var(--surface-dark-border);
+  border-radius: 1rem;
+  padding: 1rem;
+  min-width: 0;
+}
+.grid td {
+  display: block;
+  text-align: left;
+  padding: 0;
+  white-space: normal;
+}
+.grid td:last-child {
+  margin-top: auto;
+}
+.grid thead {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.actions {
+  display: grid;
+  gap: 0.25rem;
+}
+.actions button,
+.disclosure summary {
+  cursor: pointer;
+  padding: 0.75rem;
+  font-size: 0.875rem;
+  border-radius: 0.5rem;
+}
+.actions button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.actions button:hover,
+.disclosure summary:hover {
+  background: var(--surface-dark-elevated);
+}
+.disclosure {
+  border-top: 1px solid var(--surface-dark-border);
+}
+.disclosure[open] > * + * {
+  margin-top: 0.75rem;
+}
+.fields label {
+  min-width: 0;
+}
+
+.results {
+  position: relative;
+  overflow-x: auto;
+  container-type: inline-size;
+}
+.results .grid thead {
+  display: block;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+@container (max-width: 40rem) {
+  .results .list thead {
+    position: absolute;
+    display: block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .results .list tbody {
+    display: block;
+  }
+  .results .list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.875rem;
+  }
+  .results .list tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+  }
+  .results .list td:nth-child(3) {
+    grid-area: 1 / 2;
+    text-align: right;
+  }
+  .results .list td:nth-child(2),
+  .results .list td:last-child {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+}
+
+.readerTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.readerTools button, .readerTools input {
+  display: grid;
+  place-items: center;
+  min-width: 2.25rem;
+  min-height: 2.5rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+}
+.readerTools input {
+  width: 3.5rem;
+  text-align: center;
+  background: var(--surface-dark-elevated);
+}
+.readerTools button:enabled:hover { background: var(--surface-dark-elevated); }
+.readerTools button:disabled { opacity: 0.35; }
+.paper {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 5vw, 4rem);
+  background: var(--surface-dark-card);
+  line-height: 1.75;
+}
+@media (max-width: 48rem) {
+  .readerTools { width: 100%; }
+}

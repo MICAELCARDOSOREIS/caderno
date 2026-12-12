@@ -1,8 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, Modal } from "@/shared/ui";
+import { Button, Modal, SpaceLinkSelect } from "@/shared/ui";
+import { useCaderno } from "@/shared/lib/caderno-store";
 import type { LibraryItem } from "@/shared/types/domain";
+
+import { attach } from "./files";
+import { duplicate } from "./library";
+import styles from "./library.module.css";
 
 type LibraryType = LibraryItem["type"];
 
@@ -19,22 +24,32 @@ export function AddLibraryItemModal({
   onClose,
   onAdd,
 }: AddLibraryItemModalProps) {
+  const { state } = useCaderno();
   const [type, setType] = useState<LibraryType>("Documento");
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [url, setUrl] = useState("");
+  const [spaceId, setSpaceId] = useState("");
   const [error, setError] = useState("");
 
+  const [file, setFile] = useState<File>();
+  const [busy, setBusy] = useState(false);
   function resetAndClose() {
+    if (busy) return;
+    setFile(undefined);
+    clear();
+  }
+  function clear() {
     setType("Documento");
     setTitle("");
     setSubtitle("");
     setUrl("");
+    setSpaceId("");
     setError("");
     onClose();
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
@@ -49,14 +64,46 @@ export function AddLibraryItemModal({
       return;
     }
 
+    const data = new FormData(e.currentTarget as HTMLFormElement);
+    const collection = String(data.get("collection") || "").trim();
+    const tags = String(data.get("tags") || "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (
+      state.library.some((i) =>
+        duplicate(i, { title: trimmedTitle, url: trimmedUrl }),
+      ) &&
+      !window.confirm(
+        "Já existe um material com esse título ou URL. Salvar outra cópia?",
+      )
+    )
+      return;
+    let attachment = {};
+    if (file) {
+      setBusy(true);
+      try {
+        attachment = await attach(file, state.user.email);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Falha ao importar.");
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
     onAdd({
+      ...attachment,
+      collection,
+      tags,
       type,
       title: trimmedTitle,
       subtitle: trimmedSubtitle,
       ...(trimmedUrl ? { url: trimmedUrl } : {}),
+      ...(spaceId ? { spaceId } : {}),
     });
 
-    resetAndClose();
+    setFile(undefined);
+    clear();
   }
 
   return (
@@ -64,7 +111,7 @@ export function AddLibraryItemModal({
       open={open}
       onClose={resetAndClose}
       title="Adicionar item"
-      subtitle="Salve um documento, livro ou link de referência."
+      subtitle="Só o título é obrigatório. Se anexar um arquivo, usamos o nome dele como título."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -151,6 +198,47 @@ export function AddLibraryItemModal({
           />
         </div>
 
+        <div className={styles.fields}>
+          <label>
+            Anexar arquivo (opcional, até 15 MB)
+            <input
+              type="file"
+              accept=".pdf,.docx,.txt,.md,.markdown"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                setFile(f);
+                if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ""));
+              }}
+            />
+            <span className="mt-1 block text-xs">PDF, DOCX, TXT ou Markdown</span>
+          </label>
+        </div>
+        {busy && <p role="status">Processando arquivo…</p>}
+        <details className={styles.disclosure}>
+          <summary>Organizar em coleção, etiquetas ou espaço</summary>
+          <div className={styles.fields}>
+          <label>
+            Coleção
+            <input
+              name="collection"
+              list="existing-collections"
+              placeholder="Nova ou existente"
+            />
+          </label>
+          <label>
+            Etiquetas
+            <input name="tags" placeholder="Estudo, Trabalho" />
+          </label>
+          </div>
+        <SpaceLinkSelect
+          id="library-item-space"
+          spaces={state.spaces}
+          value={spaceId}
+          onChange={setSpaceId}
+        />
+
+        </details>
+
         {error ? (
           <p role="alert" className="text-xs text-[var(--role-urgent)]">
             {error}
@@ -161,7 +249,7 @@ export function AddLibraryItemModal({
           <Button variant="ghost" onClick={resetAndClose}>
             Cancelar
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" disabled={busy} variant="primary">
             Salvar material
           </Button>
         </div>
