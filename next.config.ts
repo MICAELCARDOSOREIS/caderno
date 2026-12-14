@@ -31,6 +31,16 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ["web-push"],
+  webpack(config, { isServer }) {
+    if (isServer) {
+      config.externals = [
+        ...(Array.isArray(config.externals) ? config.externals : [config.externals].filter(Boolean)),
+        "web-push",
+      ];
+    }
+    return config;
+  },
   outputFileTracingRoot: process.cwd(),
   outputFileTracingIncludes: {
     "/api/library/worker": ["./node_modules/pdfjs-dist/build/pdf.worker.min.mjs"],
