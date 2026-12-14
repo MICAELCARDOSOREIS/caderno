@@ -54,7 +54,7 @@ describe("Feature F7 — Ideias", () => {
   it("filtra ideias pela barra de busca por título ou conteúdo", () => {
     renderIdeias();
 
-    const searchInput = screen.getByPlaceholderText(
+    const searchInput = screen.getByLabelText(
       "Buscar ideias por título ou conteúdo"
     );
 

@@ -1,3 +1,4 @@
+import { InstallListener } from "@/features/shell";
 import type { Metadata } from "next";
 import { Inter, Kalam } from "next/font/google";
 import "./globals.css";
@@ -33,7 +34,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className={`${inter.variable} ${handwriting.variable}`}>
       <body>
-        <CadernoProvider>{children}</CadernoProvider>
+        <CadernoProvider><InstallListener />{children}</CadernoProvider>
       </body>
     </html>
   );

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --month-count: #111;
   /* Superfícies Claras (Landing & Auth) */
   --surface-light-bg: #ffffff;
   --surface-light-subtle: #f6f6f5;
@@ -159,3 +160,34 @@ body {
   --text-dark-muted: #ccc;
   --surface-dark-border: #858585;
 }
+
+[data-panel="claro"] {
+  --month-count: #fff;
+  color-scheme: light;
+  --surface-dark-bg: #f6f6f5;
+  --surface-dark-sidebar: #fff;
+  --surface-dark-card: #fff;
+  --surface-dark-elevated: #eaeae8;
+  --surface-dark-border: #d4d4d1;
+  --text-dark-primary: #111;
+  --text-dark-secondary: #494947;
+  --text-dark-muted: #5c5c5a;
+  --role-focus: #86430c;
+  --role-focus-bg: #fff1e4;
+  --role-work: #204fa3;
+  --role-work-bg: #eaf1ff;
+  --role-habit: #165c79;
+  --role-habit-bg: #e5f6fc;
+  --role-personal: #613da6;
+  --role-personal-bg: #f2ecff;
+  --role-done: #51514f;
+  --role-urgent: #a32727;
+  --role-urgent-bg: #ffeded;
+}
+[data-panel="claro"] .app-page input:not([type="checkbox"]) { color-scheme: light; }
+[data-panel="claro"] :is(.text-white, .hover\:text-white:hover) { color: var(--text-dark-primary); }
+[data-panel="claro"] :is([class*="bg-[var(--role-"][class*="text-[#111111]"], [class*="bg-[var(--role-"][class*="text-[var(--text-light-primary)]"]) { color: white; }
+[data-panel="claro"] :is(.hover\:bg-\[\#2a2a2a\]:hover, .hover\:bg-white\/5:hover) { background: var(--surface-dark-elevated); }
+[data-panel="claro"] .bg-\[\#f5f5f5\].text-\[\#111111\] { background: #111; color: white; }
+
+[data-panel="claro"] :is(button, a, input, textarea, select):focus-visible { outline: 2px solid #111; outline-offset: 3px; }

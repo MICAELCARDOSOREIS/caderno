@@ -5,8 +5,15 @@ import React from "react";
 type Tone = "dark" | "light";
 
 function renderInline(text: string, tone: Tone): React.ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|==[^=]+==|`[^`]+`)/g);
+  const tokens = text.split(/(\[[^\]\n]+\]\(https:\/\/[^\s)]+\)|\*\*[^*]+\*\*|==[^=]+==|`[^`]+`)/g);
   return tokens.map((token, index) => {
+    const link=token.match(/^\[([^\]]+)\]\((https:\/\/[^\s)]+)\)$/);
+    if(link) {
+      try {
+        const url=new URL(link[2]);
+        if(!url.username && !url.password) return <a key={index} className="break-words underline underline-offset-2" href={url.href} target="_blank" rel="noopener noreferrer" title={url.hostname}>{link[1]}</a>;
+      } catch { /* Exibe o texto sem criar um link inválido. */ }
+    }
     if (token.startsWith("**") && token.endsWith("**") && token.length > 4) {
       return (
         <strong key={index} className="font-semibold">

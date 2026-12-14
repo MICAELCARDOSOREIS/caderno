@@ -12,7 +12,7 @@ Conforme o cofre em `brain/Regras de Engenharia.md` e `reference/Guia de Stacks 
 
 - Em Chat, marque **Usar meu dia** para incluir tarefas do dia, hábitos, foco e metas ativas. A opção de agenda futura inclui até 30 tarefas a partir de hoje. Selecione um documento com texto disponível para compartilhar o título e até 6.000 caracteres com o provedor configurado. A agenda futura e o documento são desmarcados após o envio. A troca de conversa limpa as permissões.
 - Em Biblioteca, abra um texto e use **Versões → Guardar versão atual**. O salvamento automático atualiza o documento. Apenas versões guardadas explicitamente e cópias anteriores à restauração entram no histórico. Há cinco posições por documento, dentro dos 5 MB da conta. A lixeira da Biblioteca continua disponível para recuperar itens removidos.
-- No PDF, mantenha aberta a aba da Biblioteca que iniciou a leitura. Use o marcador para guardar uma página e o seletor para voltar a ela. As marcas ficam na conta, sem alterar o arquivo original.
+- No PDF, a Biblioteca aberta recebe o progresso de leitura. Se ela for fechada, o leitor consulta a revisão atual da conta para salvar marcações diretamente. Use o marcador para guardar uma página e o seletor para voltar a ela. As marcas ficam na conta, sem alterar o arquivo original.
 - Em Configurações, exporte o JSON antes de restaurar dados. Confira os totais na prévia. O JSON substitui os registros da conta após confirmação. Ele contém dados pessoais em texto aberto e referências aos anexos. Não transporta os arquivos originais para outra instalação.
 
 ## Operação e recuperação

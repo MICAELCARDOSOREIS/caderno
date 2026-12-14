@@ -99,6 +99,7 @@ export function LoginForm() {
               onChange={setPassword}
               autoComplete={forgotInfo ? "new-password" : "current-password"}
             />
+            {!forgotInfo && <p className="mt-2 text-xs text-[var(--text-light-secondary)]">Para recuperar a senha, use o código gerado antes em Configurações.</p>}
             <div className="mt-2.5 flex justify-end">
               <button
                 type="button"

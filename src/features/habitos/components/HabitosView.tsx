@@ -62,7 +62,7 @@ export function HabitosView() {
           </p>
         </header>
 
-        <HabitProgressCard progress={progress} />
+        {state.habits.length > 0 && <HabitProgressCard progress={progress} />}
 
         {state.habits.length === 0 ? (
           <Card className="flex flex-col items-center justify-center p-10 text-center">

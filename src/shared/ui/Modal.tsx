@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useId } from "react";
 import { X } from "lucide-react";
 
 interface ModalProps {
+  wide?: boolean;
   drawer?: boolean;
   open: boolean;
   onClose: () => void;
@@ -13,6 +14,7 @@ interface ModalProps {
 }
 
 export function Modal({
+  wide,
   drawer,
   open,
   onClose,
@@ -67,7 +69,7 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        className={`${drawer ? "ml-auto h-full max-w-2xl" : "max-w-md"} max-h-[calc(100dvh-2rem)] w-full overflow-y-auto overscroll-contain rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-4 sm:p-6 text-[var(--text-dark-primary)] shadow-2xl`}
+        className={`${wide ? "max-w-6xl" : drawer ? "ml-auto h-full max-w-2xl" : "max-w-md"} max-h-[calc(100dvh-2rem)] w-full overflow-y-auto overscroll-contain rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-4 sm:p-6 text-[var(--text-dark-primary)] shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">

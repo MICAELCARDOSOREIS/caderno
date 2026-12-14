@@ -34,7 +34,7 @@ export function Preferences() {
     <h2 className="font-semibold">Personalização neste navegador</h2>
     <div className="mt-4 grid gap-4 text-xs sm:grid-cols-3">
       <label>Tema do painel<select className={input} value={value.theme} onChange={e => save({ theme:e.target.value })}>
-        <option value="grafite">Grafite</option><option value="preto">Preto intenso</option><option value="contraste">Alto contraste</option>
+        <option value="claro">Claro</option><option value="grafite">Grafite</option><option value="preto">Preto intenso</option><option value="contraste">Alto contraste</option>
       </select></label>
       <label>Primeiro módulo do menu<select className={input} value={value.first} onChange={e => save({ first:e.target.value })}>
         {["Hoje","Chat","Agenda","Foco","Hábitos","Ideias","Metas","Biblioteca"].map(name =>

@@ -110,7 +110,7 @@ export function MetasView() {
         </header>
 
         {/* Card Panorama das metas */}
-        <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        {state.goals.length > 0 && <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div>
             <h2 className="text-lg font-semibold text-[var(--text-dark-primary)]">
               Panorama das metas
@@ -146,7 +146,7 @@ export function MetasView() {
               </p>
             )}
           </div>
-        </Card>
+        </Card>}
 
         {/* Tabs Em andamento / Concluídas */}
         <div

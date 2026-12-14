@@ -374,6 +374,7 @@ export function EspacoView({ slug }: EspacoViewProps) {
           </div>
         </header>
 
+        <SpaceItemsSection spaceId={space.id} spaceName={space.name} />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card className="p-6 lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -626,7 +627,7 @@ export function EspacoView({ slug }: EspacoViewProps) {
           </Card>
         </div>
 
-        <SpaceItemsSection spaceId={space.id} spaceName={space.name} />
+
       </div>
     </AppShell>
   );

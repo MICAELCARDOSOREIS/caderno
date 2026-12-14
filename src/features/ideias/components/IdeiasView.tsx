@@ -123,7 +123,7 @@ export function IdeiasView() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar ideias por título ou conteúdo"
+              placeholder="Buscar ideias"
               aria-label="Buscar ideias por título ou conteúdo"
               className="h-11 w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] pl-10 pr-4 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:border-white/30 focus:outline-none"
             />
@@ -166,7 +166,7 @@ export function IdeiasView() {
         {!hasResults ? (
           <Card className="p-8 text-center">
             <p className="text-sm font-medium text-[var(--text-dark-primary)]">
-              Nenhuma ideia encontrada.
+              {state.ideas.length ? "Nenhuma ideia encontrada." : "Seu espaço para ideias"}
             </p>
             <p className="mt-1 text-xs text-[var(--text-dark-secondary)]">
               {state.ideas.length ? "Experimente outro termo ou filtro." : "Guarde uma frase, uma referência ou o começo de um projeto."}

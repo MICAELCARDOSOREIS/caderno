@@ -1,8 +1,9 @@
 "use client";
+import { History } from "./History";
 
 import React, { useEffect, useState } from "react";
 import { Bell, BellOff, Bot, Download, KeyRound, LogOut, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { AppShell, Preferences, BackupModal, RecoveryModal } from "@/features/shell";
+import { Install, AppShell, Preferences, BackupModal, RecoveryModal } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { Button, Card } from "@/shared/ui";
 import { Offline } from "./Offline";
@@ -165,11 +166,16 @@ export function ConfiguracoesView() {
             Gerencie sua conta, notificações, modelos de IA e portabilidade dos dados.
           </p>
         </header>
+        <nav aria-label="Seções das configurações" className="flex flex-wrap gap-x-5 text-sm">
+          {[["conta", "Conta e recuperação"], ["ia", "Modelos de IA"], ["dados", "Lixeira e backup"], ["offline", "Uso offline"]].map(([id, label]) =>
+            <a key={id} className="py-3 underline underline-offset-4" href={`#config-${id}-heading`}>{label}</a>)}
+        </nav>
         <Preferences />
-        <Offline />
+        <Install />
+        <div id="config-offline-heading" className="scroll-mt-20"><Offline /></div>
 
         <section aria-labelledby="config-conta-heading" className="space-y-3">
-          <h2
+          <h2 style={{ scrollMarginTop: "5rem" }}
             id="config-conta-heading"
             className="text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]"
           >
@@ -268,7 +274,7 @@ export function ConfiguracoesView() {
         </section>
 
         <section aria-labelledby="config-ia-heading" className="space-y-3">
-          <h2
+          <h2 style={{ scrollMarginTop: "5rem" }}
             id="config-ia-heading"
             className="text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]"
           >
@@ -460,12 +466,13 @@ export function ConfiguracoesView() {
         </section>
 
         <section aria-labelledby="config-dados-heading" className="space-y-3">
-          <h2
+          <h2 style={{ scrollMarginTop: "5rem" }}
             id="config-dados-heading"
             className="text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]"
           >
             Dados e portabilidade
           </h2>
+          <History />
           <Card className="p-4 sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3.5">
