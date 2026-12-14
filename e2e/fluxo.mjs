@@ -1,3 +1,4 @@
+import { studio } from "./estudio.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
@@ -67,6 +68,36 @@ try {
     }
     await page.setViewportSize({ width: 1366, height: 850 });
   }
+  await account("mapa@example.org");
+  await page.goto("/chat");
+  await page.route("**/api/chat", route => route.fulfill({ json: { content: [
+    "## Mapa mental: Catálogo",
+    "### View | ação | estado", "- Mostra a tela e recebe toques.",
+    "### View Model | consulta | livros", "- Controla o estado e as ações da tela.",
+    "### Use Case | usa", "- Organiza a consulta ao catálogo.",
+    "### Model | | implementa", "- Define o livro e o contrato de acesso aos dados.",
+    "### Infra", "- Implementa o contrato e consulta os dados.",
+  ].join("\n") } }), {times:1});
+  await button("Sair").waitFor();
+  const mapInput = page.getByLabel("Mensagem", {exact:true});
+  await mapInput.fill("Crie um mapa mental de um catálogo");
+  await mapInput.press("Enter");
+  await button("Ampliar mapa").click({timeout:8000}).catch(async err => {
+    console.log(errors,await page.locator("main").innerText());
+    throw err;
+  });
+  const diagram = page.getByRole("region",{name:"Mapa mental"});
+  await page.setViewportSize({width:375,height:812});
+  assert.ok(await diagram.locator("canvas").evaluate(canvas => canvas.width === 2676 && canvas.parentElement.scrollWidth > canvas.parentElement.clientWidth));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const png = page.waitForEvent("download");
+  await button("Baixar PNG").click();
+  const mapFile = await png;
+  if (process.env.CADERNO_CAPTURAS) await mapFile.saveAs(join(process.env.CADERNO_CAPTURAS,"mapa-catalogo.png"));
+  await button("Ajustar à tela").click();
+  await page.setViewportSize({width:1366,height:850});
+  await studio(page,button,snapshot);
+  await logout();
   await inspect("", "landing");
   await inspect("entrar");
   await inspect("criar-conta");
@@ -98,6 +129,10 @@ try {
   await page.getByText("Em foco", { exact: true }).waitFor();
   await button("Pausar").click();
   assert.match(await page.getByTestId("focus-timer-display").innerText(), /^24:/);
+  const pausedTime = await page.getByTestId("focus-timer-display").innerText();
+  await page.reload();
+  await button("Retomar").waitFor();
+  assert.equal(await page.getByTestId("focus-timer-display").innerText(), pausedTime);
   await page.setViewportSize({ width: 375, height: 812 });
   await button("Abrir menu").click();
   await page.getByRole("link", { name: "Chat IA" }).click();
@@ -159,6 +194,13 @@ try {
     return route.fulfill({ headers, json: { items: [{ id: "agenda", summary: "Teste externo",
       start: { dateTime: date + "T14:30:00-03:00" }, end: { dateTime: date + "T15:00:00-03:00" } }] } });
   });
+  const deleted = page.waitForResponse(r => r.url().endsWith("/api/data") && !r.request().postDataJSON().state.tasks.length);
+  await page.getByRole("button", {name:/Excluir tarefa/}).first().click();
+  assert.ok((await deleted).ok());
+  const undone = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.tasks.length === 1);
+  await button("Desfazer").click();
+  assert.ok((await undone).ok());
+  assert.equal((await snapshot()).tasks[0].time, "14:30");
   await button("Google Calendar").click();
   await page.getByLabel("ID público do cliente OAuth Web").fill("teste.apps.googleusercontent.com");
   await button("Preparar conexão").click();
@@ -225,6 +267,11 @@ try {
   await reader.getByLabel("Páginas marcadas").selectOption("2");
   assert.ok((await jump).ok());
   await reader.getByLabel("PDF, página 2").waitFor();
+  await page.goto("/hoje");
+  const independent = reader.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.library[0].bookmarks.length === 0);
+  await reader.getByLabel("Desmarcar página", { exact: true }).click();
+  assert.ok((await independent).ok());
+  await page.goto("/biblioteca");
   await reader.close();
   await button("Mais opções de Apostila").click();
   await button("Detalhes e anotações").click();
@@ -350,6 +397,8 @@ try {
   await page.setViewportSize({ width: 1366, height: 850 });
   await logout();
   await account("segunda@example.org");
+  assert.equal((await page.request.get("/api/history?revision=1")).status(),404);
+  assert.equal((await (await page.request.get("/api/history")).json()).trash.length,0);
   assert.equal((await page.request.get(fileUrl)).status(), 404);
   assert.equal((await snapshot()).tasks.length, 0);
   assert.equal((await snapshot()).conversations.length, 0);
@@ -396,6 +445,7 @@ try {
   await page.getByText("Plano de teste aprovado").waitFor();
   assert.equal((await snapshot()).tasks[0].time, "14:30");
   await page.setViewportSize({ width: 320, height: 812 });
+  await page.getByText("Revisão dos últimos 7 dias").click();
   await button("hábitos").click();
   const labels = await page.locator("ol time[datetime]").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
   assert.equal(labels.length, 7);
@@ -471,12 +521,12 @@ try {
     await password.fill("ExemploOffline!");
     await button("Desbloquear").click();
     await page.getByText("Cópia disponível sem conexão.").waitFor();
-    for (const kind of ["tasks","habits","goals","library"]) {
+    for (const kind of ["tasks","habits","ideas","goals","library"]) {
       await page.getByLabel("Módulo").selectOption(kind);
       await button("Adicionar").click();
       await page.getByLabel("Título").fill("Offline " + kind);
       await button("Salvar localmente").click();
-      await button("Offline " + kind).or(page.getByRole("button",{name:/· Offline tasks/})).first().waitFor();
+      await page.getByRole("button",{name:new RegExp("Offline " + kind + " · Pendente")}).waitFor();
     }
     await page.getByLabel("Suas anotações").fill("Anotação offline de teste");
     await button("Guardar neste dispositivo").click();
@@ -487,12 +537,12 @@ try {
   await button("Sincronizar agora").click();
   await page.getByText(/Sincronizado. Recarregue/).waitFor();
   const synced = await snapshot();
-  for (const kind of ["tasks","habits","goals","library"]) assert.ok(synced[kind].some(i => i.title === "Offline " + kind));
+  for (const kind of ["tasks","habits","ideas","goals","library"]) assert.ok(synced[kind].some(i => i.title === "Offline " + kind));
   await page.getByLabel("Módulo").selectOption("goals");
   await button("Adicionar").click();
   await page.getByLabel("Título").fill("Alteração concorrente");
   await button("Salvar localmente").click();
-  await button("Alteração concorrente").waitFor();
+  await button("Alteração concorrente · Pendente").waitFor();
   const remote = await (await page.request.get("/api/session")).json();
   remote.state.focus.priorityTitle = "Edição de outra aba";
   assert.ok((await page.request.put("/api/data",{data:remote})).ok());
@@ -501,9 +551,76 @@ try {
   assert.equal((await snapshot()).focus.priorityTitle,"Edição de outra aba");
   await page.goto("/configuracoes");
   const idea = page.waitForResponse(r => r.url().endsWith("/api/data") &&
-    r.request().postDataJSON().state.ideas[0]?.content === "Anotação offline de teste");
+    r.request().postDataJSON().state.ideas.some(i => i.content === "Anotação offline de teste"));
   await button("Importar como ideia").click();
   assert.ok((await idea).ok());
+  await page.goto("/agenda");
+  await page.getByText(/Kanban da semana/).click();
+  const move = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.tasks.some(t => t.inProgress));
+  await page.getByLabel(/^Etapa de /).first().selectOption("1");
+  assert.ok((await move).ok());
+  const calendar = page.locator(".touch-pan-y");
+  await calendar.evaluate(target => {
+    const start = new Touch({identifier:1,target,clientX:275,clientY:20});
+    const end = new Touch({identifier:1,target,clientX:40,clientY:23});
+    target.dispatchEvent(new TouchEvent("touchstart",{touches:[start],bubbles:true}));
+    target.dispatchEvent(new TouchEvent("touchend",{changedTouches:[end],bubbles:true}));
+  });
+  await page.getByRole("group",{name:"Dias da semana"}).getByText("Hoje").waitFor({state:"hidden"});
+  await button("Hoje").click();
+  await button("Mês").click();
+  await page.locator('input[type="month"]').fill("2028-02");
+  await page.getByText(/fevereiro de 2028/i).first().waitFor();
+  await button("Hoje").click();
+  await button("Semana").click();
+  const beforeDelete = await snapshot();
+  const removed = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.tasks.length === beforeDelete.tasks.length - 1);
+  await page.getByRole("button",{name:/Excluir tarefa/}).first().click();
+  assert.ok((await removed).ok());
+  await page.goto("/configuracoes");
+  await page.getByText("Lixeira e versões automáticas").click();
+  const recovered = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.tasks.length === beforeDelete.tasks.length);
+  await button("Recuperar").first().click();
+  assert.ok((await recovered).ok());
+  assert.deepEqual((await snapshot()).tasks.map(t=>t.id).sort(),beforeDelete.tasks.map(t=>t.id).sort());
+  await button("Atualizar histórico").click();
+  await button("Restaurar versão").first().waitFor();
+  assert.equal(await button("Restaurar versão").count(),10);
+  page.once("dialog", d => d.accept());
+  const restored = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.tasks.length === beforeDelete.tasks.length-1);
+  await button("Restaurar versão").first().click();
+  assert.ok((await restored).ok());
+  await page.evaluate(() => {
+    const event = Object.assign(new Event("beforeinstallprompt",{ cancelable:true }), {
+      prompt: async () => {}, userChoice:Promise.resolve({outcome:"accepted"})
+    });
+    window.dispatchEvent(event);
+  });
+  await button("Instalar neste dispositivo").click();
+  await page.getByText("Instalação solicitada.").waitFor();
+  await page.getByLabel("Tema do painel").selectOption("claro");
+  await page.goto("/hoje");
+  await page.locator('[data-panel="claro"]').waitFor();
+  await page.getByText("Personalizar Hoje").click();
+  await button("Subir Revisão semanal").click();
+  await page.getByRole("checkbox",{name:"Fechamento"}).uncheck();
+  await page.reload();
+  await page.getByText("Personalizar Hoje").click();
+  assert.equal(await page.getByRole("checkbox",{name:"Fechamento"}).isChecked(),false);
+  await button("Restaurar disposição inicial").click();
+  if (process.env.CADERNO_CAPTURAS) {
+    for (const route of ["hoje","agenda","configuracoes","chat","habitos","metas","biblioteca","ideias","foco"]) {
+      await page.goto("/"+route);
+      await page.locator('[data-panel="claro"]').waitFor();
+      await page.addScriptTag({ path:"node_modules/axe-core/axe.min.js" });
+      await page.setViewportSize({width:375,height:812});
+      await delay(300);
+      await page.screenshot({path:join(process.env.CADERNO_CAPTURAS,"claro-"+route+".png"),fullPage:true});
+      const contrast = await page.evaluate(async()=> (await window.axe.run({runOnly:["color-contrast"]})).violations.flatMap(v=>v.nodes.map(n=>n.html.slice(0,125))));
+      console.log("Contraste",route,JSON.stringify(contrast.slice(0,5)));
+      if(contrast.length) report.push(route+" claro");
+    }
+  }
   assert.deepEqual(errors, []);
   assert.deepEqual(report, []);
   console.log("Fluxo completo aprovado em desktop e celular.");
