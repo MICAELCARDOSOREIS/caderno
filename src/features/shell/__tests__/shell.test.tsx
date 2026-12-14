@@ -36,7 +36,7 @@ describe("Shell — Busca rápida (Ctrl+K) e Lembretes", () => {
     expect(mockPush).toHaveBeenCalledWith("/agenda");
   });
 
-  it("alterna lembretes na página de Configurações e exibe link no rodapé", () => {
+  it("alterna lembretes na página de Configurações e exibe link no rodapé", async () => {
     render(
       <CadernoProvider>
         <ConfiguracoesView />
@@ -44,7 +44,8 @@ describe("Shell — Busca rápida (Ctrl+K) e Lembretes", () => {
     );
 
     expect(screen.getByRole("link", { name: "Configurações" })).toHaveAttribute("href", "/configuracoes");
-    const toggle = screen.getByRole("button", { name: "Ativar lembretes" });
+    fireEvent.click(screen.getByRole("link", { name: "Notificações" }));
+    const toggle = await screen.findByRole("button", { name: "Ativar lembretes" });
     fireEvent.click(toggle);
     expect(screen.getByRole("button", { name: "Lembretes ativos" })).toHaveAttribute("aria-pressed", "true");
   });

@@ -1,3 +1,4 @@
+import { resolveChatConfig } from "@/shared/lib/chat-endpoint";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { getSession, validMutation } from "@/shared/server/session";
@@ -24,10 +25,10 @@ function toModelsUrl(chatEndpoint: string): string {
   return url.toString();
 }
 
-function parseDiscoveredModels(payload: unknown, agyOnly: boolean): CustomAiModel[] {
+function parseDiscoveredModels(payload: unknown): CustomAiModel[] {
   if (!payload || typeof payload !== "object") return [];
   const obj = payload as { data?: unknown; models?: unknown };
-  const rawList = Array.isArray(obj.data)
+  const rawList = Array.isArray(payload) ? payload : Array.isArray(obj.data)
     ? obj.data
     : Array.isArray(obj.models)
       ? obj.models
@@ -36,14 +37,14 @@ function parseDiscoveredModels(payload: unknown, agyOnly: boolean): CustomAiMode
   const seen = new Set<string>();
   const result: CustomAiModel[] = [];
   for (const item of rawList) {
-    if (!item || typeof item !== "object") continue;
+    if (!item) continue;
     const entry = item as { id?: unknown; name?: unknown };
-    const modelId = typeof entry.id === "string"
+    const modelId = typeof item === "string" ? item.trim() : typeof entry.id === "string"
       ? entry.id.trim()
       : typeof entry.name === "string"
         ? entry.name.trim()
         : "";
-    if (!modelId || seen.has(modelId) || (agyOnly && !modelId.startsWith("agy/"))) continue;
+    if (!modelId || seen.has(modelId) || modelId.length > 160) continue;
     seen.add(modelId);
     const shortName = modelId.split("/").pop() || modelId;
     result.push({
@@ -51,7 +52,7 @@ function parseDiscoveredModels(payload: unknown, agyOnly: boolean): CustomAiMode
       label: shortName.slice(0, 80),
       modelId: modelId.slice(0, 160),
     });
-    if (!agyOnly && result.length >= 12) break;
+    if (result.length >= 4000) break;
   }
   return result;
 }
@@ -73,24 +74,29 @@ export async function POST(request: NextRequest) {
   }
 
   const current = getAiCredentials(user.id);
-  const rawEndpoint = parsed.data.apiBaseUrl ?? current.apiBaseUrl;
+  let config;
+  try {
+    config = resolveChatConfig(parsed.data, current);
+  } catch {
+    return Response.json({ error: "Endereço de API inválido." }, { status: 400 });
+  }
+  const { apiBaseUrl: rawEndpoint, apiKey } = config;
   const endpointToUse = rawEndpoint || "https://integrate.api.nvidia.com/v1/chat/completions";
   const safeEndpoint = await validateAiEndpoint(endpointToUse);
   if (!safeEndpoint) {
     return Response.json({ error: "Informe um endpoint HTTPS público ou local válido." }, { status: 400 });
   }
 
-  const apiKey = parsed.data.apiKey ?? current.apiKey;
   const headers: Record<string, string> = { Accept: "application/json" };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
   try {
     const modelsUrl = toModelsUrl(safeEndpoint.toString());
-    let response = await fetch(modelsUrl, { headers, signal: AbortSignal.timeout(8000) });
+    let response = await fetch(modelsUrl, { headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000) });
 
     if (!response.ok && response.status === 404) {
       const tagsUrl = new URL("/api/tags", safeEndpoint).toString();
-      response = await fetch(tagsUrl, { headers, signal: AbortSignal.timeout(8000) });
+      response = await fetch(tagsUrl, { headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000) });
     }
 
     if (!response.ok) {
@@ -101,32 +107,18 @@ export async function POST(request: NextRequest) {
     }
 
     const payload = await response.json();
-    const agyOnly = /^\/api\/v1\/vscode\//i.test(safeEndpoint.pathname);
-    const discovered = parseDiscoveredModels(payload, agyOnly);
-    if (agyOnly) {
-      const priority = (model: CustomAiModel) =>
-        model.modelId === "agy/gemini-4-hydrogen-medium" ? 0
-          : /^agy\/gemini-4-(hydrogen|neon|carbon)-(low|medium|high|xhigh)$/.test(model.modelId) ? 1
-          : 2;
-      discovered.sort((a, b) => priority(a) - priority(b));
-    }
+    const priority = (m: CustomAiModel) => m.modelId === "agy/gemini-4-hydrogen-medium" ? 0
+      : m.modelId.startsWith("agy/gemini-4-") ? 1 : m.modelId.startsWith("agy/") ? 2 : 3;
+    const discovered = parseDiscoveredModels(payload).sort((a,b) => priority(a) - priority(b));
     if (!discovered.length) {
-      return Response.json({ error: "Nenhum modelo retornado pelo endpoint." }, { status: 404 });
+      return Response.json({ error: "A API respondeu, mas a lista veio vazia. Confira os modelos publicados no provedor ou adicione um ID manualmente. Seus modelos foram mantidos." }, { status: 404 });
     }
-
-    const existingIds = new Set(current.models.map((m) => m.modelId));
-    const merged = agyOnly ? discovered.slice(0, 12) : [
-      ...current.models,
-      ...discovered.filter((m) => !existingIds.has(m.modelId)),
-    ].slice(0, 12);
-
-    const saved = await saveAiConfig(user.id, {
-      apiBaseUrl: rawEndpoint || "",
-      ...(parsed.data.apiKey !== undefined ? { apiKey: parsed.data.apiKey } : {}),
-      models: merged,
-    });
-
-    return Response.json({ ...saved, discoveredCount: agyOnly ? merged.length : discovered.length });
+    const noStore = { headers: { "Cache-Control": "no-store" } };
+    if (body.preview === true) return Response.json({ available: discovered }, noStore);
+    const existingIds = new Set(current.models.map(m => m.modelId));
+    const merged = [...current.models, ...discovered.filter(m => !existingIds.has(m.modelId))].slice(0, 12);
+    const saved = await saveAiConfig(user.id, { ...config, models: merged });
+    return Response.json({ ...saved, discoveredCount: discovered.length, addedCount: merged.length - current.models.length }, noStore);
   } catch {
     return Response.json(
       { error: "Não foi possível conectar ao endpoint para buscar modelos." },

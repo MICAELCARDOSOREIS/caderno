@@ -38,6 +38,6 @@ export async function POST(request: NextRequest) {
   const token = "cad_" + randomBytes(32).toString("hex");
   const expires = Date.now() + 30 * 86400000;
   database.prepare("INSERT OR REPLACE INTO mcp_access(user_id,digest,expires,can_read) VALUES (?,?,?,?)")
-    .run(user.id, digest(token), expires, body.read === true ? 1 : 0);
-  return reply({ token });
+    .run(user.id, digest(token), expires, body.mode === "full" ? 2 : body.read === true ? 1 : 0);
+  return reply({ token, expires });
 }

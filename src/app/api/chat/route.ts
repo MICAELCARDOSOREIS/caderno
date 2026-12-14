@@ -2,7 +2,7 @@ import { aiGuide, aiSources, bibliography, searchStudies, sourcedAnswer } from "
 import { mapFormat } from "@/shared/lib/map-format";
 import type { NextRequest } from "next/server";
 import { getSession, snapshot } from "@/shared/server/session";
-import { chatModels } from "@/shared/lib/chat-models";
+import { chatModels, providerModels } from "@/shared/lib/chat-models";
 import { reserveChatCall } from "@/shared/server/chat-quota";
 import { getTodayISO } from "@/shared/lib/date";
 import { contextSummary } from "@/shared/server/assistant-context";
@@ -171,10 +171,10 @@ export async function POST(request: NextRequest) {
   const direct = requested === "nvidia-direct";
   const choice = direct ? "default" : requested;
   const userAi = direct
-    ? { apiKey: "", apiBaseUrl: "", models: [], imageApiUrl: "", imageModel: "" }
+    ? { apiKey: "", apiBaseUrl: "", models: [], imageApiUrl: "", imageApiKey: "", imageModel: "" }
     : getAiCredentials(user.id);
   const customModel = choice.startsWith("custom:")
-    ? userAi.models.find((m) => m.id === choice.slice(7))
+    ? providerModels(userAi).find((m) => m.id === choice.slice(7))
     : undefined;
   if (choice !== "default" && choice !== "local" && !Object.hasOwn(chatModels, choice) && !customModel) {
     return new Response(null, { status: 400 });
@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
       const safeImageUrl = await validateAiEndpoint(userAi.imageApiUrl);
       if (!safeImageUrl) return new Response(null, { status: 400 });
       const localImg = isLoopbackUrl(safeImageUrl.toString()) !== null;
-      const imgKey = userAi.apiKey || "";
+      const imgKey = userAi.imageApiKey || "";
       if (!imgKey && !localImg) {
         return Response.json({
           local: true,
@@ -227,13 +227,9 @@ export async function POST(request: NextRequest) {
         const safeServerUrl = await validateAiEndpoint(serverImageUrl);
         if (!safeServerUrl) return new Response(null, { status: 500 });
         const localServerImg = isLoopbackUrl(safeServerUrl.toString()) !== null;
-        const serverImgKey =
-          process.env.CADERNO_IMAGE_API_KEY?.trim() ||
-          userAi.apiKey ||
-          process.env.NVIDIA_API_KEY?.trim() ||
-          "";
+        const serverImgKey = process.env.CADERNO_IMAGE_API_KEY?.trim() || "";
         if (!serverImgKey && !localServerImg) return Response.json({ local: true });
-        usingSharedStickerKey = !userAi.apiKey && !localServerImg;
+        usingSharedStickerKey = !localServerImg;
         stickerTarget = {
           endpoint: safeServerUrl.toString(),
           apiKey: serverImgKey,
@@ -241,11 +237,9 @@ export async function POST(request: NextRequest) {
           protocol: detectImageProtocol(safeServerUrl.toString()),
         };
       } else {
-        const nvidiaKey = direct
-          ? process.env.NVIDIA_API_KEY?.trim()
-          : userAi.apiKey || process.env.NVIDIA_API_KEY?.trim();
+        const nvidiaKey = process.env.NVIDIA_API_KEY?.trim();
         if (!nvidiaKey) return Response.json({ local: true });
-        usingSharedStickerKey = !userAi.apiKey;
+        usingSharedStickerKey = true;
         const primary = process.env.NVIDIA_IMAGE_URL?.trim() || NVIDIA_FLUX_DEV_URL;
         stickerTarget = {
           endpoint: primary,
@@ -428,6 +422,7 @@ export async function POST(request: NextRequest) {
   const deadline = AbortSignal.timeout(44000);
   const callProvider = (targetModel: string, providerMessages: { role: string; content: string }[]) =>
     fetch(endpoint, {
+      redirect: "error",
       method: "POST",
       headers: {
         ...(key ? { Authorization: `Bearer ${key}` } : {}),

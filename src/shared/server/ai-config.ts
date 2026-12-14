@@ -1,3 +1,5 @@
+import { decryptAtRest, encryptAtRest } from "./crypto";
+import { chatEndpoint, resolveChatConfig } from "../lib/chat-endpoint";
 import { z } from "zod";
 import { db } from "./session";
 import { isSafePublicUrl } from "./fetch-link-preview";
@@ -10,6 +12,9 @@ export interface CustomAiModel {
 
 export interface PublicAiConfig {
   apiBaseUrl: string;
+  hasImageApiKey: boolean;
+  imageApiKeyPreview: string;
+  encryptedStorage: boolean;
   hasApiKey: boolean;
   apiKeyPreview: string;
   models: CustomAiModel[];
@@ -20,6 +25,7 @@ export interface PublicAiConfig {
 export interface PrivateAiConfig {
   apiBaseUrl: string;
   apiKey: string;
+  imageApiKey: string;
   models: CustomAiModel[];
   imageApiUrl: string;
   imageModel: string;
@@ -33,6 +39,7 @@ const modelSchema = z.object({
 
 export const aiConfigInputSchema = z.object({
   apiBaseUrl: z.string().trim().max(400).optional(),
+  imageApiKey: z.string().trim().max(400).optional(),
   apiKey: z.string().trim().max(400).optional(),
   models: z.array(modelSchema).max(12).optional(),
   imageApiUrl: z.string().trim().max(400).optional(),
@@ -67,6 +74,7 @@ function ensureAiTable() {
       api_base_url TEXT NOT NULL DEFAULT '',
       api_key TEXT NOT NULL DEFAULT '',
       models TEXT NOT NULL DEFAULT '[]',
+      image_api_key TEXT NOT NULL DEFAULT '',
       image_api_url TEXT NOT NULL DEFAULT '',
       image_model TEXT NOT NULL DEFAULT ''
     );
@@ -75,6 +83,9 @@ function ensureAiTable() {
   const names = new Set(columns.map((c) => c.name));
   if (!names.has("image_api_url")) {
     conn.exec("ALTER TABLE user_ai_config ADD COLUMN image_api_url TEXT NOT NULL DEFAULT ''");
+  }
+  if (!names.has("image_api_key")) {
+    conn.exec("ALTER TABLE user_ai_config ADD COLUMN image_api_key TEXT NOT NULL DEFAULT ''");
   }
   if (!names.has("image_model")) {
     conn.exec("ALTER TABLE user_ai_config ADD COLUMN image_model TEXT NOT NULL DEFAULT ''");
@@ -90,13 +101,13 @@ function maskKey(key: string): string {
 export function getAiCredentials(userId: string): PrivateAiConfig {
   ensureAiTable();
   const row = db()
-    .prepare("SELECT api_base_url, api_key, models, image_api_url, image_model FROM user_ai_config WHERE user_id = ?")
+    .prepare("SELECT api_base_url, api_key, models, image_api_url, image_api_key, image_model FROM user_ai_config WHERE user_id = ?")
     .get(userId) as
-    | { api_base_url?: string; api_key?: string; models?: string; image_api_url?: string; image_model?: string }
+    | { api_base_url?: string; api_key?: string; models?: string; image_api_url?: string; image_api_key?: string; image_model?: string }
     | undefined;
 
   if (!row) {
-    return { apiBaseUrl: "", apiKey: "", models: [], imageApiUrl: "", imageModel: "" };
+    return { apiBaseUrl: "", apiKey: "", imageApiKey: "", models: [], imageApiUrl: "", imageModel: "" };
   }
   let parsedModels: CustomAiModel[] = [];
   try {
@@ -106,23 +117,47 @@ export function getAiCredentials(userId: string): PrivateAiConfig {
   } catch {
     parsedModels = [];
   }
+  let endpoint = { url: "", token: "" };
+  try {
+    endpoint = chatEndpoint(String(row.api_base_url || ""));
+  } catch {
+    endpoint = { url: "", token: "" };
+  }
   return {
-    apiBaseUrl: String(row.api_base_url || ""),
-    apiKey: String(row.api_key || ""),
+    apiBaseUrl: endpoint.url,
+    apiKey: endpoint.token || decryptAtRest(row.api_key || ""),
+    imageApiKey: decryptAtRest(row.image_api_key || ""),
     models: parsedModels,
     imageApiUrl: String(row.image_api_url || ""),
     imageModel: String(row.image_model || ""),
   };
 }
 
+// Nunca devolver credenciais embutidas em endereços legados.
+function publicEndpoint(raw: string) {
+  if (!raw) return "";
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return "";
+  }
+  if (url.username || url.password || url.hash || /\/(sk-|vscode\/)/i.test(url.pathname) ||
+    Array.from(url.searchParams.keys()).some(k => /key|token|secret|auth|password|signature/i.test(k))) return "";
+  return url.toString();
+}
+
 export function getAiConfig(userId: string): PublicAiConfig {
   const creds = getAiCredentials(userId);
   return {
-    apiBaseUrl: creds.apiBaseUrl,
+    apiBaseUrl: publicEndpoint(creds.apiBaseUrl),
+    encryptedStorage: Boolean(process.env.CADERNO_DATA_KEY?.trim()),
+    hasImageApiKey: !!creds.imageApiKey,
+    imageApiKeyPreview: maskKey(creds.imageApiKey),
     hasApiKey: creds.apiKey.length > 0,
     apiKeyPreview: maskKey(creds.apiKey),
     models: creds.models,
-    imageApiUrl: creds.imageApiUrl,
+    imageApiUrl: publicEndpoint(creds.imageApiUrl),
     imageModel: creds.imageModel,
   };
 }
@@ -132,50 +167,49 @@ export async function saveAiConfig(
   input: z.infer<typeof aiConfigInputSchema>
 ): Promise<PublicAiConfig> {
   ensureAiTable();
+  const chatUrl = input.apiBaseUrl && chatEndpoint(input.apiBaseUrl).url;
+  if (input.imageApiUrl) {
+    try {
+      new URL(input.imageApiUrl);
+    } catch {
+      throw new Error("Informe um endereço HTTPS público ou local para imagens.");
+    }
+  }
+  if ((chatUrl && !publicEndpoint(chatUrl)) || (input.imageApiUrl && !publicEndpoint(input.imageApiUrl))) {
+    throw new Error("Retire a credencial do endereço e use o campo de chave secreta.");
+  }
+  if (chatUrl && !(await validateAiEndpoint(chatUrl))) {
+    throw new Error("Informe um endpoint HTTPS público ou local (http://localhost:...).");
+  }
+  const imageUrl = input.imageApiUrl && await validateAiEndpoint(input.imageApiUrl);
+  if (input.imageApiUrl && !imageUrl) throw new Error("Informe um endereço HTTPS público ou local para imagens.");
+
+  // Ler após as validações assíncronas para preservar alterações de outras seções.
   const current = getAiCredentials(userId);
 
-  let nextUrl = current.apiBaseUrl;
-  if (input.apiBaseUrl !== undefined) {
-    if (!input.apiBaseUrl) {
-      nextUrl = "";
-    } else {
-      const safe = await validateAiEndpoint(input.apiBaseUrl);
-      if (!safe) {
-        throw new Error("Informe um endpoint HTTPS público ou local (http://localhost:...).");
-      }
-      nextUrl = safe.toString();
-    }
-  }
+  const { apiBaseUrl: nextUrl, apiKey: nextKey } = resolveChatConfig(input, current);
+  const nextImageUrl = imageUrl ? imageUrl.toString() : input.imageApiUrl ?? current.imageApiUrl;
+  const sameImageServer = imageUrl && current.imageApiUrl && imageUrl.origin === new URL(current.imageApiUrl).origin;
+  const nextImageKey = input.imageApiKey ?? (nextImageUrl === current.imageApiUrl || sameImageServer ? current.imageApiKey : "");
+  if (!nextImageUrl && nextImageKey) throw new Error("Informe o endereço da API de imagens.");
 
-  let nextImageUrl = current.imageApiUrl;
-  if (input.imageApiUrl !== undefined) {
-    if (!input.imageApiUrl) {
-      nextImageUrl = "";
-    } else {
-      const safe = await validateAiEndpoint(input.imageApiUrl);
-      if (!safe) {
-        throw new Error("Informe um endpoint de imagem HTTPS público ou local (http://localhost:...).");
-      }
-      nextImageUrl = safe.toString();
-    }
-  }
-
-  const nextKey = input.apiKey !== undefined ? input.apiKey : current.apiKey;
   const nextModels = input.models !== undefined ? input.models : current.models;
   const nextImageModel = input.imageModel !== undefined ? input.imageModel : current.imageModel;
 
   db()
     .prepare(`
-      INSERT INTO user_ai_config (user_id, api_base_url, api_key, models, image_api_url, image_model)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO user_ai_config (user_id, api_base_url, api_key, models, image_api_url, image_api_key, image_model)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(user_id) DO UPDATE SET
         api_base_url = excluded.api_base_url,
         api_key = excluded.api_key,
         models = excluded.models,
         image_api_url = excluded.image_api_url,
+        image_api_key = excluded.image_api_key,
         image_model = excluded.image_model
     `)
-    .run(userId, nextUrl, nextKey, JSON.stringify(nextModels), nextImageUrl, nextImageModel);
+    .run(userId, nextUrl, nextKey && encryptAtRest(nextKey), JSON.stringify(nextModels),
+      nextImageUrl, nextImageKey && encryptAtRest(nextImageKey), nextImageModel);
 
   return getAiConfig(userId);
 }

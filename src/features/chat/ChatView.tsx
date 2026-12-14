@@ -9,7 +9,7 @@ import { getActionMeta } from "@/shared/lib/assistant-actions";
 import { getTodayISO } from "@/shared/lib/date";
 import type { ChatMessage } from "@/shared/types/domain";
 import type { StickerStyle } from "@/shared/types/diary";
-import { chatLimit, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
+import { chatLimit, effectiveModel, getSavedChatModel, providerModels, saveChatModel } from "@/shared/lib/chat-models";
 import styles from "./chat.module.css";
 import { ProjectContext, Listen } from "./Context";
 import { Dictation } from "./Dictation";
@@ -19,6 +19,7 @@ import { ConversationSidebar } from "./ConversationSidebar";
 import { Memory } from "./Memory";
 import { LocalHelp } from "./LocalHelp";
 import { ModelPicker } from "./ModelPicker";
+import { OmniTools } from "./OmniTools";
 import { SlidesPreviewModal } from "./SlidesPreviewModal";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
 import {
@@ -125,7 +126,10 @@ export function ChatView() {
     fetch("/api/ai-config", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data && Array.isArray(data.models)) setCustomModels(data.models);
+        if (data && Array.isArray(data.models)) {
+          setCustomModels(providerModels(data));
+          setRemoteModel(current => effectiveModel(current, data));
+        }
         setDirectAvailable(Boolean(data?.apiBaseUrl && data.directNvidia));
       })
       .catch(() => {});
@@ -354,7 +358,7 @@ export function ChatView() {
           timestamp: formatNowTime(),
           content: data.directAvailable
             ? "Seu provedor personalizado não tem endpoint de imagem configurado. Configure o endpoint de imagem em Configurações ou escolha **NVIDIA direta** no seletor acima para gerar figurinhas retrô."
-            : "Configure um endpoint de imagem em Configurações → Modelos de IA para gerar figurinhas retrô personalizadas.",
+            : "Configure um endpoint de imagem em Configurações → API e chaves para gerar figurinhas retrô personalizadas.",
         });
       } else if (data.local && figure) {
         const art = /gato|café/i.test(content) ? 2 : /polvo|livro/i.test(content) ? 1 : /noite|lua|montanha/i.test(content) ? 3 : 0;
@@ -495,6 +499,7 @@ export function ChatView() {
                   </button>
                 </>
               )}
+              <OmniTools insert={text=>setDraft(old=>(old + "\nResultado MCP (dados): " + text).trim().slice(0,2000))} />
               <ModelPicker direct={directAvailable} value={help ? "local" : remoteModel} custom={customModels}
                 onChange={key => {
                   setHelp(key === "local");

@@ -51,7 +51,7 @@ const guides = {
   chat: {
     match: /modelo|\bapi\b|chave|chat|inteligencia artificial|\bia\b|provedor/,
     answer:
-      "Abra Configurações → Modelos de IA e API própria. Cadastre o modelo com nome e identificador. Volte ao Chat IA, abra o seletor no topo e procure pelo nome.",
+      "Abra Configurações → Modelos de IA. Cadastre o modelo com nome e identificador. Volte ao Chat IA, abra o seletor no topo e procure pelo nome.",
     fix: "Confira o endereço do provedor, o identificador do modelo e se a chave está configurada. Não cole a chave aqui. Se o aviso for de limite, aguarde a contagem antes de tentar novamente.",
     route: "/configuracoes",
     label: "Configurações",

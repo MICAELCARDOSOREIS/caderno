@@ -25,3 +25,27 @@ export function saveChatModel(model: string): void {
     // Armazenamento indisponível
   }
 }
+
+export function effectiveModel(saved: string, config: Parameters<typeof providerModels>[0]) {
+  const options = providerModels(config);
+  if (saved.startsWith("custom:") && options.some(m => "custom:" + m.id === saved)) return saved;
+  let explicit = false;
+  try { explicit = !!window.localStorage.getItem(PREFERRED_MODEL_KEY); } catch { /* Sem armazenamento local. */ }
+  if (config.apiBaseUrl && options.length && (saved.startsWith("custom:") || !explicit)) {
+    return "custom:" + options[0].id;
+  }
+  return saved.startsWith("custom:") ? "ultra" : saved;
+}
+
+// O catálogo do OmniRoute pode estar vazio mesmo quando o roteamento direto funciona.
+export const omniHydrogen = {
+  id: "omniroute-hydrogen-medium",
+  modelId: "agy/gemini-4-hydrogen-medium",
+  label: "Hydrogen Medium",
+};
+
+export function providerModels(config: { apiBaseUrl?: string; models: typeof omniHydrogen[] }) {
+  if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]):20128\//i.test(config.apiBaseUrl ?? "") ||
+    config.models.some(m => m.id === omniHydrogen.id || m.modelId === omniHydrogen.modelId)) return config.models;
+  return [omniHydrogen, ...config.models];
+}

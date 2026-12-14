@@ -87,6 +87,8 @@ O **Caderno.** é um organizador pessoal calmo e focado, projetado para reunir e
 - Novo espaço passa a aparecer na barra lateral esquerda e abre uma visão filtrada/dedicada.
 
 ### RF-12 — Chat IA (`/chat`) e Integração MCP
+- OmniRoute aceita a URL base e a rota VS Code, separando a chave. A busca prioriza Hydrogen Medium e os demais modelos agy, mostra outras famílias e mantém os salvos até confirmação. Permitir testar um modelo sem dados da conta. Referências do cofre — reference/2026-12-14-importacao-direta-agy-no-caderno.md e reference/2026-12-14-omniroute-com-hydrogen-medium-direto.md.
+- Em Configurações, emitir e revogar acesso MCP por senha. No modo completo, aceitar leitura e alterações diretas dos conteúdos, com controle de revisão e histórico, sem expor credenciais. O Chat acessa ferramentas do OmniRoute local com chave separada e confirmação por execução.
 - Coluna secundária de **Conversas** com busca (`Pesquisar`) e lista `Recentes`.
 - Área de chat com histórico de mensagens, input com ações (`+`, anexos/links, ditado quando disponível, enviar `↑`) e aviso conciso de conferência.
 - Geração de propostas estruturadas multi-módulo (`proposals[]` para Agenda, Foco, Hábitos, Ideias, Metas, Biblioteca e Espaços) com confirmação explícita (`Aplicar` / `Aplicar e abrir`) e atalho direto para abrir a rota após aplicar.
@@ -114,3 +116,6 @@ A folha acompanha o arrasto do mouse e volta ao lugar se o movimento for curto. 
 
 ### Folhas e figuras
 Cada folha da data ocupa uma posição no livro. Nova folha acrescenta uma folha em branco ao fim da data e vira até ela. Setas, teclado e gestos percorrem as folhas antes da contracapa. Cada uma guarda texto, título e figuras posicionáveis. A primeira continua compatível com o backup anterior. O Chat IA cria figuras por /figura, exibe uma prévia e espera a escolha do destino antes de colar. Usar apenas dados vetoriais validados e preservar o isolamento descrito na nota do cofre sobre diary e journals.
+
+### Configurações e credenciais
+Conforme Regras de Engenharia e a nota de importação agy do Obsidian Mind, preservar a preferência de modelo e verificar o fluxo em conta isolada. Navegação por seção com links diretos, edição e remoção explícitas de credenciais independentes de Chat e imagens, prévias mascaradas e descoberta com a conexão salva. Usar a cifragem do servidor quando habilitada.

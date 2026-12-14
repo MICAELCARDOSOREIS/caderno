@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Loader2, Send, Sparkles, X } from "lucide-react";
-import { chatModels, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
+import { chatModels, effectiveModel, getSavedChatModel, providerModels, saveChatModel } from "@/shared/lib/chat-models";
 import { RichTextContent } from "@/shared/ui";
 
 const QUICK_ACTIONS = [
@@ -61,7 +61,10 @@ export function ReaderAiPanel({
     fetch("/api/ai-config", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data && Array.isArray(data.models)) setCustomModels(data.models);
+        if (data && Array.isArray(data.models)) {
+          setCustomModels(providerModels(data));
+          setModel(current => effectiveModel(current, data));
+        }
       })
       .catch(() => {});
   }, []);

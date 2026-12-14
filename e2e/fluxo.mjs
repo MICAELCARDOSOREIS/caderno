@@ -1,3 +1,4 @@
+import { testMcp } from "./mcp.mjs";
 import { quadro } from "./quadro.mjs";
 import { diario } from "./diario.mjs";
 import { studio } from "./estudio.mjs";
@@ -102,6 +103,9 @@ try {
   await logout();
   await account("quadro@example.org");
   await quadro(page, snapshot);
+  await testMcp(page, "Exemplo123!");
+  await page.reload();
+  await button("Sair").first().waitFor();
   await logout();
   await diario(page, account, logout, snapshot);
   await inspect("", "landing");
@@ -414,6 +418,7 @@ try {
   assert.equal((await snapshot()).tasks.length, 1);
   await page.getByRole("link", { name: "Configurações" }).click();
   await page.waitForURL("**/configuracoes");
+  await page.getByRole("link", { name: "Lixeira e backup" }).click();
   await button("Backup do Caderno").click();
   const download = page.waitForEvent("download");
   await button("Exportar backup").click();
@@ -433,6 +438,7 @@ try {
   assert.ok((await imported).ok());
   assert.deepEqual(await snapshot(), before);
   await button("Fechar modal").click();
+  await page.locator('a[href="#config-conta-heading"]').click();
   await button("Recuperação da conta").click();
   await page.getByLabel("Senha atual").fill("Exemplo123!");
   await button("Gerar código").click();
@@ -506,7 +512,7 @@ try {
   await page.locator("dialog article").getByText(/Exemplo de estudo/).waitFor();
   await button("Fechar modal").click();
 
-  await page.goto("/configuracoes");
+  await page.goto("/configuracoes#config-offline-heading");
   await page.getByLabel("Tema do painel").selectOption("contraste");
   await page.getByLabel("Primeiro módulo do menu").selectOption("/agenda");
   await page.getByLabel("Atalho de busca").selectOption("j");
@@ -573,7 +579,7 @@ try {
   await page.getByText(/Sincronizado. Recarregue/).waitFor();
   assert.equal((await snapshot()).goals.find(g => g.title === "Nome local").description,"Descrição remota");
   assert.equal((await snapshot()).focus.priorityTitle,"Edição de outra aba");
-  await page.goto("/configuracoes");
+  await page.goto("/configuracoes#config-offline-heading");
   const idea = page.waitForResponse(r => r.url().endsWith("/api/data") &&
     r.request().postDataJSON().state.ideas.some(i => i.content === "Anotação offline de teste"));
   await button("Importar como ideia").click();
@@ -601,7 +607,7 @@ try {
   const removed = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.tasks.length === beforeDelete.tasks.length - 1);
   await page.getByRole("button",{name:/Excluir tarefa/}).first().click();
   assert.ok((await removed).ok());
-  await page.goto("/configuracoes");
+  await page.goto("/configuracoes#config-dados-heading");
   await page.getByText("Lixeira e versões automáticas").click();
   const recovered = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.tasks.length === beforeDelete.tasks.length);
   await button("Recuperar").first().click();
@@ -614,6 +620,7 @@ try {
   const restored = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.tasks.length === beforeDelete.tasks.length-1);
   await button("Restaurar versão").first().click();
   assert.ok((await restored).ok());
+  await page.locator('a[href="#config-offline-heading"]').click();
   await page.evaluate(() => {
     const event = Object.assign(new Event("beforeinstallprompt",{ cancelable:true }), {
       prompt: async () => {}, userChoice:Promise.resolve({outcome:"accepted"})

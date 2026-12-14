@@ -137,6 +137,7 @@ export async function refineStickerSubjectWithLlm(options: {
     const timeout = AbortSignal.timeout(6500);
     const combinedSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const response = await fetch(chatEndpoint, {
+      redirect: "error",
       method: "POST",
       headers: {
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
@@ -640,6 +641,7 @@ async function callSingleImageEndpoint(options: {
   }
 
   const response = await fetch(endpoint, {
+    redirect: "error",
     method: "POST",
     headers: {
       ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),

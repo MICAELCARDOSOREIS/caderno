@@ -6,13 +6,15 @@ import {
   BellOff,
   Bot,
   Download,
-  Eye,
-  EyeOff,
+  UserRound,
+  Monitor,
+  Plug,
+  Archive,
   KeyRound,
   LogOut,
   Plus,
   RefreshCw,
-  RotateCcw,
+
   Trash2,
 } from "lucide-react";
 import { AppShell, BackupModal, Preferences, RecoveryModal } from "@/features/shell";
@@ -20,13 +22,21 @@ import { useCaderno } from "@/shared/lib/caderno-store";
 import { Button, Card } from "@/shared/ui";
 import { History } from "./History";
 import { Offline } from "./Offline";
+import { McpAccess } from "./McpAccess";
+import { effectiveModel, getSavedChatModel, providerModels, saveChatModel } from "@/shared/lib/chat-models";
 import { Push } from "./Push";
 
+import { ApiConnections } from "./ApiConnections";
+import type { PublicAiConfig, PrivateAiConfig } from "@/shared/server/ai-config";
+
 const NAV_SECTIONS = [
-  { id: "conta", label: "Conta e avisos" },
-  { id: "offline", label: "Aparência e offline" },
-  { id: "ia", label: "Modelos de IA" },
-  { id: "dados", label: "Lixeira e backup" },
+  { id: "conta", label: "Conta", icon: UserRound },
+  { id: "avisos", label: "Notificações", icon: Bell },
+  { id: "offline", label: "Aparência e offline", icon: Monitor },
+  { id: "api", label: "API e chaves", icon: KeyRound },
+  { id: "ia", label: "Modelos de IA", icon: Bot },
+  { id: "mcp", label: "MCP", icon: Plug },
+  { id: "dados", label: "Lixeira e backup", icon: Archive },
 ] as const;
 
 export function ConfiguracoesView() {
@@ -36,39 +46,55 @@ export function ConfiguracoesView() {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
 
   const [models, setModels] = useState<{ id: string; label: string; modelId: string }[]>([]);
+  const [available, setAvailable] = useState<typeof models>([]);
+  const [chosen, setChosen] = useState<typeof models>([]);
+  const [filter, setFilter] = useState("");
+  const [preferred, prefer] = useState("");
   const [newLabel, setNewLabel] = useState("");
   const [newModelId, setNewModelId] = useState("");
-  const [apiBaseUrl, setApiBaseUrl] = useState("");
-  const [savedEndpoint, setSavedEndpoint] = useState("");
-  const [apiKeyInput, setApiKeyInput] = useState("");
-  const [showApiKey, setShowApiKey] = useState(false);
-  const [hasApiKey, setHasApiKey] = useState(false);
-  const [apiKeyPreview, setApiKeyPreview] = useState("");
+  const [active, setActive] = useState("conta");
+  const [config, setConfig] = useState<PublicAiConfig>();
+  const [attempt, retry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const savedEndpoint = config?.apiBaseUrl || "";
   const [aiStatus, setAiStatus] = useState("");
   const [aiError, setAiError] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
 
+  function clearFeedback() {
+    setAiError("");
+    setAiStatus("");
+  }
+
   useEffect(() => {
-    fetch("/api/ai-config", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data) return;
-        setModels(Array.isArray(data.models) ? data.models : []);
-        const endpoint = data.apiBaseUrl || "";
-        setApiBaseUrl(endpoint);
-        setSavedEndpoint(endpoint);
-        setHasApiKey(Boolean(data.hasApiKey));
-        setApiKeyPreview(data.apiKeyPreview || "");
-      })
-      .catch(() => {});
+    const sync = () => {
+      const section = NAV_SECTIONS.find(item => location.hash === "#config-" + item.id + "-heading");
+      setActive(section?.id || "conta");
+      clearFeedback();
+      if (section) requestAnimationFrame(() => document.getElementById("config-" + section.id + "-heading")?.focus({ preventScroll: true }));
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/ai-config", { cache: "no-store", signal: controller.signal })
+      .then(async res => {
+        if (!res.ok) throw Error();
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        setModels(data.models);
+        prefer(effectiveModel(getSavedChatModel(), data));
+        setConfig(data);
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [attempt]);
+
   const persistAiConfig = async (
-    payload: {
-      models?: { id: string; label: string; modelId: string }[];
-      apiBaseUrl?: string;
-      apiKey?: string;
-    },
+    payload: Partial<PrivateAiConfig>,
     successText: string,
   ) => {
     setAiBusy(true);
@@ -86,14 +112,15 @@ export function ConfiguracoesView() {
         return;
       }
       setModels(Array.isArray(data.models) ? data.models : []);
-      const endpoint = data.apiBaseUrl || "";
-      setApiBaseUrl(endpoint);
-      setSavedEndpoint(endpoint);
-      setHasApiKey(Boolean(data.hasApiKey));
-      setApiKeyPreview(data.apiKeyPreview || "");
-      setApiKeyInput("");
-      setShowApiKey(false);
+      setConfig(data);
+      setAvailable([]);
+      if (Array.isArray(data.models)) {
+        const key = effectiveModel(getSavedChatModel(), data);
+        if (getSavedChatModel().startsWith("custom:") && key !== getSavedChatModel()) saveChatModel(key);
+        prefer(key);
+      }
       setAiStatus(successText);
+      return true;
     } catch {
       setAiError("Erro de conexão ao salvar configuração de IA.");
     } finally {
@@ -109,26 +136,28 @@ export function ConfiguracoesView() {
       setAiError("Informe o nome e o identificador do modelo.");
       return;
     }
+    if (models.length >= 12 && !models.some(m => m.modelId === modelId)) {
+      setAvailable([{ id: "m-" + Date.now(), label, modelId }]);
+      setChosen(models);
+      setFilter("");
+      setAiError("");
+      setAiStatus("A lista está cheia. Desmarque um modelo e marque o novo ID para substituir.");
+      return;
+    }
+    if (models.some(m => m.modelId === modelId)) {
+      setAiError("Esse ID já está cadastrado.");
+      return;
+    }
     const nextModels = [...models, { id: `m-${Date.now()}`, label, modelId }];
-    setNewLabel("");
-    setNewModelId("");
-    await persistAiConfig({ models: nextModels }, "Modelo adicionado.");
+    if (await persistAiConfig({ models: nextModels }, "Modelo adicionado.")) {
+      setNewLabel("");
+      setNewModelId("");
+    }
   };
 
   const handleDeleteModel = async (id: string) => {
     const nextModels = models.filter((m) => m.id !== id);
     await persistAiConfig({ models: nextModels }, "Modelo removido.");
-  };
-
-  const handleSaveApi = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await persistAiConfig(
-      {
-        apiBaseUrl: apiBaseUrl.trim(),
-        ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
-      },
-      "API e chave secreta salvas.",
-    );
   };
 
   const handleDiscoverModels = async () => {
@@ -139,25 +168,18 @@ export function ConfiguracoesView() {
       const res = await fetch("/api/ai-config/discover", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          apiBaseUrl: apiBaseUrl.trim(),
-          ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
-        }),
+        body: JSON.stringify({ preview: true }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         setAiError(data?.error || "Não foi possível buscar modelos da API.");
         return;
       }
-      setModels(Array.isArray(data.models) ? data.models : []);
-      const endpoint = data.apiBaseUrl || "";
-      setApiBaseUrl(endpoint);
-      setSavedEndpoint(endpoint);
-      setHasApiKey(Boolean(data.hasApiKey));
-      setApiKeyPreview(data.apiKeyPreview || "");
-      setApiKeyInput("");
-      setShowApiKey(false);
-      setAiStatus(`${data.discoveredCount ?? 0} modelos importados da API.`);
+      if (!Array.isArray(data?.available)) throw Error();
+      setAvailable(data.available);
+      setChosen(models);
+      setFilter("");
+      setAiStatus(`${data.available.length} modelos encontrados. Escolha até 12 e salve a seleção.`);
     } catch {
       setAiError("Erro de conexão ao buscar modelos da API.");
     } finally {
@@ -172,6 +194,23 @@ export function ConfiguracoesView() {
       /* Preferência opcional */
     }
   }, []);
+
+  async function testModel(id: string) {
+    setAiBusy(true);
+    setAiError("");
+    setAiStatus("Testando com a mensagem “Responda apenas OK.”");
+    try {
+      const res = await fetch("/api/ai-config/test", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id}),
+      });
+      const result = await res.json();
+      if (res.ok && result.ok) setAiStatus("O modelo respondeu com texto.");
+      else { setAiStatus(""); setAiError(result.error || "O teste falhou."); }
+    } catch {
+      setAiStatus("");
+      setAiError("Não foi possível testar a conexão.");
+    } finally { setAiBusy(false); }
+  }
 
   const toggleReminders = async () => {
     const next = !remindersOn;
@@ -188,6 +227,7 @@ export function ConfiguracoesView() {
   };
 
   const userInitial = (state.user.name || state.user.email || "U").trim().charAt(0).toUpperCase();
+  const choices = providerModels({apiBaseUrl:savedEndpoint,models});
   const hasCustomEndpoint = savedEndpoint.trim().length > 0;
   const activeLibraryCount = state.library.filter((item) => !item.trashed && !item.archived).length;
   const accountStats = [
@@ -216,9 +256,6 @@ export function ConfiguracoesView() {
               <h1 className="text-3xl font-semibold tracking-[-0.02em] text-[var(--text-dark-primary)] md:text-4xl">
                 Configurações
               </h1>
-              <p className="mt-1.5 text-sm text-[var(--text-dark-secondary)]">
-                Gerencie sua conta, notificações, aparência, modelos de IA e portabilidade dos dados.
-              </p>
             </div>
             <span
               className={`inline-flex w-fit shrink-0 items-center rounded-full border px-3 py-1 text-xs font-medium ${
@@ -233,27 +270,28 @@ export function ConfiguracoesView() {
             </span>
           </div>
 
-          <nav aria-label="Seções das configurações" className="flex flex-wrap gap-2">
-            {NAV_SECTIONS.map(({ id, label }) => (
-              <a
-                key={id}
-                href={`#config-${id}-heading`}
-                className="inline-flex min-h-10 items-center rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3.5 py-2 text-xs font-medium text-[var(--text-dark-primary)] transition-colors hover:bg-[var(--surface-dark-elevated)]"
-              >
-                {label}
+        </header>
+        <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8">
+          <nav aria-label="Seções das configurações" className="grid grid-cols-2 gap-1 md:grid-cols-1">
+            {NAV_SECTIONS.map(({ id, label, icon: Icon }) => (
+              <a key={id} href={`#config-${id}-heading`}
+                aria-current={active === id ? "page" : undefined}
+                className={`flex min-h-11 items-center gap-2 rounded-xl px-2 py-2 text-xs font-medium sm:gap-3 sm:px-3 sm:text-sm ${active === id
+                  ? "bg-[var(--surface-dark-elevated)] text-[var(--text-dark-primary)]"
+                  : "text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-card)]"}`}>
+                <Icon size={17} aria-hidden className="shrink-0" />{label}
               </a>
             ))}
           </nav>
-        </header>
-
-        <section aria-labelledby="config-conta-heading" className="scroll-mt-20 space-y-3">
+          <div className="min-w-0">
+        <section hidden={active !== "conta"} aria-labelledby="config-conta-heading" className="scroll-mt-20 space-y-3">
           <h2
-            id="config-conta-heading"
-            className="scroll-mt-20 text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]"
+            tabIndex={-1} id="config-conta-heading"
+            className="scroll-mt-20 text-lg font-semibold"
           >
-            Conta e notificações
+            Minha conta
           </h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
             <Card className="flex flex-col justify-between gap-5 p-4 sm:p-6">
               <div className="space-y-4">
                 <div className="flex items-start gap-3.5">
@@ -317,6 +355,11 @@ export function ConfiguracoesView() {
               </div>
             </Card>
 
+          </div>
+        </section>
+        <section hidden={active !== "avisos"} aria-labelledby="config-avisos-heading" className="space-y-3">
+          <h2 tabIndex={-1} id="config-avisos-heading" className="scroll-mt-20 text-lg font-semibold">Notificações</h2>
+          <div>
             <Card className="flex flex-col justify-between gap-4 p-4 sm:p-6">
               <div className="flex items-start gap-3.5">
                 <span
@@ -372,10 +415,10 @@ export function ConfiguracoesView() {
           </div>
         </section>
 
-        <section aria-labelledby="config-offline-heading" className="scroll-mt-20 space-y-3">
+        <section hidden={active !== "offline"} aria-labelledby="config-offline-heading" className="scroll-mt-20 space-y-3">
           <h2
-            id="config-offline-heading"
-            className="scroll-mt-20 text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]"
+            tabIndex={-1} id="config-offline-heading"
+            className="scroll-mt-20 text-lg font-semibold"
           >
             Aparência e dispositivo
           </h2>
@@ -385,44 +428,32 @@ export function ConfiguracoesView() {
           </div>
         </section>
 
-        <section aria-labelledby="config-ia-heading" className="scroll-mt-20 space-y-3">
+        {(active === "api" || active === "ia") && !config && (
+          failed ? <div role="alert">Falha ao carregar as configurações de IA. <Button onClick={() => { setFailed(false); retry(attempt + 1); }}>Tentar novamente</Button></div>
+            : <p role="status">Carregando conexões…</p>
+        )}
+        <section hidden={active !== "api" || !config} aria-labelledby="config-api-heading" className="space-y-4">
+          <h2 tabIndex={-1} id="config-api-heading" className="scroll-mt-20 text-lg font-semibold">API e chaves</h2>
+          {active === "api" && config && <ApiConnections config={config} save={persistAiConfig} busy={aiBusy}
+            error={aiError} status={aiStatus} clear={clearFeedback} />}
+        </section>
+        <section hidden={active !== "ia" || !config} aria-labelledby="config-ia-heading" className="scroll-mt-20 space-y-3">
           <h2
-            id="config-ia-heading"
-            className="scroll-mt-20 text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]"
+            tabIndex={-1} id="config-ia-heading"
+            className="scroll-mt-20 text-lg font-semibold"
           >
-            Inteligência Artificial
+            Modelos de IA
           </h2>
           <Card className="p-4 sm:p-6">
-            <div className="flex flex-col gap-3 border-b border-[var(--surface-dark-border)] pb-5 sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex items-start gap-3.5">
-                <span
-                  aria-hidden="true"
-                  className="grid size-10 shrink-0 place-items-center rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] text-[var(--role-personal)]"
-                >
-                  <Bot className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-base font-semibold text-[var(--text-dark-primary)]">
-                    Modelos de IA e API própria
-                  </h3>
-                  <p className="mt-0.5 text-sm text-[var(--text-dark-secondary)]">
-                    Configure modelos extras para o Chat e conecte um endpoint compatível com OpenAI (nuvem ou local).
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                <span className="inline-flex items-center rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-dark-secondary)]">
-                  {hasCustomEndpoint ? "Endpoint próprio" : "Padrão do servidor"}
-                </span>
-                {hasApiKey && (
-                  <span className="inline-flex items-center rounded-full border border-[var(--role-habit)]/40 bg-[var(--role-habit)]/10 px-2.5 py-1 text-[11px] font-medium text-[var(--role-habit)]">
-                    Chave ativa ({apiKeyPreview})
-                  </span>
-                )}
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <a href="#config-api-heading" className="break-all text-sm underline underline-offset-4">
+                {savedEndpoint || "Padrão do servidor · NVIDIA"}
+              </a>
+              <Button onClick={handleDiscoverModels} disabled={aiBusy}>
+                <RefreshCw size={15} aria-hidden />Buscar modelos da API
+              </Button>
             </div>
-
-            <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="mt-5">
               <div className="flex flex-col justify-between rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-4 sm:p-5">
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -434,6 +465,22 @@ export function ConfiguracoesView() {
                     </span>
                   </div>
 
+                  {choices.length > 0 && hasCustomEndpoint && <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <label className="min-w-0 flex-1 text-xs">Modelo preferido neste navegador
+                      <select className={inputClassName} value={preferred} onChange={e=>{
+                        prefer(e.target.value);
+                        saveChatModel(e.target.value);
+                      }}>
+                        {!choices.some(m=>"custom:"+m.id===preferred) && <option value={preferred}>Escolher modelo</option>}
+                        {choices.map(m=><option key={m.id} value={"custom:"+m.id}>{m.modelId}</option>)}
+                      </select>
+                    </label>
+                    <Button size="sm" disabled={aiBusy || !choices.some(m=>"custom:"+m.id===preferred)}
+                      onClick={()=>testModel(preferred.slice(7))}>Testar modelo salvo</Button>
+                  </div>}
+                  {choices.length > models.length && <p className="mt-2 text-xs text-[var(--text-dark-secondary)]">
+                    Hydrogen Medium é uma opção direta do OmniRoute. Não ocupa uma das 12 vagas. O teste envia apenas “Responda apenas OK”.
+                  </p>}
                   {models.length > 0 ? (
                     <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto overscroll-contain pr-1">
                       {models.map((item) => (
@@ -517,113 +564,38 @@ export function ConfiguracoesView() {
                 </form>
               </div>
 
-              <form
-                onSubmit={handleSaveApi}
-                className="flex flex-col justify-between rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-4 sm:p-5"
-              >
-                <div className="space-y-3.5">
-                  <h4 className="text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
-                    Endpoint e chave secreta (opcional)
-                  </h4>
-                  <label className="block text-xs">
-                    <span className="mb-1.5 block font-medium text-[var(--text-dark-secondary)]">
-                      Endpoint da API (HTTPS ou localhost)
-                    </span>
-                    <input
-                      type="url"
-                      value={apiBaseUrl}
-                      onChange={(e) => setApiBaseUrl(e.target.value)}
-                      placeholder="https://integrate.api.nvidia.com/v1/chat/completions"
-                      className={inputClassName}
-                    />
-                    <span className="mt-1.5 block text-[11px] leading-relaxed text-[var(--text-dark-muted)]">
-                      Aceita endpoints locais como{" "}
-                      <code className="[overflow-wrap:anywhere] text-[var(--text-dark-secondary)]">
-                        http://localhost:11434/v1/chat/completions
-                      </code>
-                      .
-                    </span>
-                  </label>
-                  <div className="text-xs">
-                    <label htmlFor="config-api-key" className="mb-1.5 block font-medium text-[var(--text-dark-secondary)]">
-                      Chave secreta {hasApiKey ? `(salva: ${apiKeyPreview})` : ""}
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="config-api-key"
-                        type={showApiKey ? "text" : "password"}
-                        value={apiKeyInput}
-                        onChange={(e) => setApiKeyInput(e.target.value)}
-                        autoComplete="off"
-                        placeholder={hasApiKey ? "Digite para substituir a chave atual" : "Cole sua chave secreta"}
-                        className={`${inputClassName} pr-11`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowApiKey((v) => !v)}
-                        aria-label={showApiKey ? "Ocultar chave secreta" : "Mostrar chave secreta"}
-                        aria-pressed={showApiKey}
-                        className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)]"
-                      >
-                        {showApiKey ? (
-                          <EyeOff className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--surface-dark-border)] pt-4">
-                  <Button type="submit" variant="primary" size="sm" disabled={aiBusy}>
-                    Salvar API e chave
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={aiBusy}
-                    onClick={handleDiscoverModels}
-                    className="gap-1.5"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Buscar modelos da API</span>
-                  </Button>
-                  {hasCustomEndpoint && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={aiBusy}
-                      onClick={() => persistAiConfig({ apiBaseUrl: "" }, "Endpoint restaurado para o padrão do servidor.")}
-                      className="gap-1.5"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Usar padrão</span>
-                    </Button>
-                  )}
-                  {hasApiKey && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={aiBusy}
-                      onClick={() => persistAiConfig({ apiKey: "" }, "Chave secreta removida.")}
-                      className="text-[var(--role-urgent)]"
-                    >
-                      Remover chave
-                    </Button>
-                  )}
-                </div>
-              </form>
             </div>
 
+            {available.length > 0 && <div className="mt-4 space-y-3 rounded-xl border border-[var(--surface-dark-border)] p-4 text-sm">
+              <h4>Selecionados {chosen.length}/12 · A lista atual só muda ao salvar.</h4>
+              <Button size="sm" onClick={()=>setChosen([])}>Limpar seleção</Button>
+              <input type="search" className={inputClassName} placeholder="Buscar por ID ou provedor" aria-label="Filtrar modelos encontrados" value={filter} onChange={e=>setFilter(e.target.value)} />
+              <div className="max-h-64 overflow-auto">
+                {[...models, ...available.filter(m=>!models.some(old=>old.modelId===m.modelId))]
+                  .filter(m=>m.modelId.toLowerCase().includes(filter.trim().toLowerCase())).map(m=>{
+                    const checked = chosen.some(entry=>entry.modelId===m.modelId);
+                    return <label key={m.modelId} className="flex min-h-10 items-center gap-3 break-all">
+                      <input type="checkbox" checked={checked} disabled={aiBusy || (!checked && chosen.length>=12)}
+                        onChange={()=>setChosen(checked ? chosen.filter(entry=>entry.modelId!==m.modelId) : [...chosen,m])} />
+                      {m.modelId}{!available.some(entry=>entry.modelId===m.modelId) && " (salvo, fora da lista)"}
+                    </label>;
+                  })}
+              </div>
+              <Button variant="primary" disabled={!chosen.length || aiBusy} onClick={async ()=>{
+                if (await persistAiConfig({models:chosen}, "Seleção salva.")) {
+                  setNewLabel(""); setNewModelId("");
+                  const key = chosen.some(m=>"custom:"+m.id===preferred) ? preferred : "custom:"+chosen[0].id;
+                  prefer(key);
+                  saveChatModel(key);
+                }
+              }}>Salvar seleção</Button>
+              <Button disabled={aiBusy} onClick={()=>{setAvailable([]);setAiStatus("");}}>Cancelar</Button>
+            </div>}
             <div className={aiStatus || aiError ? "mt-4 space-y-1" : "sr-only"}>
               <p role="status" className="text-xs text-[var(--role-habit)]">
-                {aiStatus}
+                {active === "ia" && aiStatus}
               </p>
-              {aiError && (
+              {active === "ia" && aiError && (
                 <p role="alert" className="text-xs text-[var(--role-urgent)]">
                   {aiError}
                 </p>
@@ -632,10 +604,14 @@ export function ConfiguracoesView() {
           </Card>
         </section>
 
-        <section aria-labelledby="config-dados-heading" className="scroll-mt-20 space-y-3">
+        <section hidden={active !== "mcp"} aria-labelledby="config-mcp-heading" className="scroll-mt-20 space-y-3">
+          <h2 tabIndex={-1} id="config-mcp-heading" className="scroll-mt-20 text-lg font-semibold">MCP</h2>
+          {active === "mcp" && <McpAccess />}
+        </section>
+        <section hidden={active !== "dados"} aria-labelledby="config-dados-heading" className="scroll-mt-20 space-y-3">
           <h2
-            id="config-dados-heading"
-            className="scroll-mt-20 text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]"
+            tabIndex={-1} id="config-dados-heading"
+            className="scroll-mt-20 text-lg font-semibold"
           >
             Dados e portabilidade
           </h2>
@@ -673,6 +649,8 @@ export function ConfiguracoesView() {
             </Card>
           </div>
         </section>
+          </div>
+        </div>
       </div>
 
       {backupOpen && <BackupModal onClose={() => setBackupOpen(false)} />}
