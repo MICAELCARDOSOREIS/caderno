@@ -293,4 +293,126 @@ describe("F11 — integração do Chat", () => {
     expect(provider).toHaveBeenCalledTimes(2);
     expect(JSON.parse(provider.mock.calls[1][1].body).model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
   });
+
+  it("retorna o guia curado de IA diretamente sem consultar o provedor externo", async () => {
+    vi.stubEnv("NVIDIA_API_KEY", "");
+    const res = await POST(request("user", "O que é inteligência artificial?"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.content).toContain("OCDE");
+    expect(body.content).toContain("https://doi.org/10.1093/qje/qjae044");
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("consulta resumos na Crossref, remove URLs inventadas pela IA e formata referências", async () => {
+    provider
+      .mockResolvedValueOnce(
+        Response.json({
+          message: {
+            items: [
+              {
+                title: ["Generative AI Productivity in Support Teams"],
+                abstract: "<p>This empirical study evaluates generative AI productivity across customer support workers with detailed metrics and outcomes over twelve months of deployment.</p>",
+                DOI: "10.1093/qje/qjae044",
+                "container-title": ["Quarterly Journal of Economics"],
+                published: { "date-parts": [[2025]] },
+              },
+              {
+                title: ["Retracted: Generative AI Productivity Study"],
+                abstract: "This study about generative AI productivity was later retracted due to data fabrication issues across all participating teams and control groups.",
+                DOI: "10.1000/retracted",
+              },
+            ],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  content: "O estudo avaliou suporte [1] e inventou [9] além de https://site-falso.test.",
+                  actions: [],
+                }),
+              },
+            },
+          ],
+        }),
+      );
+
+    const req = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        research: "generative AI productivity",
+        messages: [{ role: "user", content: "O que os estudos mostram?" }],
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.content).toContain("[1]");
+    expect(body.content).not.toContain("[9]");
+    expect(body.content).not.toContain("site-falso.test");
+    expect(body.content).toContain("## Resumos localizados na Crossref");
+    expect(body.content).toContain("https://doi.org/10.1093/qje/qjae044");
+    expect(body.content).not.toContain("retracted");
+  });
+
+  it("devolve resumos da Crossref formatados mesmo quando o chat está em modo local ou sem chave", async () => {
+    vi.stubEnv("NVIDIA_API_KEY", "");
+    provider.mockResolvedValueOnce(
+      Response.json({
+        message: {
+          items: [
+            {
+              title: ["Generative AI Productivity"],
+              abstract: "Empirical evaluation of generative AI productivity measuring task resolution rates, response times, and quality outcomes across customer support teams in production.",
+              DOI: "10.1093/qje/qjae044",
+            },
+          ],
+        },
+      }),
+    );
+
+    const req = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-caderno-model": "local" },
+      body: JSON.stringify({
+        research: "generative AI productivity",
+        messages: [{ role: "user", content: "Resuma os achados" }],
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.content).toContain("## Resumos encontrados na Crossref\n\n");
+    expect(body.content).not.toContain("\\n");
+    expect(body.content).toContain("https://doi.org/10.1093/qje/qjae044");
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejeita research curto demais ou contexto acima do limite", async () => {
+    const shortResearch = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        research: "ai",
+        messages: [{ role: "user", content: "Pesquise" }],
+      }),
+    });
+    expect((await POST(shortResearch)).status).toBe(400);
+
+    const hugeContext = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        context: "a".repeat(6001),
+        messages: [{ role: "user", content: "Consulte" }],
+      }),
+    });
+    expect((await POST(hugeContext)).status).toBe(400);
+    expect(provider).not.toHaveBeenCalled();
+  });
 });

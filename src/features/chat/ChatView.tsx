@@ -10,6 +10,7 @@ import { getTodayISO } from "@/shared/lib/date";
 import type { ChatMessage } from "@/shared/types/domain";
 import { chatLimit, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
 import styles from "./chat.module.css";
+import { ProjectContext, Listen } from "./Context";
 import { Dictation } from "./Dictation";
 import { ChatMessageList } from "./ChatMessageList";
 import { ConversationSidebar } from "./ConversationSidebar";
@@ -26,6 +27,10 @@ import {
 import { downloadConversationPdf } from "@/shared/lib/pdf-generator";
 
 const SLASH_COMMANDS = [
+  { cmd: "/mapa", label: "Mapa mental", template: "Crie um mapa mental mostrando as relações entre os conceitos de " },
+  { cmd: "/semana", label: "Organizar estudos", template: "Organize minha semana de estudos nos horários livres. Proponha tarefas com datas e horários para eu aprovar. Matérias e disponibilidade: " },
+  { cmd: "/ritmo", label: "Analisar hábitos", template: "Analise os registros dos últimos sete dias por hábito. Considere a frequência de cada um e sugira um ajuste realista." },
+  { cmd: "/leitura", label: "Conversar com documento", template: "Resuma o trecho do documento selecionado. Destaque os argumentos e diga quais pontos o trecho não esclarece." },
   { cmd: "/plano", label: "Plano de 7 dias", template: "Monte um plano de 7 dias com sessões diárias às 19:00 para " },
   { cmd: "/doc", label: "Documento / Relatório", template: "Escreva um documento bem estruturado (com títulos ##, resumo executivo e tabela se útil) sobre " },
   { cmd: "/slides", label: "Criar slides", template: "Crie um roteiro estruturado em slides (com títulos ## Slide 1: ...) sobre " },
@@ -77,6 +82,8 @@ export function ChatView() {
   const [documentId, setDocumentId] = useState("");
   const documents = state.library.filter(i => !i.trashed && !i.archived && i.content?.trim());
   const selected = documents.find(i => i.id === documentId);
+  const [research,setResearch]=useState<string|null>(null);
+  const [context,setContext]=useState("");
   const [memory, setMemory] = useState("");
   const [includeDay, setIncludeDay] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
@@ -155,7 +162,7 @@ export function ChatView() {
       if (!state.conversations.some(c => c.id === id)) return;
       setHelp(false);
       setSelectedId(id);
-      setMemory(""); setIncludeDay(false);
+      setResearch(null); setContext(""); setMemory(""); setIncludeDay(false);
       setFuture(false);
       setDocumentId("");
       sessionStorage.removeItem(key);
@@ -172,7 +179,7 @@ export function ChatView() {
   function selectConversation(id: string) {
     setDocumentId("");
     setFuture(false);
-    setMemory(""); setIncludeDay(false);
+    setResearch(null); setContext(""); setMemory(""); setIncludeDay(false);
     setSelectedId(id);
   }
 
@@ -235,13 +242,14 @@ export function ChatView() {
     const attachmentBlock = attachments.map((a) => a.content).join("\n");
     const combined = [rawText.trim(), attachmentBlock].filter(Boolean).join("\n\n");
     const content = combined.slice(0, 2000);
-    if (!content) return;
+    if (!content || (research!==null && research.trim().length<3)) return;
     if (blocked) {
       setDraft(rawText.trim());
       return;
     }
 
     setDocumentId("");
+    setResearch(null); setContext("");
     setFuture(false);
     let targetId = activeConversation?.id;
     if (!targetId) {
@@ -275,8 +283,8 @@ export function ChatView() {
           ...(includeDay ? { "X-Caderno-Context": future ? "agenda" : "today" } : {}),
           ...(selected ? { "X-Caderno-Document": encodeURIComponent(selected.id) } : {}),
         },
-        body: JSON.stringify(memory
-          ? { memory, messages: [...history, { role:"user", content }] }
+        body: JSON.stringify(memory || context || research?.trim()
+          ? { ...(research?.trim() ? {research:research.trim()} : {}), ...(context ? {context} : {}), memory, messages: [...history, { role:"user", content }] }
           : [...history, { role: "user", content }]),
         signal: AbortSignal.timeout(50000),
       });
@@ -442,7 +450,7 @@ export function ChatView() {
                     setRemoteModel(key);
                     saveChatModel(key);
                   }
-                  setMemory(""); setIncludeDay(false); setFuture(false); setDocumentId("");
+                  setResearch(null); setContext(""); setMemory(""); setIncludeDay(false); setFuture(false); setDocumentId("");
                   setHistoryOpen(false);
                 }} />
               {!help && <span title={`Limite compartilhado de ${chatLimit} pedidos/min`}
@@ -456,6 +464,10 @@ export function ChatView() {
                   onChange={event => { setIncludeDay(event.target.checked); setFuture(false); }} className="size-3.5 accent-white" />
                 <span>Usar meu dia</span>
               </label>
+              <button type="button" className="min-h-9 rounded-lg border border-[var(--surface-dark-border)] px-3 text-xs" aria-pressed={research!==null}
+                onClick={()=>setResearch(research===null?"":null)}>{research===null?"Buscar estudos":"Cancelar busca"}</button>
+              <ProjectContext value={context} select={setContext}/>
+              <Listen key={activeConversation?.id} text={activeConversation?.messages.findLast(m=>m.sender==="assistant")?.content??""}/>
               <Memory value={memory} select={setMemory} />
               {includeDay && <label className="flex min-h-9 items-center gap-2 text-xs">
                 <input type="checkbox" checked={future} onChange={e => setFuture(e.target.checked)} />
@@ -506,14 +518,7 @@ export function ChatView() {
                 </div>
               )}
             </div>}
-            {selected && <p role="status" className="w-full break-words text-xs text-[var(--text-dark-secondary)]">
-              A próxima mensagem envia ao provedor de IA o título e os primeiros {Math.min(6000, selected.content!.length)} caracteres de “{selected.title}”.
-            </p>}
-            {includeDay && (
-              <p className="w-full text-[11px] text-[var(--text-dark-secondary)]">
-                Envia ao provedor de IA {future ? "até 30 tarefas de hoje em diante" : "tarefas de hoje"}, hábitos, metas ativas e foco.
-              </p>
-            )}
+
           </div>
           <LocalHelp key={state.user.email} active={help} />
           {!help && <>
@@ -627,6 +632,22 @@ export function ChatView() {
                 aria-label="Selecionar arquivos"
               />
 
+            {selected && <p role="status" className="w-full break-words text-xs text-[var(--text-dark-secondary)]">
+              A próxima mensagem envia ao provedor de IA o título e os primeiros {Math.min(6000, selected.content!.length)} caracteres de “{selected.title}”.
+            </p>}
+            {includeDay && (
+              <p className="w-full text-[11px] text-[var(--text-dark-secondary)]">
+                Envia ao provedor de IA {future ? "até 30 tarefas de hoje em diante" : "tarefas de hoje"}, hábitos com totais de 7 dias, metas ativas e foco.
+              </p>
+            )}
+            {research!==null&&<label className="mb-2 grid gap-1 text-xs">
+              Termos para buscar na Crossref
+              <input type="search" maxLength={160} placeholder="Ex.: generative AI productivity" value={research}
+                onChange={e=>setResearch(e.target.value)} className="min-h-10 rounded-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3"/>
+              Só os termos acima vão à Crossref. Escreva a pergunta abaixo. A IA receberá os resumos disponíveis neste envio.
+            </label>}
+            {context && <p className="text-xs break-words">Próximo envio · {context.split("\n")[0]} ({context.length} caracteres)</p>}
+            {memory && <p className="text-xs text-[var(--text-dark-secondary)]">Memória incluída no envio.</p>}
               {draft.startsWith("/") && !draft.includes(" ") && (
                 <div
                   role="listbox"
@@ -643,6 +664,10 @@ export function ChatView() {
                       aria-selected={false}
                       onClick={() => {
                         setDraft(item.template);
+                        if (item.cmd === "/semana" || item.cmd === "/ritmo") {
+                          setIncludeDay(true);
+                          setFuture(item.cmd === "/semana");
+                        }
                         inputRef.current?.focus();
                       }}
                       className="inline-flex items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] px-3 py-1 text-xs text-[var(--text-dark-primary)] transition-colors hover:border-white/40 cursor-pointer"
@@ -729,7 +754,7 @@ export function ChatView() {
                 <button
                   type="submit"
                   aria-label="Enviar mensagem"
-                  disabled={blocked || (!draft.trim() && attachments.length === 0)}
+                  disabled={blocked || (research!==null && research.trim().length<3) || (!draft.trim() && attachments.length === 0)}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
                   <ArrowUp className="h-4 w-4" aria-hidden="true" />
