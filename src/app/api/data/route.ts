@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
-import { db, getSession, validMutation } from "@/shared/server/session";
-import { encryptAtRest } from "@/shared/server/crypto";
+import { getSession, validMutation } from "@/shared/server/session";
+import { saveVersion } from "@/shared/server/history";
 
 export async function PUT(request: NextRequest) {
   if (!validMutation(request)) return new Response(null, { status: 403 });
@@ -22,9 +22,9 @@ export async function PUT(request: NextRequest) {
   if (!Number.isSafeInteger(payload.revision) || !state.focus || typeof state.focus !== "object" ||
       lists.some(key => !Array.isArray(state[key]))) return new Response(null, { status: 400 });
 
-  const result = db().prepare(
-    "UPDATE users SET data = ?, revision = revision + 1 WHERE id = ? AND revision = ?"
-  ).run(encryptAtRest(JSON.stringify(state)), account.id, payload.revision);
-  if (!result.changes) return new Response(null, { status: 409 });
+  if (lists.some(key => state[key].some((item: { id?: unknown }) => typeof item?.id !== "string"))) {
+    return new Response(null, { status: 400 });
+  }
+  if (!saveVersion(account, state, payload.revision)) return new Response(null, { status: 409 });
   return Response.json({ revision: payload.revision + 1 });
 }

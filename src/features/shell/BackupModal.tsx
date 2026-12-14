@@ -18,6 +18,7 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
     setError("");
     const payload = {
       version: 1,
+      links: state.links,
       exportedAt: new Date().toISOString(),
       tasks: state.tasks,
       habits: state.habits,

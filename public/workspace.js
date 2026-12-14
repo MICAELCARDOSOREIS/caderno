@@ -93,9 +93,10 @@ function show() {
   const list = el("items");
   list.replaceChildren(button("Adicionar", () => edit(kind)));
   for (const item of snapshot.state[kind]) {
-    if (kind === "library" && (item.trashed || item.truncated || item.type === "Link" ||
+    if (kind === "library" && (item.studio || item.trashed || item.truncated || item.type === "Link" ||
       /\.pdf$/i.test(item.fileName || "") || (item.fileId && item.content === undefined))) continue;
-    list.append(button((item.time ? item.date + " · " + item.time + " · " : "") + item.title, () => edit(kind,item)));
+    const changed = Array.isArray(pending) && pending.includes(kind + ":" + item.id);
+    list.append(button((item.time ? item.date + " · " + item.time + " · " : "") + item.title + (changed ? " · Pendente" : ""), () => edit(kind,item)));
   }
 }
 function edit(kind, item) {
@@ -107,6 +108,7 @@ function edit(kind, item) {
   const data = item ? structuredClone(item) : Object.assign({id:crypto.randomUUID()}, {
     tasks:{category:"personal",subtitle:"",date:today(),time:"09:00",completed:false},
     habits:{frequency:"Diário",description:"",dates:[],completedToday:false},
+    ideas:{category:"personal",content:"",draft:true,pinned:false,dateLabel:today()},
     goals:{description:"",badgeLabel:"Projeto",role:"work",current:0,target:1,unitLabel:"itens"},
     library:{type:"Documento",addedLabel:today(),subtitle:"",content:""},
   }[kind]);
@@ -129,6 +131,8 @@ function edit(kind, item) {
   } else if (kind === "habits") {
     data.completedToday = data.dates?.includes(today()) ?? data.completedToday;
     field("description","Descrição","textarea"); field("completedToday","Feito hoje","checkbox");
+  } else if (kind === "ideas") {
+    field("content","Anotação","textarea"); field("draft","Rascunho","checkbox"); field("pinned","Fixada","checkbox");
   } else if (kind === "goals") {
     field("current","Progresso","number"); field("target","Objetivo","number"); field("unitLabel","Unidade"); field("description","Descrição","textarea");
   } else field("content","Conteúdo Markdown","textarea");
@@ -148,7 +152,8 @@ function edit(kind, item) {
       if (item) next.state[kind] = next.state[kind].map(row => row.id === data.id ? data : row);
       else next.state[kind].push(data);
       if (enc.encode(JSON.stringify(next)).length > 5000000) throw Error("O limite da conta é 5 MB.");
-      await persist(next,true);
+      const changes = Array.isArray(pending) ? pending : [];
+      await persist(next,[...new Set([...changes, kind + ":" + data.id])]);
       show();
       message("Salvo neste dispositivo. Sincronização pendente.");
     });
@@ -167,7 +172,7 @@ el("sync").onclick = () => run(async () => {
   const remote = await session();
   if (remote.state.user.email !== snapshot.state.user.email) throw Error("Entre na mesma conta usada para criar a cópia.");
   if (pending) {
-    const conflict = "O servidor mudou. A cópia local foi mantida. Confira as duas versões antes de copiar as edições manualmente.";
+    const conflict = "O servidor mudou. A cópia local foi mantida. Abra o painel em outra aba e copie os itens pendentes antes de apagar a cópia local.";
     if (remote.revision !== snapshot.revision) throw Error(conflict);
     const response = await fetch("/api/data",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(snapshot)});
     if (!response.ok) throw Error(response.status === 409 ? conflict : "O servidor não aceitou os dados. A cópia local foi mantida.");

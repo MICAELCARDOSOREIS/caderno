@@ -40,12 +40,19 @@ export function toggleTaskInState(
 
   if (
     nextCompleted &&
-    (target.recurrence === "daily" || target.recurrence === "weekly")
+    (target.recurrence === "daily" || target.recurrence === "weekly" || target.recurrence === "monthly")
   ) {
-    const nextDate = addDaysISO(
+    let nextDate = addDaysISO(
       target.date,
       target.recurrence === "daily" ? 1 : 7
     );
+    const monthDay = target.monthDay ?? Number(target.date.slice(-2));
+    if (target.recurrence === "monthly") {
+      const end = new Date(target.date + "T12:00:00Z");
+      end.setUTCMonth(end.getUTCMonth() + 2, 0);
+      end.setUTCDate(Math.min(monthDay, end.getUTCDate()));
+      nextDate = end.toISOString().slice(0,10);
+    }
     const alreadyExists = updated.some(
       (t) =>
         t.date === nextDate &&
@@ -57,6 +64,8 @@ export function toggleTaskInState(
         ...target,
         id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         date: nextDate,
+        monthDay: target.recurrence === "monthly" ? monthDay : undefined,
+        inProgress: false,
         completed: false,
         subtasks: target.subtasks?.map((s) => ({ ...s, completed: false })),
       });

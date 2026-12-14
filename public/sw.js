@@ -1,4 +1,4 @@
-const cacheName = "caderno-offline-v3";
+const cacheName = "caderno-offline-v6";
 const files = ["/offline.html", "/offline.js", "/workspace.js", "/manifest.webmanifest", "/caderno-192.png", "/caderno-512.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)));

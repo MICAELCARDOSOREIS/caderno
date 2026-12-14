@@ -20,7 +20,7 @@ export interface TaskSubtask {
   completed: boolean;
 }
 
-export type TaskRecurrence = "none" | "daily" | "weekly";
+export type TaskRecurrence = "none" | "daily" | "weekly" | "monthly";
 
 export interface AgendaTask {
   id: string;
@@ -32,6 +32,8 @@ export interface AgendaTask {
   completed: boolean;
   urgent?: boolean;
   recurrence?: TaskRecurrence;
+  monthDay?: number;
+  inProgress?: boolean;
   subtasks?: TaskSubtask[];
   goalId?: string;
   spaceId?: string;
@@ -99,6 +101,7 @@ export interface StickyNoteItem {
 }
 
 export interface LibraryItem {
+  studio?: import("../lib/studio").Diagram | import("../lib/studio").Sheet;
   related?: string[];
   versions?: { savedAt: number; title: string; content: string }[];
   bookmarks?: number[];
@@ -172,6 +175,7 @@ export interface ChatConversation {
 }
 
 export interface CadernoState {
+  links?: { from:string; to:string }[];
   user: UserProfile;
   tasks: AgendaTask[];
   focus: FocusSessionState;

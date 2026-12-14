@@ -59,6 +59,7 @@ export interface CadernoContextValue {
   state: CadernoState;
   hydrated: boolean;
   syncStatus: SyncStatus;
+  refreshBookmark: (id: string, page: number, marked: boolean) => Promise<number[]>;
   revertUnsaved: () => void;
   actionCue: ActionCue | null;
   triggerActionCue: (cue: Omit<ActionCue, "id">) => void;
@@ -90,7 +91,8 @@ export interface CadernoContextValue {
   incrementGoal: (goalId: string) => void;
   updateGoal: (goalId: string, patch: Partial<Omit<GoalItem, "id">>) => void;
   deleteGoal: (goalId: string) => void;
-  addLibraryItem: (input: Omit<LibraryItem, "id" | "addedLabel">) => void;
+  addLibraryItem: (input: Omit<LibraryItem, "id" | "addedLabel">) => string;
+  toggleLink: (from:string,to:string) => void;
   updateLibraryItem: (itemId: string, patch: Partial<Omit<LibraryItem, "id">>) => void;
   deleteLibraryItem: (itemId: string) => void;
   addSpace: (name: string, icon: SpaceIconName) => CustomSpace;
@@ -136,7 +138,15 @@ export function CadernoProvider({ children, initialState }: {
   const channel = useRef<BroadcastChannel | null>(null);
   const savedTimer = useRef<number | null>(null);
 
+  const [removed, setRemoved] = useState<{ label: string; undo: (s: CadernoState) => CadernoState }[]>([]);
+  useEffect(() => {
+    if (!removed.length) return;
+    const timer = window.setTimeout(() => setRemoved([]), 15000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
+
   const restore = useCallback((snapshot: Snapshot) => {
+    setRemoved([]);
     current.current = snapshot;
     setState(snapshot.state);
     setHydrated(true);
@@ -145,7 +155,27 @@ export function CadernoProvider({ children, initialState }: {
     setSyncStatus("idle");
   }, []);
 
+  // A aba de origem pode ter avançado a revisão antes de fechar.
+  const refreshBookmark = useCallback(async (id: string, page: number, marked: boolean) => {
+    const session = current.current;
+    const response = await fetch("/api/session", { cache: "no-store" });
+    if (!response.ok) throw new Error();
+    const snapshot: Snapshot = await response.json();
+    const item = snapshot.state.library.find(entry => entry.id === id && !entry.trashed);
+    if (current.current !== session || session.state !== state || session.revision > snapshot.revision ||
+        snapshot.state.user.email !== state.user.email || !item?.pages || page > item.pages) throw new Error();
+    const pages = new Set(item.bookmarks);
+    if (marked) pages.add(page);
+    else pages.delete(page);
+    const bookmarks = [...pages].sort((a,b) => a-b);
+    current.current = snapshot;
+    setState({ ...snapshot.state, library: snapshot.state.library.map(entry =>
+      entry === item ? { ...entry, bookmarks } : entry) });
+    return bookmarks;
+  }, [state]);
+
   const revertUnsaved = useCallback(() => {
+    setRemoved([]);
     setState(current.current.state);
     setSaveError("");
     setSyncStatus("idle");
@@ -322,12 +352,27 @@ export function CadernoProvider({ children, initialState }: {
     }));
   }, []);
 
+  function reinsert<T extends { id: string }>(list: T[], item: T, index: number) {
+    if (list.some(entry => entry.id === item.id)) return list;
+    const next = list.slice();
+    next.splice(index, 0, item);
+    return next;
+  }
+
   const deleteTask = useCallback((taskId: string) => {
+    const list = state.tasks;
+    const index = list.findIndex(entry => entry.id === taskId);
+    const item = list[index];
+    if (!item) return;
+    setRemoved(stack => [...stack, {
+      label: "Tarefa excluída",
+      undo: prev => ({ ...prev, tasks: reinsert(prev.tasks, item, index) }),
+    }]);
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.filter((t) => t.id !== taskId),
     }));
-  }, []);
+  }, [state.tasks]);
 
   const addTaskSubtask = useCallback((taskId: string, title: string) => {
     const trimmed = title.trim();
@@ -365,6 +410,18 @@ export function CadernoProvider({ children, initialState }: {
   }, []);
 
   const deleteTaskSubtask = useCallback((taskId: string, subtaskId: string) => {
+    const list = state.tasks.find(t => t.id === taskId)?.subtasks ?? [];
+    const index = list.findIndex(entry => entry.id === subtaskId);
+    const item = list[index];
+    if (!item) return;
+    setRemoved(stack => [...stack, {
+      label: "Subtarefa excluída",
+      undo: prev => ({
+        ...prev,
+        tasks: prev.tasks.map(t => t.id === taskId
+          ? { ...t, subtasks: reinsert(t.subtasks ?? [], item, index) } : t),
+      }),
+    }]);
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.map((t) =>
@@ -373,7 +430,7 @@ export function CadernoProvider({ children, initialState }: {
           : t
       ),
     }));
-  }, []);
+  }, [state.tasks]);
 
   const updateFocusPriority = useCallback(
     (priorityTitle: string, priorityDescription: string, goalId?: string) => {
@@ -434,11 +491,19 @@ export function CadernoProvider({ children, initialState }: {
   }, []);
 
   const deleteHabit = useCallback((habitId: string) => {
+    const list = state.habits;
+    const index = list.findIndex(entry => entry.id === habitId);
+    const item = list[index];
+    if (!item) return;
+    setRemoved(stack => [...stack, {
+      label: "Hábito excluído",
+      undo: prev => ({ ...prev, habits: reinsert(prev.habits, item, index) }),
+    }]);
     setState((prev) => ({
       ...prev,
       habits: prev.habits.filter((h) => h.id !== habitId),
     }));
-  }, []);
+  }, [state.habits]);
 
   const addIdea = useCallback(
     (input: Omit<IdeaItem, "id" | "dateLabel">) => {
@@ -477,11 +542,19 @@ export function CadernoProvider({ children, initialState }: {
   );
 
   const deleteIdea = useCallback((ideaId: string) => {
+    const list = state.ideas;
+    const index = list.findIndex(entry => entry.id === ideaId);
+    const item = list[index];
+    if (!item) return;
+    setRemoved(stack => [...stack, {
+      label: "Ideia excluída",
+      undo: prev => ({ ...prev, ideas: reinsert(prev.ideas, item, index) }),
+    }]);
     setState((prev) => ({
       ...prev,
       ideas: prev.ideas.filter((i) => i.id !== ideaId),
     }));
-  }, []);
+  }, [state.ideas]);
 
   const addGoal = useCallback((input: Omit<GoalItem, "id">) => {
     const newGoal: GoalItem = {
@@ -522,11 +595,28 @@ export function CadernoProvider({ children, initialState }: {
   }, []);
 
   const deleteGoal = useCallback((goalId: string) => {
+    const list = state.goals;
+    const index = list.findIndex(entry => entry.id === goalId);
+    const item = list[index];
+    if (!item) return;
+    setRemoved(stack => [...stack, {
+      label: "Meta excluída",
+      undo: prev => ({ ...prev, goals: reinsert(prev.goals, item, index) }),
+    }]);
     setState((prev) => ({
       ...prev,
       goals: prev.goals.filter((g) => g.id !== goalId),
     }));
-  }, []);
+  }, [state.goals]);
+
+  const toggleLink = useCallback((from:string,to:string) => {
+    if (from===to) return;
+    setState(prev => {
+      const links = prev.links ?? [];
+      const kept = links.filter(l => !(l.from===from && l.to===to || l.from===to && l.to===from));
+      return {...prev,links:kept.length===links.length ? [...links,{from,to}] : kept};
+    });
+  },[]);
 
   const addLibraryItem = useCallback(
     (input: Omit<LibraryItem, "id" | "addedLabel">) => {
@@ -539,6 +629,7 @@ export function CadernoProvider({ children, initialState }: {
         ...prev,
         library: [newItem, ...prev.library],
       }));
+      return newItem.id;
     },
     []
   );
@@ -580,8 +671,10 @@ export function CadernoProvider({ children, initialState }: {
   }, []);
 
   const importBackup = useCallback((backup: Omit<CadernoState, "user">) => {
+    setRemoved([]);
     setState((prev) => ({
       ...prev,
+      links: backup.links,
       tasks: backup.tasks,
       habits: backup.habits,
       ideas: backup.ideas,
@@ -764,6 +857,7 @@ export function CadernoProvider({ children, initialState }: {
       },
       hydrated,
       syncStatus,
+      refreshBookmark,
       revertUnsaved,
       actionCue,
       triggerActionCue,
@@ -795,6 +889,7 @@ export function CadernoProvider({ children, initialState }: {
       incrementGoal,
       updateGoal,
       deleteGoal,
+      toggleLink,
       addLibraryItem,
       updateLibraryItem,
       deleteLibraryItem,
@@ -813,6 +908,7 @@ export function CadernoProvider({ children, initialState }: {
       state,
       hydrated,
       syncStatus,
+      refreshBookmark,
       revertUnsaved,
       actionCue,
       triggerActionCue,
@@ -844,6 +940,7 @@ export function CadernoProvider({ children, initialState }: {
       incrementGoal,
       updateGoal,
       deleteGoal,
+      toggleLink,
       addLibraryItem,
       updateLibraryItem,
       deleteLibraryItem,
@@ -874,7 +971,16 @@ export function CadernoProvider({ children, initialState }: {
           <button type="button" className="underline cursor-pointer" onClick={revertUnsaved}>Desfazer</button>
         </p>
       )}
-      <FocusClock key={JSON.stringify([state.user.email, state.user.authenticated, state.focus.durationMinutes])} minutes={state.focus.durationMinutes}>{children}</FocusClock>
+      {!saveError && removed.length > 0 && (
+        <div className="fixed inset-x-3 bottom-5 z-50 mx-auto flex w-fit max-w-[90vw] items-center gap-4 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] px-4 text-sm text-[var(--text-dark-primary)] shadow-lg">
+          <span role="status">{removed.at(-1)?.label}</span>
+          <button type="button" className="min-h-11 cursor-pointer underline" onClick={() => {
+            setState(removed[removed.length - 1].undo);
+            setRemoved(stack => stack.slice(0, -1));
+          }}>Desfazer</button>
+        </div>
+      )}
+      <FocusClock account={state.user.authenticated ? state.user.email : undefined} key={JSON.stringify([state.user.email, state.user.authenticated, state.focus.durationMinutes])} minutes={state.focus.durationMinutes}>{children}</FocusClock>
     </CadernoContext.Provider>
   );
 }

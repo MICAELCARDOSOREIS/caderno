@@ -119,3 +119,9 @@ describe("caderno-mutations", () => {
     expect(nextState.tasks.find((t) => t.id === "t2")?.date).toBe("2026-12-12");
   });
 });
+it("preserva o dia de origem ao passar por fevereiro", () => {
+  const task = {...INITIAL_CADERNO_STATE.tasks[0],date:"2028-01-31",completed:false,recurrence:"monthly" as const};
+  const feb = toggleTaskInState({...INITIAL_CADERNO_STATE,tasks:[task]},task.id);
+  const second = feb.tasks.find(t => t.date === "2028-02-29")!;
+  expect(toggleTaskInState(feb,second.id).tasks.some(t => t.date === "2028-03-31")).toBe(true);
+});

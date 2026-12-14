@@ -24,6 +24,8 @@ export function db() {
       id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
       salt TEXT NOT NULL, hash BLOB NOT NULL, data TEXT, revision INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS versions (owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, revision INTEGER NOT NULL, saved INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner,revision));
+    CREATE TABLE IF NOT EXISTS recycled (owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, item TEXT NOT NULL, saved INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(owner,kind,item));
     CREATE TABLE IF NOT EXISTS sessions (
       digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL
     );

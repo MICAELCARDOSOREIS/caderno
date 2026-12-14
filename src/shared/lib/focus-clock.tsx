@@ -11,11 +11,32 @@ export function formatTimerSeconds(totalSeconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-function useClock(durationMinutes: number) {
+function useClock(durationMinutes: number, account?: string) {
   const totalSeconds = durationMinutes * 60;
-  const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
-  const [paused, setPaused] = useState(false);
-  const [deadline, setDeadline] = useState<number | null>(null);
+  const key = account ? "caderno:foco:" + account : "";
+  const [initial] = useState(() => {
+    const idle = { remaining: totalSeconds, end: null as number | null };
+    if (!key) return idle;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (saved?.duration !== totalSeconds) return idle;
+      const end = saved.end;
+      const remaining = end === null ? saved.remaining : Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (end !== null && !Number.isSafeInteger(end)) return idle;
+      if (!Number.isInteger(remaining) || remaining < 0 || remaining > totalSeconds) return idle;
+      return { remaining, end: remaining ? end as number | null : null };
+    } catch { return idle; }
+  });
+  const [secondsLeft, setSecondsLeft] = useState(initial.remaining);
+  const [paused, setPaused] = useState(initial.end === null && initial.remaining < totalSeconds && initial.remaining > 0);
+  const [deadline, setDeadline] = useState<number | null>(initial.end);
+  const remaining = deadline === null ? secondsLeft : null;
+  useEffect(() => {
+    if (!key) return;
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ duration: totalSeconds, end: deadline, remaining }));
+    } catch { /* O contador continua em memória se o navegador bloquear o armazenamento. */ }
+  }, [deadline, remaining, key, totalSeconds]);
   const status: FocusTimerStatus = secondsLeft === 0 ? "completed"
     : deadline !== null ? "running" : paused ? "paused" : "idle";
 
@@ -70,8 +91,8 @@ function useClock(durationMinutes: number) {
 
 const TimerContext = createContext<ReturnType<typeof useClock> | null>(null);
 
-export function FocusClock({ minutes, children }: { minutes: number; children: React.ReactNode }) {
-  const clock = useClock(minutes);
+export function FocusClock({ minutes, account, children }: { account?: string; minutes: number; children: React.ReactNode }) {
+  const clock = useClock(minutes, account);
   return <TimerContext.Provider value={clock}>{children}</TimerContext.Provider>;
 }
 

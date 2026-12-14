@@ -1,3 +1,4 @@
+import { diagramSchema, pageSchema, graphLink } from "@/shared/lib/studio";
 import { z } from "zod";
 import { actionSchema } from "@/shared/lib/assistant-actions";
 import { readingStates } from "@/shared/types/domain";
@@ -15,9 +16,11 @@ const link = text.regex(/^https?:\/\//i);
 
 export const backupSchema = z.object({
   version: z.literal(1),
+  links:z.array(graphLink).optional(),
   tasks: z.array(z.object({
     ...task, subtitle: text, category, date: z.iso.date(), time, goalId, spaceId,
-    urgent: flag.optional(), recurrence: z.enum(["none", "daily", "weekly"]).optional(),
+    urgent: flag.optional(), recurrence: z.enum(["none", "daily", "weekly", "monthly"]).optional(),
+    monthDay: number.int().min(1).max(31).optional(), inProgress: flag.optional(),
     subtasks: z.array(z.object(task)).optional(),
   })),
   habits: z.array(z.object({
@@ -34,6 +37,7 @@ export const backupSchema = z.object({
     notes: z.array(z.object({ id, text, completed: flag })).optional(),
   })),
   library: z.array(z.object({
+    studio:z.union([diagramSchema,pageSchema]).optional(),
     id, title: text, type: z.enum(["Livro", "Link", "Documento"]), subtitle: text, addedLabel: text, spaceId,
     url: link.optional(), cover: text.regex(/^https:\/\//i).optional(), fileId: text.regex(/^[a-f0-9]{64}$/).optional(),
     fileName: text.optional(), content: text.optional(), author: text.optional(), collection: text.optional(),
