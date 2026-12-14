@@ -1,4 +1,5 @@
 "use client";
+import { FilePlus2, Network, Paperclip } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useCaderno } from "../../lib/caderno-store";
 import { newDiagram, studioText, type Diagram, type Sheet } from "../../lib/studio";
@@ -9,7 +10,7 @@ import { MapEditor } from "./MapEditor";
 import styles from "./studio.module.css";
 
 type Draft={title:string;data:Diagram|Sheet};
-export function Studio({item,initial,onClose}:{item?:LibraryItem;initial?:Draft;onClose:()=>void}) {
+export function Studio({item,initial,onClose,boardId}:{boardId?:string;item?:LibraryItem;initial?:Draft;onClose:()=>void}) {
   const {state,addLibraryItem,updateLibraryItem,syncStatus}=useCaderno();
   const [draft,setDraft]=useState<Draft>(()=>initial ?? {title:item!.title,data:item!.studio!});
   const undo=useRef<Draft[]>([]);
@@ -28,7 +29,7 @@ export function Studio({item,initial,onClose}:{item?:LibraryItem;initial?:Draft;
       return false;
     }
     if(id.current) updateLibraryItem(id.current,data);
-    else id.current=addLibraryItem({...data,type:"Documento",subtitle:data.studio.kind==="map"?"Mapa mental":"Página em blocos"});
+    else id.current=addLibraryItem({...data,boardId,type:"Documento",subtitle:data.studio.kind==="map"?"Mapa mental":"Página em blocos"});
     saved.current=draft;
     setDirty(false);
     setMessage("");
@@ -69,18 +70,23 @@ export function Studio({item,initial,onClose}:{item?:LibraryItem;initial?:Draft;
     </div>
   </Modal>;
 }
-export function CreateStudio() {
+export function CreateStudio({ attach }: { attach: () => void }) {
   const [initial,start]=useState<Draft>();
   const [template,setTemplate]=useState("Em branco");
   return <>
-    <div className={styles.work}>
-      <div className={styles.tools}>
-        <button onClick={()=>start({title:"Novo mapa",data:newDiagram()})}>Criar mapa mental</button>
+    <div className={styles.create}>
+      <div>
+        <button onClick={()=>start({title:template==="Em branco"?"Nova página":template,data:newSheet(template)})}>
+          <FilePlus2 aria-hidden="true" /> Criar página
+        </button>
         <select aria-label="Modelo da página" value={template} onChange={e=>setTemplate(e.target.value)}>
           {["Em branco","Reunião","Estudo","Projeto"].map(t=><option key={t}>{t}</option>)}
         </select>
-        <button onClick={()=>start({title:template==="Em branco"?"Nova página":template,data:newSheet(template)})}>Criar página</button>
       </div>
+      <button onClick={()=>start({title:"Novo mapa",data:newDiagram()})}>
+        <Network aria-hidden="true" /> Criar mapa mental
+      </button>
+      <button onClick={attach}><Paperclip aria-hidden="true" /> Adicionar arquivo ou link</button>
     </div>
     {initial&&<Studio initial={initial} onClose={()=>start(undefined)}/>}
   </>;

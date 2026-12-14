@@ -42,7 +42,15 @@ export function Transfer() {
         notify("Catálogo excede o espaço disponível.");
         return;
       }
-      fresh.reverse().forEach((i) => addLibraryItem(i));
+      // O catálogo recebe novos IDs na importação. Vincule cada cartão ao novo documento.
+      const ids = new Map<string, string>();
+      for (const { id, ...item } of fresh.reverse().filter(i => !i.boardId)) {
+        const created = addLibraryItem(item);
+        if (id) ids.set(id, created);
+      }
+      for (const item of fresh) {
+        if (item.boardId) addLibraryItem({ ...item, boardId: ids.get(item.boardId) });
+      }
       notify(
         "Importados: " +
           fresh.length +

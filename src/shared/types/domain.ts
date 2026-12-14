@@ -109,6 +109,9 @@ export interface ReviewCard {
 }
 
 export interface LibraryItem {
+  boardId?: string;
+  position?: { x: number; y: number };
+  sticky?: boolean;
   reviews?: ReviewCard[];
   studio?: import("../lib/studio").Diagram | import("../lib/studio").Sheet;
   related?: string[];

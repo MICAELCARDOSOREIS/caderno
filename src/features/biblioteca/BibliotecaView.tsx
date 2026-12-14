@@ -1,4 +1,5 @@
 "use client";
+import { LibraryBoard } from "./LibraryBoard";
 import { Knowledge } from "./Knowledge";
 import { CreateStudio, Studio } from "@/shared/ui/studio/Studio";
 import { Vault } from "./Vault";
@@ -12,6 +13,7 @@ import { Study } from "./Study";
 import { Transfer } from "./Transfer";
 import styles from "./library.module.css";
 import {
+  PanelsTopLeft,
   Ellipsis,
   SlidersHorizontal,
   Plus,
@@ -60,6 +62,7 @@ export function BibliotecaView() {
   const [collection, setCollection] = useState("");
   const [tag, setTag] = useState("");
   const [order, setOrder] = useState("Adicionados");
+  const [boardId, setBoardId] = useState("");
   const [grid, setGrid] = useState(false);
   const [checked, check] = useState<string[]>([]);
   const [optionsId, setOptionsId] = useState("");
@@ -73,6 +76,15 @@ export function BibliotecaView() {
   const readerUrl = useReaderLinks();
   const options = all.find(item => item.id === optionsId);
   const active = all.filter((i) => !i.archived && !i.trashed);
+  const roots = new Map(active.filter(item => !item.boardId).map(item => [item.id, item]));
+  const board = roots.get(boardId);
+  const children = new Map<string, LibraryItem[]>();
+  for (const item of active) {
+    if (!item.boardId || !roots.has(item.boardId)) continue;
+    const group = children.get(item.boardId) ?? [];
+    group.push(item);
+    children.set(item.boardId, group);
+  }
   const selectedItem = all.find((i) => i.id === selected && !i.trashed) ?? null;
   const trash = section === "Lixeira";
   const library = all
@@ -81,6 +93,7 @@ export function BibliotecaView() {
       if (i.trashed) return false;
       if (section === "Arquivados") return i.archived;
       if (i.archived) return false;
+      if (section === "Ativos" && !searchQuery.trim() && !collection && !tag && i.boardId && roots.has(i.boardId)) return false;
       if (section === "Favoritos") return i.favorite;
       if (section === "Recentes") return i.accessed;
       return section === "Ativos" || section === i.reading;
@@ -119,9 +132,25 @@ export function BibliotecaView() {
     setSelected(id);
     updateLibraryItem(id, { accessed: Date.now() });
   }
+  function navigate(id: string) {
+    const url = id ? "/biblioteca?quadro=" + encodeURIComponent(id) : "/biblioteca";
+    window.history.pushState(null, "", url);
+    setBoardId(id);
+    if (id) updateLibraryItem(id, { accessed: Date.now() });
+    document.querySelector("main")?.scrollIntoView?.();
+  }
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get("item");
-    if (id) setSelected(id);
+    function syncLocation() {
+      const params = new URLSearchParams(location.search);
+      setBoardId(params.get("quadro") || "");
+      setSelected(params.get("item") || "");
+      setEditing("");
+      setOptionsId("");
+      setAddModalOpen(false);
+    }
+    syncLocation();
+    window.addEventListener("popstate", syncLocation);
+    return () => window.removeEventListener("popstate", syncLocation);
   }, []);
   function reset() {
     setSection("Ativos");
@@ -146,26 +175,37 @@ export function BibliotecaView() {
 
   return (
     <AppShell
-      breadcrumb="Biblioteca"
+      breadcrumb={board ? "Biblioteca / " + board.title : "Biblioteca"}
       primaryAction={
         <Button variant="primary" onClick={() => setAddModalOpen(true)}>
           <Plus className="h-4 w-4" />
-          Adicionar item
+          {board ? "Adicionar ao quadro" : "Adicionar item"}
         </Button>
       }
     >
-      <div className="space-y-5">
-        <header>
-          <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-dark-primary)] sm:text-4xl">
-            Biblioteca
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--text-dark-secondary)] sm:text-base">
-            Encontre suas leituras, documentos e referências salvas.
-          </p>
+      {studio && <Studio item={studio} onClose={()=>setEditing("")}/>}
+      {board ? (
+        <LibraryBoard
+          key={board.id}
+          documentItem={board}
+          items={[board, ...(children.get(board.id) ?? [])]}
+          readerUrl={readerUrl}
+          open={open}
+          edit={setEditing}
+          options={setOptionsId}
+          add={() => setAddModalOpen(true)}
+          catalog={() => navigate("")}
+        />
+      ) : (
+      <div className={styles.catalog}>
+        <header className={styles.heading}>
+          <div>
+            <h1>Biblioteca</h1>
+            <p>Abra um documento para organizar notas, mapas e arquivos no quadro dele.</p>
+          </div>
+          <div className="flex flex-wrap gap-2"><Knowledge /><Vault /><Reviews /></div>
         </header>
-        <CreateStudio />
-        {studio && <Studio item={studio} onClose={()=>setEditing("")}/>}
-        <div className="flex flex-wrap gap-2"><Knowledge /><Vault /><Reviews /></div>
+        <CreateStudio attach={() => setAddModalOpen(true)} />
 
         {clear && reading.length > 0 && (
           <section>
@@ -203,16 +243,9 @@ export function BibliotecaView() {
             </div>
           </section>
         )}
-        <div className={all.length ? "grid grid-cols-1 items-start gap-4 xl:grid-cols-[200px_minmax(0,1fr)]" : ""}>
-          {/* Painel esquerdo: Tipos de material */}
-          <div hidden={!all.length} className="min-w-0 lg:pt-2">
-            <h2 className="mb-3 hidden xl:block px-2 text-sm font-medium text-[var(--text-dark-primary)]">
-              Tipos de material
-            </h2>
-            <nav
-              aria-label="Tipos de material"
-              className="grid grid-cols-2 gap-1 sm:grid-cols-4 xl:grid-cols-1"
-            >
+        <div className="space-y-4">
+          <div hidden={!all.length}>
+            <nav aria-label="Tipos de material" className={styles.types}>
               {FILTER_OPTIONS.map((option) => {
                 const isActive = activeFilter === option.key;
                 const count = counts[option.key];
@@ -223,22 +256,8 @@ export function BibliotecaView() {
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => { setActiveFilter(option.key); check([]); }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-xs sm:px-3 sm:text-sm transition-colors cursor-pointer ${
-                      isActive
-                        ? "bg-[#f5f5f5] font-medium text-[#111111]"
-                        : "text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)]"
-                    }`}
                   >
-                    <span>{option.label}</span>
-                    <span
-                      className={`inline-flex min-w-[1.5rem] items-center justify-center rounded-full px-2 py-0.5 text-xs tabular-nums ${
-                        isActive
-                          ? "bg-black/10 text-[#111111]"
-                          : "bg-[var(--surface-dark-elevated)] text-[var(--text-dark-secondary)]"
-                      }`}
-                    >
-                      {count}
-                    </span>
+                    {option.label} <span>{count}</span>
                   </button>
                 );
               })}
@@ -263,7 +282,7 @@ export function BibliotecaView() {
                 aria-label="Buscar na Biblioteca"
                 value={searchQuery}
                 onChange={(e) => { setSearchQuery(e.target.value); check([]); }}
-                placeholder="Buscar…"
+                placeholder="Buscar por título, autor, conteúdo ou etiqueta…"
                 className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] py-2.5 pl-11 pr-4 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-muted)] focus:border-white/30 focus:outline-none"
               />
             </div>
@@ -428,7 +447,11 @@ export function BibliotecaView() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredItems.map((item) => (
+                      {filteredItems.map((item) => {
+                        const parent = item.boardId && roots.get(item.boardId);
+                        const target = parent || (!item.boardId && item.type !== "Link" && !item.archived && !item.trashed && item);
+                        const count = children.get(item.id)?.length ?? 0;
+                        return (
                         <tr
                           key={item.id}
                           className="border-t border-[var(--surface-dark-border)] transition-colors hover:bg-[var(--surface-dark-elevated)]/40"
@@ -450,7 +473,7 @@ export function BibliotecaView() {
                               />
                             )}
                             <Badge role={TYPE_ROLE_MAP[item.type]}>
-                              {item.type}
+                              {item.sticky ? "Nota" : item.studio?.kind === "map" ? "Mapa mental" : item.studio ? "Página" : item.type}
                             </Badge>
                           </td>
                           <td className="py-4 px-4 align-middle [overflow-wrap:anywhere]">
@@ -463,7 +486,20 @@ export function BibliotecaView() {
                                 }}
                               />
                             )}
-                            {item.studio && !trash ? <button className="text-left font-medium underline" onClick={()=>setEditing(item.id)}>{item.title}</button> : readerLabel(item) && !trash ? (
+                            {target && !trash ? (
+                              <a
+                                href={"/biblioteca?quadro=" + encodeURIComponent(target.id)}
+                                title={"Abrir quadro de " + target.title}
+                                className={styles.documentTitle}
+                                onClick={event => {
+                                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                                  event.preventDefault();
+                                  navigate(target.id);
+                                }}
+                              >
+                                {item.title}
+                              </a>
+                            ) : item.studio && !trash ? <button className="text-left font-medium underline" onClick={()=>setEditing(item.id)}>{item.title}</button> : readerLabel(item) && !trash ? (
                               <a
                                 href={readerUrl(item)}
                                 target="_blank"
@@ -484,6 +520,8 @@ export function BibliotecaView() {
                             )}
                             <div className="text-xs text-[var(--text-dark-secondary)]">
                               {[
+                                parent && "Quadro de " + parent.title,
+                                count > 0 && (count === 1 ? "1 item no quadro" : count + " itens no quadro"),
                                 item.collection,
                                 item.reading,
                                 item.tags?.map((t) => "#" + t).join(" "),
@@ -529,6 +567,12 @@ export function BibliotecaView() {
                                   >
                                     <Star size={16} fill={item.favorite ? "currentColor" : "none"} />
                                   </button>
+                                  {target && (
+                                    <button className={styles.boardLink} onClick={() => navigate(target.id)}
+                                      aria-label={"Abrir quadro de " + target.title} title="Abrir quadro">
+                                      <PanelsTopLeft size={16} /> Quadro
+                                    </button>
+                                  )}
                                   {item.studio ? <Button size="sm" onClick={()=>setEditing(item.id)}>{item.studio.kind==="map"?"Editar mapa":"Editar página"}</Button> : readerLabel(item) ? (
                                     <a
                                       href={readerUrl(item)}
@@ -561,7 +605,8 @@ export function BibliotecaView() {
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -584,6 +629,7 @@ export function BibliotecaView() {
         </div>
       </div>
 
+      )}
       {options && (
         <Modal open title={options.title} onClose={() => setOptionsId("")}>
           <div className={styles.actions}>
@@ -600,12 +646,14 @@ export function BibliotecaView() {
               <Pin size={17} /> {options.pinned ? "Desafixar" : "Fixar no topo"}
             </button>
             <button onClick={() => {
+              if (options.id === board?.id) navigate("");
               updateLibraryItem(options.id, { archived: !options.archived });
               setOptionsId("");
             }}>
               <Archive size={17} /> {options.archived ? "Desarquivar" : "Arquivar"}
             </button>
             <button onClick={() => {
+              if (options.id === board?.id) navigate("");
               deleteLibraryItem(options.id);
               setUndo(options.id);
               setOptionsId("");
@@ -619,8 +667,8 @@ export function BibliotecaView() {
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
         onAdd={(input) => {
-          reset();
-          addLibraryItem(input);
+          if (!board) reset();
+          addLibraryItem({ ...input, boardId: board?.id });
         }}
       />
 

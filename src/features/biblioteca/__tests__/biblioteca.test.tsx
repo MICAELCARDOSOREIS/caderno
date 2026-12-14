@@ -25,6 +25,34 @@ describe("BibliotecaView (F9)", () => {
     window.localStorage.clear();
   });
 
+  it("abre no catálogo e mantém notas e conexões no quadro do documento escolhido", () => {
+    renderBiblioteca();
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    expect(screen.queryByRole("region", { name: /Quadro de/ })).toBeNull();
+    fireEvent.click(screen.getByText("Planilha Q4"));
+    const board = screen.getByRole("region", { name: "Quadro de Planilha Q4" });
+    expect(screen.queryByText("Proposta de arquitetura")).toBeNull();
+    click("Nova nota");
+    fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Reunião de equipe" } });
+    fireEvent.change(screen.getByLabelText("Texto da nota"), { target: { value: "Revisar prazos" } });
+    click("Salvar nota");
+    click("Conectar materiais");
+    fireEvent.click(within(board).getByText("Planilha Q4"));
+    fireEvent.click(screen.getByText("Reunião de equipe"));
+    expect(board.querySelectorAll("path[data-link]")).toHaveLength(1);
+    click("Catálogo");
+    expect(screen.queryByText("Reunião de equipe")).toBeNull();
+    expect(screen.getByText("1 item no quadro")).toBeInTheDocument();
+    click("Abrir quadro de Proposta de arquitetura");
+    expect(screen.queryByText("Revisar prazos")).toBeNull();
+    click("Catálogo");
+    click("Abrir quadro de Planilha Q4");
+    fireEvent.click(screen.getByText("Reunião de equipe"));
+    expect(screen.getByLabelText("Texto da nota")).toHaveValue("Revisar prazos");
+    click("Fechar modal");
+    click("Catálogo");
+  });
+
   it("renderiza cabeçalho, contadores por tipo e materiais salvos iniciais", () => {
     renderBiblioteca();
 
@@ -33,7 +61,7 @@ describe("BibliotecaView (F9)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Encontre suas leituras, documentos e referências salvas.",
+        "Abra um documento para organizar notas, mapas e arquivos no quadro dele.",
       ),
     ).toBeInTheDocument();
 
@@ -212,7 +240,7 @@ describe("Biblioteca pessoal", () => {
 
   it("retoma a leitura e pesquisa notas sem acentos", () => {
     renderBiblioteca();
-    fireEvent.click(screen.getByText("Planilha Q4"));
+    fireEvent.click(within(screen.getByText("Planilha Q4").closest("tr")!).getByText("Abrir →"));
     fireEvent.change(screen.getByLabelText("Anotações"), {
       target: { value: "Referência à avaliação anual" },
     });
@@ -226,7 +254,7 @@ describe("Biblioteca pessoal", () => {
       target: { value: "avaliacao" },
     });
     expect(screen.getByText("1 item")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Planilha Q4"));
+    fireEvent.click(within(screen.getByText("Planilha Q4").closest("tr")!).getByText("Abrir →"));
     expect(screen.getByLabelText("Porcentagem")).toHaveValue(1);
   });
 });
@@ -240,7 +268,7 @@ it("envia somente o material escolhido após confirmação e exibe o cartão", a
   stubGlobal("fetch", request);
   try {
     renderBiblioteca();
-    fireEvent.click(screen.getByText("Planilha Q4"));
+    fireEvent.click(within(screen.getByText("Planilha Q4").closest("tr")!).getByText("Abrir →"));
     fireEvent.click(screen.getByRole("button", { name: "Estudar com IA" }));
     fireEvent.change(screen.getByLabelText("Atividade"), {
       target: { value: "Flashcards" },

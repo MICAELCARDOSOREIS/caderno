@@ -41,6 +41,10 @@ export function percent(item: LibraryItem) {
 export const catalog = z
   .array(
     z.object({
+      id: z.string().min(1).optional(),
+      boardId: z.string().min(1).optional(),
+      sticky: z.boolean().optional(),
+      position: z.object({ x: z.number(), y: z.number() }).optional(),
       title: z.string().trim().min(1),
       studio:z.union([diagramSchema,pageSchema]).optional(),
       subtitle: z.string(),

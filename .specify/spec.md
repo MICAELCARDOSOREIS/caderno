@@ -76,7 +76,8 @@ O **Caderno.** é um organizador pessoal calmo e focado, projetado para reunir e
 - Vínculo opcional de tarefas, hábitos e sessões de foco com metas em andamento, avançando o progresso automaticamente ao concluir.
 
 ### RF-10 — Biblioteca (`/biblioteca`)
-- Painel lateral **Tipos de material** (`Todos`, `Documentos`, `Livros`, `Links`) com contadores dinâmicos.
+- Abrir no catálogo. O título do documento abre seu quadro, com o material original e os itens criados nele. Manter a leitura e a edição diretas por atalhos. Permitir criar e abrir materiais, mover cartões, ajustar zoom e conectar itens pelo grafo. Salvar notas e posições na conta e no backup. Manter lista, grade e filtros no Catálogo. Referência do cofre — brain/Regras de Engenharia.md. A busca não retornou orientação específica para o quadro.
+- Filtros **Tipos de material** (`Todos`, `Documentos`, `Livros`, `Links`) com contadores dinâmicos.
 - Busca por texto (`Buscar na Biblioteca`).
 - Tabela **Materiais salvos** com Tipo (badge colorido), Material + descrição, data `Adicionado` e botão `Abrir →`.
 - Adição de materiais via `+ Adicionar item`.

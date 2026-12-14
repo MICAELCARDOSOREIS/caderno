@@ -40,6 +40,9 @@ export const backupSchema = z.object({
     notes: z.array(z.object({ id, text, completed: flag })).optional(),
   })),
   library: z.array(z.object({
+    boardId: id.optional(),
+    position: z.object({ x: number, y: number }).optional(),
+    sticky: flag.optional(),
     studio:z.union([diagramSchema,pageSchema]).optional(),
     id, title: text, type: z.enum(["Livro", "Link", "Documento"]), subtitle: text, addedLabel: text, spaceId,
     url: link.optional(), cover: text.regex(/^https:\/\//i).optional(), fileId: text.regex(/^[a-f0-9]{64}$/).optional(),
