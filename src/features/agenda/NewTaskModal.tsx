@@ -199,6 +199,7 @@ export function NewTaskModal({
             <option value="none">Não repetir</option>
             <option value="daily">Diária</option>
             <option value="weekly">Semanal</option>
+            <option value="monthly">Mensal</option>
           </select>
         </div>
 

@@ -1,4 +1,5 @@
 "use client";
+import { Board } from "./Board";
 import { GoogleCalendar } from "./GoogleCalendar";
 
 import React, { useMemo, useState } from "react";
@@ -85,6 +86,7 @@ export function AgendaView() {
       date: editDate,
       category: editCategory,
       recurrence: editRecurrence,
+      monthDay: editDate === editingTask.date && editRecurrence === "monthly" ? editingTask.monthDay : undefined,
       urgent: editUrgent,
     });
     setEditingTask(null);
@@ -130,6 +132,7 @@ export function AgendaView() {
     };
   }, [dayTasks]);
 
+  const touch = React.useRef<[number,number] | null>(null);
   function handlePreviousWeek() {
     if (viewMode === "month") {
       const d = new Date(`${selectedDate}T12:00:00Z`);
@@ -227,7 +230,20 @@ export function AgendaView() {
         </header>
         <GoogleCalendar key={selectedDate} day={selectedDate} />
 
+        <Board start={weekStart} />
         {/* Seletor semanal / mensal */}
+        <div className="touch-pan-y touch-pinch-zoom" onTouchStart={e => {
+          touch.current = e.touches.length === 1 ? [e.touches[0].clientX,e.touches[0].clientY] : null;
+        }} onTouchEnd={e => {
+          const origin = touch.current;
+          touch.current = null;
+          if (!origin) return;
+          const dx = e.changedTouches[0].clientX - origin[0];
+          const dy = e.changedTouches[0].clientY - origin[1];
+          if (Math.abs(dx) > Math.max(70,2*Math.abs(dy))) {
+            if (dx < 0) handleNextWeek(); else handlePreviousWeek();
+          }
+        }}>
         <Card className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-medium text-[var(--text-dark-primary)]">
@@ -252,6 +268,7 @@ export function AgendaView() {
                   Mês
                 </button>
               </div>
+              <div className="flex items-center gap-1 [&>button]:px-2">
               <Button
                 variant="secondary"
                 size="sm"
@@ -265,6 +282,7 @@ export function AgendaView() {
               <Button variant="secondary" size="sm" onClick={handleNextWeek}>
                 Próxima &gt;
               </Button>
+              </div>
             </div>
           </div>
 
@@ -292,7 +310,7 @@ export function AgendaView() {
                   <span
                     className={`text-xs ${
                       selected
-                        ? "text-[#5c5c5a]"
+                        ? "text-inherit"
                         : "text-[var(--text-dark-secondary)]"
                     }`}
                   >
@@ -305,7 +323,7 @@ export function AgendaView() {
                     <span
                       className={`mt-0.5 text-xs font-medium ${
                         selected
-                          ? "text-[#111111]"
+                          ? "text-inherit"
                           : "text-[var(--text-dark-secondary)]"
                       }`}
                     >
@@ -318,6 +336,14 @@ export function AgendaView() {
           </div>
           ) : (
             <div className="mt-4 space-y-2" role="group" aria-label="Calendário mensal">
+              <label className="mb-3 flex flex-wrap items-center gap-2 text-sm">Ir para
+                <input type="month" className="min-w-0 rounded-lg bg-[var(--surface-dark-elevated)] p-2" value={selectedDate.slice(0,7)} onChange={e => {
+                  if (!e.target.value) return;
+                  const first = e.target.value + "-01";
+                  setSelectedDate(first);
+                  setWeekStart(getWeekStartMonday(first));
+                }}/>
+              </label>
               <div className="grid grid-cols-7 gap-1 text-center text-xs text-[var(--text-dark-secondary)]">
                 {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((wd) => (
                   <span key={wd} className="py-1">{wd}</span>
@@ -350,9 +376,9 @@ export function AgendaView() {
                       {dayItems.length > 0 && (
                         <span
                           aria-hidden="true"
-                          style={{ backgroundColor: hasUrgent ? "var(--role-urgent)" : selected ? "#111111" : "var(--role-work)" }}
-                          className="mt-1 h-1.5 w-1.5 rounded-full"
-                        />
+                          style={{ backgroundColor: hasUrgent ? "var(--role-urgent)" : selected ? "#dddddd" : "var(--role-work)" }}
+                          className={`mt-1 min-w-4 rounded-full px-1 text-[10px] ${selected && !hasUrgent ? "text-[#111111]" : "text-[var(--month-count)]"}`}
+                        >{dayItems.length}</span>
                       )}
                     </button>
                   );
@@ -361,6 +387,7 @@ export function AgendaView() {
             </div>
           )}
         </Card>
+        </div>
 
         {/* Grid principal */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
@@ -456,7 +483,7 @@ export function AgendaView() {
                               {task.completed ? "Concluída" : categoryLabel} •{" "}
                               {task.subtitle}
                               {task.urgent && !task.completed ? " · Urgente" : ""}
-                              {task.recurrence === "daily" ? " · Diária" : task.recurrence === "weekly" ? " · Semanal" : ""}
+                              {task.recurrence === "daily" ? " · Diária" : task.recurrence === "weekly" ? " · Semanal" : task.recurrence === "monthly" ? " · Mensal" : ""}
                               {subtasks.length > 0 ? ` · ${subtasksDone}/${subtasks.length} etapas` : ""}
                               {task.goalId ? (() => {
                                 const g = state.goals.find((item) => item.id === task.goalId);
@@ -680,6 +707,7 @@ export function AgendaView() {
                 <option value="none">Não repetir</option>
                 <option value="daily">Diária</option>
                 <option value="weekly">Semanal</option>
+            <option value="monthly">Mensal</option>
               </select>
             </label>
           </div>

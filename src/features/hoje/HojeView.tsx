@@ -1,5 +1,6 @@
 "use client";
 
+import { Monthly } from "./Monthly";
 import Link from "next/link";
 import React, { useMemo, useState } from "react";
 import { AppShell } from "@/features/shell";
@@ -13,6 +14,8 @@ import { NewTaskModal } from "./NewTaskModal";
 import { QuickAccessSection } from "./QuickAccessSection";
 import { DailyWrapUpCard } from "./DailyWrapUpCard";
 import { WeeklyReviewCard } from "./WeeklyReviewCard";
+import { useFocusTimer } from "@/shared/lib/focus-clock";
+import { Panel } from "./Panel";
 import { Plan } from "./Plan";
 
 function formatOverlineDate(isoDate: string): string {
@@ -27,6 +30,7 @@ function formatOverlineDate(isoDate: string): string {
 
 export function HojeView() {
   const { state, toggleTask, toggleHabit } = useCaderno();
+  const { status } = useFocusTimer();
   const [taskModalOpen, setTaskModalOpen] = useState(false);
 
   const hour = Number(new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
@@ -66,30 +70,35 @@ export function HojeView() {
             {todayTasks.length ? `${todayTasks.filter(task => !task.completed).length} de ${todayTasks.length} tarefas pendentes hoje.` : "Sua agenda está livre. Escolha uma prioridade para começar."}
           </p>
         </header>
-        <Plan />
+        <Panel key={state.user.email} sections={[
+        <Plan key="plan" />,
 
-        <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
+        <div key="routine" className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-7">
             <AgendaSummaryCard tasks={todayTasks} onToggleTask={toggleTask} />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-5">
+          <div className={`flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-5 ${status === "running" || status === "paused" ? "max-lg:order-first" : ""}`}>
+            <FocusQuickCard focus={state.focus} />
             {state.library.filter(item => !item.archived && !item.trashed && (item.reading === "Lendo" || item.reading === "Quero ler")).slice(0, 3).map(item => (
               <Link key={item.id} className="rounded-xl border border-[var(--surface-dark-border)] p-4 text-sm" href={`/biblioteca?item=${encodeURIComponent(item.id)}`}>
                 {item.reading === "Lendo" ? "Continuar lendo" : "Começar leitura"} · {item.title}
               </Link>
             ))}
-            <FocusQuickCard focus={state.focus} />
             <HabitsQuickCard
               habits={state.habits}
               onToggleHabit={toggleHabit}
             />
           </div>
-        </div>
-
-        <QuickAccessSection />
-        <DailyWrapUpCard />
-        <WeeklyReviewCard />
+        </div>,
+        <QuickAccessSection key="quick" />,
+        <DailyWrapUpCard key="wrap" />,
+        <details key="review">
+          <summary className="cursor-pointer py-3 text-sm font-medium">Revisão dos últimos 7 dias</summary>
+          <WeeklyReviewCard />
+        </details>,
+        <Monthly key="monthly" />
+        ]} />
       </div>
 
       <NewTaskModal

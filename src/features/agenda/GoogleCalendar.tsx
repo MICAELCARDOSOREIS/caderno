@@ -60,7 +60,7 @@ export function GoogleCalendar({ day }: { day: string }) {
             const conflict = tasks.some(t => taskStart(t) < end && taskStart(t) + duration > start);
             const title = e.summary || "Compromisso";
             return <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-dark-border)] pt-2">
-              <span className="break-all">{time || "Dia inteiro"} · {title}</span>
+              <span className="break-all">{time || "Dia inteiro (importação exige horário)"} · {title}</span>
               {when && getTodayISO(new Date(when)) === day && (conflict ? <span>Horário ocupado</span> :
                 <Button disabled={busy} size="sm" onClick={() => addTask({ date:day, time, title, subtitle:"Google Calendar", category:"personal" })}>Importar tarefa</Button>)}
             </div>;

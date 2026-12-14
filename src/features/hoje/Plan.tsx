@@ -5,7 +5,7 @@ import { Button } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
 import { getSavedChatModel } from "@/shared/lib/chat-models";
-import { propose } from "./planning";
+import { propose, weekPlan } from "./planning";
 
 const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Sao_Paulo" });
 
@@ -21,6 +21,7 @@ export function Plan() {
   }, []);
   const today = getTodayISO(now);
   const { task, count, slot } = propose(state.tasks, today, clock.format(now));
+  const schedule = weekPlan(state.tasks,today,clock.format(now));
   const goal = state.goals.filter(g => g.current < g.target && g.current >= g.target * 0.8)
     .sort((a,b) => b.current / b.target - a.current / a.target)[0];
   if (!task && !goal) return null;
@@ -60,6 +61,17 @@ export function Plan() {
       <Button size="sm" variant="secondary" className="gap-2" disabled={busy} onClick={generate}><Sparkles size={14} aria-hidden />{busy ? "Gerando…" : "Sugerir plano com IA"}</Button>
       <Button size="sm" variant="ghost" onClick={analyze}>Planejar no Chat</Button>
     </div>
+    {schedule.length > 0 && <details className="basis-full text-sm">
+      <summary className="cursor-pointer py-2">Reorganizar atrasos · próximos 7 dias</summary>
+      <p className="text-xs">Blocos de 30 minutos das 8h às 21h. Urgências primeiro. {count - schedule.length} sem horário.</p>
+      <ul className="my-3 max-h-56 overflow-auto">
+        {schedule.map(({task,date,time}) => <li className="break-words py-1" key={task.id}>{date.slice(8)}/{date.slice(5,7)} às {time} · {task.title}</li>)}
+      </ul>
+      <Button size="sm" onClick={() => {
+        if (confirm("Mover as tarefas listadas para os horários propostos?"))
+          schedule.forEach(({task,date,time}) => updateTask(task.id,{ date,time }));
+      }}>Aplicar horários</Button>
+    </details>}
     {preview?.prompt === prompt && <p role="status" className="basis-full whitespace-pre-wrap break-words border-t border-[var(--surface-dark-border)] pt-3 text-sm">{preview.text}</p>}
   </section>;
 }

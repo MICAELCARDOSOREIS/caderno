@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { propose } from "../planning";
+import { propose, weekPlan } from "../planning";
 
 const task = { id: "a", title: "Revisar", date: "2026-12-11", time: "08:00", category: "work" as const, subtitle: "", completed: false };
 it("prioriza uma pendência urgente e reserva distância de horários ocupados", () => {
@@ -11,4 +11,10 @@ it("prioriza uma pendência urgente e reserva distância de horários ocupados",
 it("ignora concluídas e não sugere mover uma tarefa para o passado", () => {
   expect(propose([{ ...task, completed: true }], task.date, "09:00").task).toBeUndefined();
   expect(propose([task], task.date, "22:00").slot).toBe("");
+});
+it("encaixa atrasos sem sobrepor horários e mantém o original", () => {
+  const list = [task,{...task,id:"b",urgent:true},{...task,id:"c",date:"2026-12-12",time:"08:15"}];
+  const plan = weekPlan(list,"2026-12-11","21:15");
+  expect(plan.map(p => [p.task.id,p.date,p.time])).toEqual([["b","2026-12-12","09:00"],["a","2026-12-12","09:30"]]);
+  expect(list[0].time).toBe("08:00");
 });
