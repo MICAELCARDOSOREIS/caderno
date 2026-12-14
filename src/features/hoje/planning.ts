@@ -35,3 +35,12 @@ export function weekPlan(tasks: AgendaTask[], today: string, now: string) {
   }
   return plan;
 }
+
+// O modelo só pode permutar os blocos exibidos, sem criar tarefas ou horários.
+export function reorderPlan(plan: ReturnType<typeof weekPlan>, reply: string) {
+  if (!/^\s*\d+(?:\s*,\s*\d+)*\s*$/.test(reply)) return;
+  const order = reply.split(",").map(Number);
+  if (order.length !== plan.length || new Set(order).size !== plan.length ||
+      order.some(n => n < 1 || n > plan.length)) return;
+  return plan.map((block, i) => ({ ...block, task: plan[order[i]-1].task }));
+}

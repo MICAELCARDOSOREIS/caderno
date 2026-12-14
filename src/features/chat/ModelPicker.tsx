@@ -4,12 +4,13 @@ import { Modal } from "@/shared/ui";
 import { chatModels } from "@/shared/lib/chat-models";
 
 interface Props {
+  direct?: boolean;
   value: string;
   custom: { id: string; label: string; modelId: string }[];
   onChange: (value: string) => void;
 }
 
-export function ModelPicker({ value, custom, onChange }: Props) {
+export function ModelPicker({ value, custom, onChange, direct }: Props) {
   const [open, setOpen] = useState(false);
   const [query, search] = useState("");
   const groups = [
@@ -22,9 +23,13 @@ export function ModelPicker({ value, custom, onChange }: Props) {
       })),
     },
     {
-      title: "NVIDIA",
+      title: direct ? "Modelos pelo provedor configurado" : "NVIDIA",
       options: Object.entries(chatModels).map(([key, m]) => ({ key, ...m })),
     },
+    ...(direct ? [{
+      title: "Conexão direta",
+      options: [{ key:"nvidia-direct", label:"NVIDIA direta", id:"Modelo padrão do servidor · confirmar a cada envio" }],
+    }] : []),
   ];
   const selected = groups
     .flatMap((g) => g.options)

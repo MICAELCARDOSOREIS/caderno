@@ -2,36 +2,18 @@
 
 import { useState } from "react";
 import { Check, Circle, Droplets } from "lucide-react";
-import {
-  INITIAL_PREVIEW_AGENDA,
-  INITIAL_PREVIEW_HABITS,
-} from "../data/landing-data";
-import type { PreviewAgendaItem, PreviewFilter, PreviewHabit } from "../types";
-
+import { PreviewProvider, useOptionalPreview, usePreview } from "./PreviewState";
+import type { PreviewFilter } from "../types";
 import { FocusTimer } from "./FocusTimer";
 
 export function InteractivePreview() {
+  const items = useOptionalPreview();
+  return items ? <PreviewContent /> : <PreviewProvider><PreviewContent /></PreviewProvider>;
+}
+
+function PreviewContent() {
   const [filter, setFilter] = useState<PreviewFilter>("tudo");
-  const [habits, setHabits] = useState<PreviewHabit[]>(INITIAL_PREVIEW_HABITS);
-  const [agenda, setAgenda] = useState<PreviewAgendaItem[]>(
-    INITIAL_PREVIEW_AGENDA
-  );
-
-  const handleToggleHabit = (habitId: string) => {
-    setHabits((prev) =>
-      prev.map((habit) =>
-        habit.id === habitId ? { ...habit, completed: !habit.completed } : habit
-      )
-    );
-  };
-
-  const handleToggleAgenda = (itemId: string) => {
-    setAgenda((prev) =>
-      prev.map((item) =>
-        item.id === itemId ? { ...item, completed: !item.completed } : item
-      )
-    );
-  };
+  const { habits, agenda, handleToggleHabit, handleToggleAgenda } = usePreview();
 
   const visibleAgenda =
     filter === "tudo"

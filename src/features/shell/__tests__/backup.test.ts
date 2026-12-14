@@ -6,6 +6,7 @@ const backup = {
   focus: { priorityTitle: "Estudo", priorityDescription: "", durationMinutes: 25, goalId: "meta",
     sessions: [{ id: "s", date: "2026-12-13", minutes: 25, label: "Ler", goalId: "meta" }] },
   library: [{ id: "l", title: "Texto", subtitle: "", type: "Documento", addedLabel: "Hoje",
+    reviews: [{id:"c", question:"Qual?", answer:"Este", due:"2027-01-02", step:2}],
     versions: [{ savedAt: 123, title: "Anterior", content: "Rascunho" }], bookmarks: [1, 2],
     stickyNotes: [{ id: "n", text: "Ler", createdAt: "Hoje", color: "focus", x: 12, y: 48 }] }],
 };

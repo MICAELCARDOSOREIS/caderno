@@ -275,6 +275,28 @@ describe("F11 — integração do Chat", () => {
     expect(provider.mock.calls[0][0]).toBe("http://localhost:11434/v1/models");
   });
 
+  it("repete o mesmo modelo personalizado no 503 e preserva a indisponibilidade", async () => {
+    db().prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+    await saveAiConfig("1", { apiBaseUrl:"https://api.exemplo.com/v1/chat/completions", apiKey:"chave-local",
+      models:[{id:"auto1", label:"Auto", modelId:"auto/pro-coding"}] });
+    const req = request();
+    req.headers.set("x-caderno-model","custom:auto1");
+    provider.mockResolvedValueOnce(new Response(null,{status:503,headers:{"retry-after":"0"}}))
+      .mockResolvedValueOnce(Response.json({error:{code:"ALL_TARGETS_SKIPPED"}},{status:503,headers:{"retry-after":"45"}}));
+    const res = await POST(req);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("45");
+    expect(res.headers.get("X-Caderno-Error")).toBe("targets-skipped");
+    expect(provider.mock.calls.map(([,options])=>JSON.parse(options.body).model)).toEqual(["auto/pro-coding","auto/pro-coding"]);
+    const direct = request();
+    direct.headers.set("x-caderno-model","nvidia-direct");
+    provider.mockResolvedValueOnce(Response.json({choices:[{message:{content:'{"content":"Ok","actions":[]}'}}]}));
+    expect((await POST(direct)).status).toBe(200);
+    expect(provider.mock.calls[2][0]).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
+    expect(provider.mock.calls[2][1].headers.Authorization).toBe("Bearer teste");
+    await saveAiConfig("1", {apiBaseUrl:"",models:[]});
+  });
+
   it("usa Lightning quando o modelo principal retorna 429 do provedor", async () => {
     provider
       .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "30" } }))

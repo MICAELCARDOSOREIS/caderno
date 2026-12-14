@@ -1,3 +1,5 @@
+import { assistedRequest } from "@/shared/lib/assisted-request";
+import { SaveCards } from "./Reviews";
 import { mapFormat } from "@/shared/lib/map-format";
 import { useState } from "react";
 import { MindMapDiagram, Modal, parseMindMap, RichTextContent } from "@/shared/ui";
@@ -88,7 +90,7 @@ export function Study({
     mark([]);
     save(false);
     try {
-      const response = await fetch("/api/chat", {
+      const response = await assistedRequest({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -108,7 +110,7 @@ export function Study({
               preview,
           },
         ]),
-      });
+      }, "a consulta, a resposta anterior e os trechos selecionados");
       if (!response.ok) {
         const waitSec = Number(response.headers.get("Retry-After"));
         throw Error(
@@ -116,7 +118,7 @@ export function Study({
             ? waitSec > 0
               ? `Cota atingida. Tente novamente em ${waitSec}s.`
               : "Cota atingida. Tente novamente em instantes."
-            : "Falha ao consultar o Chat. Tente novamente.",
+            : response.status === 503 ? "Provedor temporariamente indisponível. Tente novamente mais tarde." : "Falha ao consultar o Chat. Tente novamente.",
         );
       }
       const data = await response.json();
@@ -194,6 +196,7 @@ export function Study({
         {result && (
           <>
             <p className="font-medium">{last}</p>
+            {mode === "Flashcards" && sources[0] && <SaveCards item={sources[0]} text={result} />}
             {mode === "Flashcards" || mode === "Tarefas" ? (
               result
                 .split("\n")

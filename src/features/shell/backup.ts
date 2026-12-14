@@ -47,6 +47,7 @@ export const backupSchema = z.object({
     rating: number.optional(), reading: z.enum(readingStates).optional(),
     related: z.array(id).optional(),
     versions: z.array(z.object({ savedAt: number, title: text, content: text })).max(5).optional(),
+    reviews: z.array(z.object({ id, question: text.min(1), answer: text.min(1), due: z.iso.date(), step: number.int().min(0).max(5) })).optional(),
     bookmarks: z.array(number.int().positive()).optional(),
     stickyNotes: z.array(z.object({ id, text, createdAt: text, quote: text.optional(),
       x: number.optional(), y: number.optional(), color: z.enum(["focus","habit","personal","work"]) })).optional(),

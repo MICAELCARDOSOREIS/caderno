@@ -7,6 +7,7 @@ import React, { useEffect, useState } from "react";
 import { readerLabel, useReaderLinks } from "./readerLinks";
 import { matches, percent } from "./library";
 import { readingStates } from "@/shared/types/domain";
+import { Reviews } from "./Reviews";
 import { Study } from "./Study";
 import { Transfer } from "./Transfer";
 import styles from "./library.module.css";
@@ -164,7 +165,7 @@ export function BibliotecaView() {
         </header>
         <CreateStudio />
         {studio && <Studio item={studio} onClose={()=>setEditing("")}/>}
-        <div className="flex flex-wrap gap-2"><Knowledge /><Vault /></div>
+        <div className="flex flex-wrap gap-2"><Knowledge /><Vault /><Reviews /></div>
 
         {clear && reading.length > 0 && (
           <section>

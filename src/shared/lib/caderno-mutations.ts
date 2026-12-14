@@ -122,11 +122,13 @@ export function recordFocusSessionInState(
   prev: CadernoState,
   minutes: number,
   label: string,
-  today: string
+  today: string,
+  id = `focus-${Date.now()}`
 ): CadernoState {
+  if (prev.focus.sessions?.some(session => session.id === id)) return prev;
   const goalId = prev.focus.goalId;
   const session = {
-    id: `focus-${Date.now()}`,
+    id,
     date: today,
     minutes: Math.max(1, Math.round(minutes)),
     label: label.trim() || "Sessão de foco",

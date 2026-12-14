@@ -1,7 +1,8 @@
 import { ArrowDown, ArrowUpRight } from "lucide-react";
-import { Today } from "./Today";
+import { Notebook } from "./Notebook";
+import { PreviewProvider } from "./PreviewState";
 import Link from "next/link";
-import { FocusTimer, FocusTimerProvider } from "./FocusTimer";
+import { FocusTimerProvider } from "./FocusTimer";
 import { ColorGuide } from "./ColorGuide";
 import styles from "./landing.module.css";
 import { RECURSOS } from "../data/landing-data";
@@ -11,7 +12,7 @@ import { InteractivePreview } from "./InteractivePreview";
 export function LandingPage() {
   return (
     <FocusTimerProvider>
-      <LandingContent />
+      <PreviewProvider><LandingContent /></PreviewProvider>
     </FocusTimerProvider>
   );
 }
@@ -19,21 +20,22 @@ export function LandingPage() {
 function LandingContent() {
   return (
     <div className={`${styles.page} min-h-screen bg-white text-[#111111]`}>
-      <div className="relative flex min-h-svh flex-col overflow-hidden bg-[#121212] text-[#F5F5F5]">
+      <div className="relative flex min-h-[min(100svh,950px)] flex-col overflow-hidden bg-[#121212] text-[#F5F5F5]">
         <EditorialPaperBackdrop />
 
-        <header className="relative z-10 mx-auto flex w-full max-w-[1440px] items-center justify-between px-5 py-5 sm:px-10">
+        <header className="relative z-10 mx-auto flex w-full max-w-[1360px] items-center justify-between px-5 py-5 sm:px-10">
           <Link
             href="/"
-            className="text-[18px] font-bold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            className="text-xl sm:text-2xl font-bold tracking-tight text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
           >
             Caderno.
           </Link>
 
-          <nav aria-label="Principal" className="flex items-center gap-4 text-sm sm:gap-7">
+          <nav aria-label="Principal" className="flex items-center gap-3 text-sm sm:gap-7">
+            <a href="#previa" className="hidden hover:underline md:block">Prévia</a>
             <a href="#recursos" className="hidden hover:underline md:block">Recursos</a>
             <Link href="/entrar" className="py-2 hover:underline">Entrar</Link>
-            <Link href="/criar-conta" className="border border-white/40 px-3 py-2 text-xs font-medium transition-colors hover:bg-white hover:text-[#111111] sm:px-5 sm:text-sm">
+            <Link href="/criar-conta" className="rounded border border-white/40 px-2 py-2 text-xs font-medium transition-colors hover:bg-white hover:text-[#111111] sm:px-5 sm:text-sm">
               Começar agora
             </Link>
           </nav>
@@ -41,52 +43,25 @@ function LandingContent() {
 
         <section
           aria-labelledby="hero-title"
-          className="relative z-10 mx-auto grid w-full max-w-[1440px] flex-1 content-between gap-7 px-5 pt-7 pb-5 sm:px-10 sm:pb-8 lg:grid-cols-[1.5fr_1fr] lg:grid-rows-[1fr_auto] lg:items-center lg:gap-x-20 lg:gap-y-8"
+          className="relative z-10 mx-auto grid w-full max-w-[1360px] flex-1 items-center gap-6 px-5 pt-9 pb-10 sm:px-10 lg:grid-cols-[1.07fr_1fr] lg:pt-0"
         >
-          <div className="grid gap-5">
-            <h1 id="hero-title" className="text-[clamp(2.4rem,min(5vw,9svh),5rem)] leading-[1.02] font-semibold tracking-[-0.055em] text-balance">
-              Seu dia começa com uma prioridade.
+          <div className="mx-auto w-full max-w-[640px] lg:pb-12">
+            <h1 id="hero-title" className="text-[clamp(2.1rem,10vw,4.8rem)] leading-[1.02] font-semibold tracking-[-0.065em] lg:text-[clamp(3.4rem,5.6vw,4.9rem)]">
+              Menos distrações.<br />Mais <span className={styles.underline}>foco.</span>
             </h1>
-            <p className="max-w-lg text-pretty text-base leading-relaxed text-[#B5B5B2]">
-              Escolha uma tarefa para os próximos 25 minutos. Mantenha a agenda e os hábitos à vista enquanto você se concentra.
+            <p className="mt-7 max-w-[465px] text-pretty text-base leading-relaxed text-[#B5B5B2] sm:text-lg">
+              Organize tarefas, agenda e hábitos em um só lugar. Escolha uma prioridade e dedique os próximos 25 minutos a ela.
             </p>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-sm font-medium">
-              <Link href="/criar-conta" className="inline-flex items-center gap-4 bg-white px-5 py-3.5 text-[#111111] transition-colors hover:bg-[#E4E4E2]">
+            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-medium">
+              <Link href="/criar-conta" className="inline-flex items-center gap-4 rounded bg-white px-5 py-3.5 text-[#111111] hover:bg-[#E4E4E2]">
                 Criar meu caderno <ArrowUpRight size={17} aria-hidden="true" />
               </Link>
               <a href="#previa" className="inline-flex items-center gap-2 py-3 hover:underline">
-                Explorar prévia ao vivo <ArrowDown size={16} aria-hidden="true" />
+                Testar sem conta <ArrowDown size={16} aria-hidden="true" />
               </a>
             </div>
           </div>
-
-          <aside aria-label="Exemplo de rotina" className="grid gap-5 border-y border-white/25 bg-[#121212]/70 px-4 py-5 sm:px-7 sm:py-7">
-            <div className="flex min-h-5 flex-wrap justify-between gap-2 text-sm text-[#B5B5B2]">
-              <strong className="text-white">Hoje</strong>
-              <Today />
-            </div>
-            <div className="grid gap-1 border-y border-white/15 py-5">
-              <span className="text-xs font-medium text-(--role-focus)">Foco do Dia</span>
-              <div className="flex flex-wrap items-center justify-between gap-x-2 text-lg font-medium tracking-tight">
-                Revisar proposta
-                <FocusTimer compact />
-              </div>
-            </div>
-            <ul className="grid gap-3 text-sm">
-              <li className="flex gap-5"><span className="font-mono text-(--role-work)"><span className="sr-only">Trabalho </span>14:00</span>Enviar relatório</li>
-              <li className="flex gap-5"><span className="font-mono text-(--role-personal)"><span className="sr-only">Pessoal </span>18:30</span>Fazer compras</li>
-            </ul>
-          </aside>
-
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 500 84"
-            className="block w-full fill-white font-extrabold lg:col-span-2"
-          >
-            <text x="-4" y="78" fontSize="100" letterSpacing="-5" textLength="504" lengthAdjust="spacingAndGlyphs">
-              CADERNO.
-            </text>
-          </svg>
+          <Notebook />
         </section>
       </div>
 
@@ -115,6 +90,9 @@ function LandingContent() {
               </p>
 
               <InteractivePreview />
+              <Link href="/criar-conta" className="mt-6 inline-flex items-center gap-4 rounded bg-[#111111] px-5 py-3.5 text-sm font-medium text-white hover:bg-[#2A2A2A]">
+                Criar minha conta <ArrowUpRight size={17} aria-hidden="true" />
+              </Link>
             </div>
           </div>
         </section>
@@ -148,6 +126,7 @@ function LandingContent() {
                       : "border-t border-[#E4E4E2] md:border-t-0 md:pl-8"
                 }`}
               >
+                <span className="mb-3 block font-mono text-xs text-[#5C5C5A]">0{index + 1}</span>
                 <h3 className="text-[1.75rem] font-semibold tracking-[-0.02em] text-[#111111]">
                   {recurso.title}
                 </h3>
@@ -155,21 +134,6 @@ function LandingContent() {
                   {recurso.description}
                 </p>
 
-                <div className="mt-8">
-                  <p className="pb-3 text-xs font-medium text-[#60605E]">
-                    Inclui
-                  </p>
-                  <ul className="divide-y divide-[#E4E4E2] border-y border-[#E4E4E2]">
-                    {recurso.items.map((item) => (
-                      <li
-                        key={item}
-                        className="py-2.5 text-sm text-[#111111]"
-                      >
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
               </div>
             ))}
           </div>
@@ -177,25 +141,39 @@ function LandingContent() {
 
         <ColorGuide />
 
+        <section id="duvidas" className="mx-auto max-w-[1200px] px-5 py-12 sm:px-10">
+          <h2 className="mb-6 text-3xl font-semibold tracking-tight">Dúvidas frequentes</h2>
+          {[
+            ["Preciso de conta para testar?", "Você pode usar o cronômetro, marcar compromissos e acompanhar hábitos nesta página. Os exemplos não são salvos na sua conta."],
+            ["Como começo uma sessão de foco?", "Escolha uma tarefa e aperte o botão de iniciar. O cronômetro começa em 25 minutos. Você pode pausar e retomar quando quiser."],
+            ["Como separo trabalho e vida pessoal?", "Use os filtros Trabalho e Pessoal na agenda. Para voltar ao dia completo, selecione Tudo."],
+          ].map(([question, answer]) => (
+            <details key={question} className="border-t border-[#E4E4E2] py-5">
+              <summary className="cursor-pointer font-medium">{question}</summary>
+              <p className="mt-3 max-w-2xl leading-relaxed text-[#5C5C5A]">{answer}</p>
+            </details>
+          ))}
+        </section>
+
         {/* CTA Final Escuro */}
         <section
           aria-labelledby="cta-heading"
           className="relative overflow-hidden bg-[#121212] text-white"
         >
           <EditorialPaperBackdrop />
-          <div className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-col justify-between gap-8 px-6 py-14 sm:flex-row sm:items-end sm:px-10 sm:py-28">
+          <div className="relative z-10 mx-auto flex w-full max-w-[1360px] flex-col justify-between gap-8 px-6 py-14 sm:flex-row sm:items-end sm:px-10 sm:py-28">
             <h2
               id="cta-heading"
               className="max-w-[520px] text-[2.25rem] leading-[1.05] font-bold tracking-[-0.03em] text-white sm:text-[3.5rem]"
             >
-              Vamos organizar seu dia com clareza.
+              Qual é a sua prioridade de hoje?
             </h2>
 
             <Link
-              href="/hoje"
+              href="/criar-conta"
               className="inline-flex shrink-0 items-center gap-2.5 self-start bg-white px-4 py-2.5 text-sm font-medium text-[#111111] transition-colors hover:bg-[#EAEAE8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:self-end"
             >
-              <span>Abrir meu Caderno</span>
+              <span>Começar meu caderno</span>
               <span
                 aria-hidden="true"
                 className="h-3 w-3 shrink-0 bg-[#111111]"
@@ -238,26 +216,10 @@ function LandingContent() {
           </div>
 
           <div>
-            <p className="text-sm font-medium text-[#60605E]">Espaços</p>
+            <p className="text-sm font-medium text-[#60605E]">Ajuda e acesso</p>
             <ul className="mt-3 space-y-2 text-sm">
-              <li>
-                <Link href="/hoje" className="text-[#111111] hover:underline">
-                  Hoje
-                </Link>
-              </li>
-              <li>
-                <Link href="/foco" className="text-[#111111] hover:underline">
-                  Foco do Dia
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/habitos"
-                  className="text-[#111111] hover:underline"
-                >
-                  Hábitos
-                </Link>
-              </li>
+              <li><a className="hover:underline" href="#duvidas">Dúvidas frequentes</a></li>
+              <li><Link className="hover:underline" href="/entrar">Entrar na conta</Link></li>
             </ul>
           </div>
 

@@ -70,7 +70,7 @@ try {
   }
   await account("mapa@example.org");
   await page.goto("/chat");
-  await page.route("**/api/chat", route => route.fulfill({ json: { content: [
+  await page.context().route("**/api/chat", route => route.fulfill({ json: { content: [
     "## Mapa mental: Catálogo",
     "### View | ação | estado", "- Mostra a tela e recebe toques.",
     "### View Model | consulta | livros", "- Controla o estado e as ações da tela.",
@@ -167,7 +167,7 @@ try {
   assert.equal((await snapshot()).conversations.length, 0);
   await model.click();
   await button("Nemotron 3 Ultra").click();
-  await page.route("**/api/chat", route => route.fulfill({ json: {
+  await page.context().route("**/api/chat", route => route.fulfill({ json: {
     content: "Agendar reunião?", suggestedTask: {
       title: "Reunião", subtitle: "Hoje", time: "14:30", category: "work",
     },
@@ -439,7 +439,7 @@ try {
   await button("Salvar senha e entrar").click();
   await page.waitForURL("**/hoje");
   assert.equal((await snapshot()).tasks.length, 1);
-  await page.route("**/api/chat", route => route.fulfill({ json: { content: "Plano de teste aprovado" } }), { times: 1 });
+  await page.context().route("**/api/chat", route => route.fulfill({ json: { content: "Plano de teste aprovado" } }), { times: 1 });
   page.once("dialog", dialog => dialog.accept());
   await button("Sugerir plano com IA").click();
   await page.getByText("Plano de teste aprovado").waitFor();
@@ -548,6 +548,23 @@ try {
   assert.ok((await page.request.put("/api/data",{data:remote})).ok());
   await button("Sincronizar agora").click();
   await page.getByText(/O servidor mudou/).waitFor();
+  await button("Confirmar sincronização").click();
+  await page.getByText(/Sincronizado. Recarregue/).waitFor();
+  assert.ok((await snapshot()).goals.some(g => g.title === "Alteração concorrente"));
+  await button("Alteração concorrente").click();
+  await page.getByLabel("Título").fill("Nome local");
+  await button("Salvar localmente").click();
+  await button("Nome local · Pendente").waitFor();
+  const competing = await (await page.request.get("/api/session")).json();
+  const goal = competing.state.goals.find(g => g.title === "Alteração concorrente");
+  goal.title = "Nome remoto";
+  goal.description = "Descrição remota";
+  assert.ok((await page.request.put("/api/data",{data:competing})).ok());
+  await button("Sincronizar agora").click();
+  await page.getByRole("dialog").getByRole("combobox").selectOption("local");
+  await button("Confirmar sincronização").click();
+  await page.getByText(/Sincronizado. Recarregue/).waitFor();
+  assert.equal((await snapshot()).goals.find(g => g.title === "Nome local").description,"Descrição remota");
   assert.equal((await snapshot()).focus.priorityTitle,"Edição de outra aba");
   await page.goto("/configuracoes");
   const idea = page.waitForResponse(r => r.url().endsWith("/api/data") &&

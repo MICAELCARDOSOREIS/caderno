@@ -77,6 +77,7 @@ export function ChatView() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [remoteModel, setRemoteModel] = useState("ultra");
   const [help, setHelp] = useState(false);
+  const [directAvailable, setDirectAvailable] = useState(false);
   const [customModels, setCustomModels] = useState<{ id: string; label: string; modelId: string }[]>([]);
   const [future, setFuture] = useState(false);
   const [documentId, setDocumentId] = useState("");
@@ -120,6 +121,7 @@ export function ChatView() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && Array.isArray(data.models)) setCustomModels(data.models);
+        setDirectAvailable(Boolean(data?.apiBaseUrl && data.directNvidia));
       })
       .catch(() => {});
   }, [state.user.authenticated]);
@@ -248,6 +250,7 @@ export function ChatView() {
       return;
     }
 
+    if (remoteModel === "nvidia-direct" && !confirm("Enviar à NVIDIA a mensagem, os anexos incluídos, até seis mensagens anteriores e o contexto selecionado?")) return;
     setDocumentId("");
     setResearch(null); setContext("");
     setFuture(false);
@@ -301,6 +304,12 @@ export function ChatView() {
       if (!response.ok) {
         if (response.status === 401) failure = "Sua sessão expirou. Entre novamente para continuar.";
         else if (response.status === 400) failure = "Confira o modelo e o documento selecionados antes de reenviar.";
+        else if (response.status === 503) {
+          failure = response.headers.get("X-Caderno-Error") === "targets-skipped"
+            ? "O provedor pulou todos os destinos do modelo (503). Confira a disponibilidade no provedor."
+            : "O provedor está temporariamente indisponível (503). Aguarde ou escolha outro modelo.";
+          if (directAvailable && remoteModel !== "nvidia-direct") failure += " Para tentar pela NVIDIA, escolha NVIDIA direta no seletor e reenvie.";
+        }
         else if (response.status === 504) failure = "A IA demorou para responder. Tente novamente ou escolha outro modelo.";
         else if (response.headers.get("X-Caderno-Error") === "format") failure = "Não consegui ler a resposta da IA. Tente novamente ou escolha outro modelo.";
         else failure = "O serviço de IA não respondeu. Tente novamente ou escolha outro modelo.";
@@ -443,12 +452,12 @@ export function ChatView() {
                   </button>
                 </>
               )}
-              <ModelPicker value={help ? "local" : remoteModel} custom={customModels}
+              <ModelPicker direct={directAvailable} value={help ? "local" : remoteModel} custom={customModels}
                 onChange={key => {
                   setHelp(key === "local");
                   if (key !== "local") {
                     setRemoteModel(key);
-                    saveChatModel(key);
+                    if (key !== "nvidia-direct") saveChatModel(key);
                   }
                   setResearch(null); setContext(""); setMemory(""); setIncludeDay(false); setFuture(false); setDocumentId("");
                   setHistoryOpen(false);

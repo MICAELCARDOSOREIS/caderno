@@ -100,7 +100,16 @@ export interface StickyNoteItem {
   y?: number;
 }
 
+export interface ReviewCard {
+  id: string;
+  question: string;
+  answer: string;
+  due: string;
+  step: number;
+}
+
 export interface LibraryItem {
+  reviews?: ReviewCard[];
   studio?: import("../lib/studio").Diagram | import("../lib/studio").Sheet;
   related?: string[];
   versions?: { savedAt: number; title: string; content: string }[];

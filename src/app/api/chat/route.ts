@@ -152,8 +152,10 @@ export async function POST(request: NextRequest) {
   const generalAI = /^(?:me explique |explique |o que (?:é|e) |o que significa |como funciona )?(?:a )?(?:ia|inteligência artificial)(?: \(ia\))?[?!. ]*$/i.test(question);
   if (study && generalAI && !query && !project && !memory && !request.headers.has("x-caderno-document") && !request.headers.has("x-caderno-context"))
     return Response.json({content:aiGuide});
-  const choice = request.headers.get("x-caderno-model") ?? "default";
-  const userAi = getAiCredentials(user.id);
+  const requested = request.headers.get("x-caderno-model") ?? "default";
+  const direct = requested === "nvidia-direct";
+  const choice = direct ? "default" : requested;
+  const userAi = direct ? { apiKey:"", apiBaseUrl:"", models:[] } : getAiCredentials(user.id);
   const customModel = choice.startsWith("custom:")
     ? userAi.models.find((m) => m.id === choice.slice(7))
     : undefined;
@@ -167,7 +169,7 @@ export async function POST(request: NextRequest) {
     endpoint = safeEndpoint.toString();
   }
   const localEndpoint = isLoopbackUrl(endpoint) !== null;
-  const key = userAi.apiKey || (localEndpoint ? "" : process.env.NVIDIA_API_KEY?.trim());
+  const key = userAi.apiKey || (localEndpoint || userAi.apiBaseUrl ? "" : process.env.NVIDIA_API_KEY?.trim());
   const unavailable = (!key && !localEndpoint) || choice === "local";
   if (unavailable && !query) return Response.json({ local: true });
   const model = unavailable
@@ -254,15 +256,34 @@ export async function POST(request: NextRequest) {
       }),
     });
 
+  class Unavailable extends Error {
+    constructor(readonly retry: string | null, readonly skipped: boolean) { super("HTTP_503"); }
+  }
   const runModel = async (targetModel: string) => {
-    const result = await callProvider(targetModel, baseMessages);
+    let result = await callProvider(targetModel, baseMessages);
+    // Provedores personalizados podem não oferecer os modelos NVIDIA.
+    if (result.status === 503 && !canUseFallback) {
+      const retry = result.headers.get("retry-after");
+      const delay = retry === null ? 800 : /^\d+$/.test(retry) ? Number(retry)*1000 : Date.parse(retry)-Date.now();
+      if (delay <= 3000) {
+        await result.body?.cancel();
+        await new Promise(resolve => setTimeout(resolve, Math.max(300, delay)));
+        request.signal.throwIfAborted();
+        deadline.throwIfAborted();
+        result = await callProvider(targetModel, baseMessages);
+      }
+    }
+    if (result.status === 503) {
+      const body = await result.json().catch(() => null);
+      throw new Unavailable(result.headers.get("retry-after"), body?.error?.code === "ALL_TARGETS_SKIPPED");
+    }
     if (result.status === 429) {
       const retry = result.headers.get("retry-after");
       const seconds = Number(retry) || (Date.parse(retry ?? "") - Date.now()) / 1000;
       return { limitedSeconds: seconds > 0 && Number.isFinite(seconds) ? Math.ceil(seconds) : 60 };
     }
     if (!result.ok) {
-      console.warn(`[/api/chat] NVIDIA HTTP ${result.status} (model=${targetModel})`);
+      console.warn(`[/api/chat] Provedor HTTP ${result.status} (model=${targetModel})`);
       throw new Error(`HTTP_${result.status}`);
     }
     const data = await result.json();
@@ -302,7 +323,7 @@ export async function POST(request: NextRequest) {
   };
 
   const canUseFallback = !request.signal.aborted && !deadline.aborted &&
-    (choice === "default" || (choice === "ultra" && !userAi.apiBaseUrl)) &&
+    !userAi.apiBaseUrl && (choice === "default" || choice === "ultra") &&
     model !== chatModels.lightning.id;
 
   try {
@@ -324,6 +345,13 @@ export async function POST(request: NextRequest) {
       { headers: { ...rateLimitHeaders(rateLimit), "Cache-Control": "no-store" } },
     );
   } catch (err) {
+    if (err instanceof Unavailable) {
+      console.warn(`[/api/chat] Provedor indisponível (HTTP 503, modelo solicitado=${model})`);
+      return new Response(null, { status: 503, headers: {
+        ...(userAi.apiBaseUrl && process.env.NVIDIA_API_KEY?.trim() ? {"X-Caderno-Direct":"available"} : {}),
+        "Retry-After": err.retry || "15", "X-Caderno-Error": err.skipped ? "targets-skipped" : "unavailable", "Cache-Control": "no-store",
+      } });
+    }
     if (!(err instanceof SyntaxError)) {
       console.warn(`[/api/chat] Falha ao consultar modelo (model=${model}): ${err instanceof Error ? err.name : "erro"}`);
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { Badge, Button, Card } from "@/shared/ui";
@@ -44,6 +44,18 @@ export function IdeiasView() {
   const [filter, setFilter] = useState<IdeaFilter>("all");
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
+  useEffect(() => {
+    const key = "caderno-find-idea";
+    function locate() {
+      const id = sessionStorage.getItem(key);
+      if (!id) return;
+      sessionStorage.removeItem(key);
+      setSelectedIdeaId(id);
+    }
+    locate();
+    window.addEventListener(key, locate);
+    return () => window.removeEventListener(key, locate);
+  }, []);
 
   const selectedIdea = useMemo(
     () => state.ideas.find((idea) => idea.id === selectedIdeaId) ?? null,

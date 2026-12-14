@@ -184,10 +184,12 @@ body {
   --role-urgent: #a32727;
   --role-urgent-bg: #ffeded;
 }
-[data-panel="claro"] .app-page input:not([type="checkbox"]) { color-scheme: light; }
+[data-panel="claro"] .app-page :is(input:not([type="checkbox"]), select, textarea) { color-scheme: light; }
 [data-panel="claro"] :is(.text-white, .hover\:text-white:hover) { color: var(--text-dark-primary); }
 [data-panel="claro"] :is([class*="bg-[var(--role-"][class*="text-[#111111]"], [class*="bg-[var(--role-"][class*="text-[var(--text-light-primary)]"]) { color: white; }
 [data-panel="claro"] :is(.hover\:bg-\[\#2a2a2a\]:hover, .hover\:bg-white\/5:hover) { background: var(--surface-dark-elevated); }
 [data-panel="claro"] .bg-\[\#f5f5f5\].text-\[\#111111\] { background: #111; color: white; }
 
 [data-panel="claro"] :is(button, a, input, textarea, select):focus-visible { outline: 2px solid #111; outline-offset: 3px; }
+
+html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition-duration: 0s !important; }

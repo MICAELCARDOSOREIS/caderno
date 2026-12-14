@@ -19,7 +19,6 @@ export interface FeatureResource {
   id: string;
   title: string;
   description: string;
-  items: string[];
 }
 
 export interface ColorRoleDoc {

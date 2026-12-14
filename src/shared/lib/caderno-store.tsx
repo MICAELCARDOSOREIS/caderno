@@ -77,7 +77,7 @@ export interface CadernoContextValue {
   deleteTaskSubtask: (taskId: string, subtaskId: string) => void;
   updateFocusPriority: (priorityTitle: string, priorityDescription: string, goalId?: string) => void;
   updateFocusDuration: (minutes: number) => void;
-  recordFocusSession: (minutes: number, label: string) => void;
+  recordFocusSession: (minutes: number, label: string, end: number) => void;
   movePendingTasksToTomorrow: () => number;
   toggleHabit: (habitId: string) => void;
   addHabit: (input: Omit<HabitItem, "id" | "completedToday">) => void;
@@ -458,9 +458,9 @@ export function CadernoProvider({ children, initialState }: {
     }));
   }, []);
 
-  const recordFocusSession = useCallback((minutes: number, label: string) => {
+  const recordFocusSession = useCallback((minutes: number, label: string, end: number) => {
     setState((prev) =>
-      recordFocusSessionInState(prev, minutes, label, getTodayISO())
+      recordFocusSessionInState(prev, minutes, label, getTodayISO(new Date(end)), `focus-${end}`)
     );
   }, []);
 

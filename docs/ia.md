@@ -33,3 +33,11 @@ Execute `npm test -- src/features/chat` para testar com respostas simuladas. Par
 
 ### Conversa de suporte
 Escolha Ajuda local no seletor do Chat. Digite uma pergunta e pressione Enter para enviar ou Shift + Enter para inserir uma linha. As perguntas aguardam na ordem de envio. Use o X para cancelar uma pergunta, Parar para passar à próxima ou Limpar conversa para apagar a sessão local. Trocar de modelo preserva a conversa enquanto a página do Chat estiver aberta. Sair da página ou recarregar descarta as perguntas. As orientações vêm de tópicos locais, sem acesso à conta, abertura de chamados ou atendimento humano.
+
+## Provedor personalizado e indisponibilidade
+
+Um endereço personalizado recebe os pedidos do modelo configurado. A chave NVIDIA do servidor fica restrita ao endereço padrão. Para serviços externos personalizados, use uma chave própria. Um endereço local pode operar sem chave.
+
+Em caso de HTTP 503, o Caderno tenta o mesmo modelo personalizado mais uma vez quando a espera indicada é de até três segundos ou não foi informada. Se o erro persistir, preserva o 503 e o rascunho no Chat. O código `ALL_TARGETS_SKIPPED` indica que o provedor ignorou todos os destinos. A causa específica depende dos registros desse provedor.
+
+Com um endereço personalizado e uma chave NVIDIA configurada no servidor, abra o seletor do Chat e escolha **NVIDIA direta**. Cada envio pede confirmação, incluindo o histórico recente e o contexto indicado. A escolha não substitui a preferência salva. Em Hoje e no estudo da Biblioteca, após um 503, confirme apenas se desejar reenviar aquele pedido à NVIDIA.

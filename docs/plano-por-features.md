@@ -101,3 +101,14 @@ Seguindo o Obsidian Mind (`brain/Regras de Engenharia.md` e `brain/Gotchas.md`),
 ### Revisão de interface e acessibilidade
 
 A revisão segue o sistema de design local e as orientações de verificação do Obsidian Mind em `brain/Regras de Engenharia.md` e `brain/Gotchas.md`. O fluxo de aceite cobre foco de teclado e retorno ao acionador, continuidade de Hoje para Foco, ditado quando disponível, histórico móvel, conclusão diária de hábitos, troca de conta e recuperação com código. Capturar 12 rotas no Chromium em 320, 375, 768 e 1440 px e executar axe-core em 375 e 1440 px. Verificar separadamente leitores de tela e microfones reais.
+
+### Continuidade do trabalho e estudo
+
+Seguindo `brain/Regras de Engenharia.md`, `brain/Gotchas.md` e `work/active/2026-12-14-priorizar-registro-de-foco-apos-recarga-no-caderno.md` do Obsidian Mind, validar em sequência com banco temporário.
+
+- Foco registra o bloco pelo prazo de término, inclusive quando vence durante a recarga. Reabrir a mesma sessão deve preservar os minutos e o progresso sem duplicação.
+- Hoje → Reorganizar atrasos → Priorizar com IA. Para dois a dez blocos, o provedor sugere uma ordem. O cliente valida a lista inteira e mantém os horários livres calculados localmente. Conferir e confirmar antes de mover. A disponibilidade considera tarefas na Agenda, inclusive eventos já importados.
+- Ctrl+K pesquisa mensagens, tarefas, ideias e materiais, incluindo destaques e cartões. Selecionar uma ideia abre os detalhes.
+- Biblioteca → Estudar com IA → Flashcards → Salvar para revisão. Até 30 pares por resposta ficam no primeiro material indicado, sem repetir perguntas. Em Revisões, responder, conferir e avaliar. Acertos agendam em 1, 3, 7, 14 e 30 dias. Erros voltam ao intervalo de um dia. A fila inclui materiais ativos e faz parte do backup.
+- Offline mantém a base de cada edição cifrada. Conferir criação concorrente, conflito no título e conservação da descrição remota. Ver detalhes em [Operação](operacao.md).
+- Verificar separadamente voz, notificações, gestos e recarga sem rede em aparelhos físicos. Registrar sistema, navegador e resultado observado.

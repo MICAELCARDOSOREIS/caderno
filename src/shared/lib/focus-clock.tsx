@@ -22,21 +22,22 @@ function useClock(durationMinutes: number, account?: string) {
       if (saved?.duration !== totalSeconds) return idle;
       const end = saved.end;
       const remaining = end === null ? saved.remaining : Math.max(0, Math.ceil((end - Date.now()) / 1000));
-      if (end !== null && !Number.isSafeInteger(end)) return idle;
+      if (end !== null && (!Number.isSafeInteger(end) || end <= 0)) return idle;
       if (!Number.isInteger(remaining) || remaining < 0 || remaining > totalSeconds) return idle;
-      return { remaining, end: remaining ? end as number | null : null };
+      return { remaining, end: end as number | null };
     } catch { return idle; }
   });
   const [secondsLeft, setSecondsLeft] = useState(initial.remaining);
   const [paused, setPaused] = useState(initial.end === null && initial.remaining < totalSeconds && initial.remaining > 0);
-  const [deadline, setDeadline] = useState<number | null>(initial.end);
+  const [end, setDeadline] = useState<number | null>(initial.end);
+  const deadline = secondsLeft > 0 ? end : null;
   const remaining = deadline === null ? secondsLeft : null;
   useEffect(() => {
     if (!key) return;
     try {
-      sessionStorage.setItem(key, JSON.stringify({ duration: totalSeconds, end: deadline, remaining }));
+      sessionStorage.setItem(key, JSON.stringify({ duration: totalSeconds, end, remaining }));
     } catch { /* O contador continua em memória se o navegador bloquear o armazenamento. */ }
-  }, [deadline, remaining, key, totalSeconds]);
+  }, [end, remaining, key, totalSeconds]);
   const status: FocusTimerStatus = secondsLeft === 0 ? "completed"
     : deadline !== null ? "running" : paused ? "paused" : "idle";
 
@@ -45,7 +46,6 @@ function useClock(durationMinutes: number, account?: string) {
     const tick = () => {
       const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       setSecondsLeft(remaining);
-      if (!remaining) setDeadline(null);
     };
     const interval = window.setInterval(tick, 1000);
     document.addEventListener("visibilitychange", tick);
@@ -62,7 +62,11 @@ function useClock(durationMinutes: number, account?: string) {
   };
   const pause = () => {
     setPaused(true);
-    if (deadline !== null) setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    if (deadline !== null) {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (!left) return;
+    }
     setDeadline(null);
   };
   const resume = start;
@@ -78,6 +82,7 @@ function useClock(durationMinutes: number, account?: string) {
   return {
     secondsLeft,
     totalSeconds,
+    completedAt: secondsLeft === 0 ? end : null,
     formattedTime: formatTimerSeconds(secondsLeft),
     status,
     progress,

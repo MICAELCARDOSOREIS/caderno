@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { within, act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LandingPage } from "../components/LandingPage";
 
@@ -18,7 +18,7 @@ describe("LandingPage (Feature F1)", () => {
       screen.getByRole("link", { name: "Criar meu caderno" })
     ).toHaveAttribute("href", "/criar-conta");
     expect(
-      screen.getByRole("link", { name: "Explorar prévia ao vivo" })
+      screen.getByRole("link", { name: "Testar sem conta" })
     ).toHaveAttribute("href", "#previa");
 
     // Seção Recursos (3 colunas)
@@ -42,37 +42,38 @@ describe("LandingPage (Feature F1)", () => {
 
     // CTA final e Footer
     expect(
-      screen.getByRole("link", { name: "Abrir meu Caderno" })
-    ).toHaveAttribute("href", "/hoje");
+      screen.getByRole("link", { name: "Começar meu caderno" })
+    ).toHaveAttribute("href", "/criar-conta");
     expect(screen.getByText("2026")).toBeInTheDocument();
   });
 
   it("filtra compromissos da prévia entre Tudo, Trabalho e Pessoal", () => {
     render(<LandingPage />);
+    const preview = within(screen.getByRole("region", { name: "Experimente um dia no Caderno." }));
 
-    expect(screen.getByText("Reunião de produto")).toBeInTheDocument();
-    expect(screen.getByText("Enviar relatório semanal")).toBeInTheDocument();
-    expect(screen.getByText("Passar no mercado")).toBeInTheDocument();
+    expect(preview.getByText("Reunião de produto")).toBeInTheDocument();
+    expect(preview.getByText("Enviar relatório semanal")).toBeInTheDocument();
+    expect(preview.getByText("Passar no mercado")).toBeInTheDocument();
 
     // Filtra por Trabalho
     fireEvent.click(screen.getByRole("button", { name: "Trabalho" }));
-    expect(screen.getByText("Reunião de produto")).toBeInTheDocument();
-    expect(screen.getByText("Enviar relatório semanal")).toBeInTheDocument();
-    expect(screen.queryByText("Passar no mercado")).not.toBeInTheDocument();
+    expect(preview.getByText("Reunião de produto")).toBeInTheDocument();
+    expect(preview.getByText("Enviar relatório semanal")).toBeInTheDocument();
+    expect(preview.queryByText("Passar no mercado")).not.toBeInTheDocument();
 
     // Filtra por Pessoal
     fireEvent.click(screen.getByRole("button", { name: "Pessoal" }));
-    expect(screen.queryByText("Reunião de produto")).not.toBeInTheDocument();
+    expect(preview.queryByText("Reunião de produto")).not.toBeInTheDocument();
     expect(
-      screen.queryByText("Enviar relatório semanal")
+      preview.queryByText("Enviar relatório semanal")
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Passar no mercado")).toBeInTheDocument();
+    expect(preview.getByText("Passar no mercado")).toBeInTheDocument();
 
     // Volta para Tudo
     fireEvent.click(screen.getByRole("button", { name: "Tudo" }));
-    expect(screen.getByText("Reunião de produto")).toBeInTheDocument();
-    expect(screen.getByText("Enviar relatório semanal")).toBeInTheDocument();
-    expect(screen.getByText("Passar no mercado")).toBeInTheDocument();
+    expect(preview.getByText("Reunião de produto")).toBeInTheDocument();
+    expect(preview.getByText("Enviar relatório semanal")).toBeInTheDocument();
+    expect(preview.getByText("Passar no mercado")).toBeInTheDocument();
   });
 
   it("alterna o estado dos chips de hábitos e itens da agenda na prévia", () => {
@@ -145,4 +146,15 @@ it("apresenta os exemplos de urgência e conclusão", () => {
   fireEvent.click(screen.getByText("Grafite — Concluído"));
   expect(screen.getByText("Itens finalizados que recuam da vista")).toBeInTheDocument();
   expect(screen.queryByText("Renovar matrícula até as 17h")).toBeNull();
+});
+
+it("compartilha marcações entre as folhas do caderno e a prévia", () => {
+  render(<LandingPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Página anterior" }));
+  fireEvent.click(screen.getByRole("button", { name: "Marcar hábito Leitura 20 min" }));
+  expect(screen.getByRole("button", { name: "Leitura 20 min" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
+  fireEvent.click(screen.getByRole("button", { name: "Marcar compromisso das 14:00" }));
+  expect(screen.getByRole("button", { name: /Enviar relatório semanal/i })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("link", { name: "Criar minha conta" })).toHaveAttribute("href", "/criar-conta");
 });

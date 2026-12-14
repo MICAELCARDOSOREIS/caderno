@@ -5,7 +5,7 @@ import { aiConfigInputSchema, getAiConfig, saveAiConfig } from "@/shared/server/
 export async function GET(request: NextRequest) {
   const user = getSession(request);
   if (!user) return new Response(null, { status: 401 });
-  return Response.json(getAiConfig(user.id), { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ...getAiConfig(user.id), directNvidia: !!process.env.NVIDIA_API_KEY?.trim() }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function PUT(request: NextRequest) {

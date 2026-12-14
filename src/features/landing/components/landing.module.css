@@ -8,21 +8,13 @@
   from { opacity: 0; transform: translateY(12px); }
 }
 
-@keyframes unfold {
-  from { clip-path: inset(0 0 100%); transform: translateY(8px); }
-}
 
 @media (prefers-reduced-motion: no-preference) {
-  .page section[aria-labelledby="hero-title"] > div:first-child,
-  .page aside {
+  .page section[aria-labelledby="hero-title"] > div:first-child {
     animation: rise 480ms ease-out backwards;
   }
 
-  .page aside { animation-delay: 90ms; }
 
-  .page section > svg {
-    animation: unfold 640ms 120ms cubic-bezier(.22, 1, .36, 1) backwards;
-  }
 
   .sample, .page button[aria-pressed="true"] svg {
     animation: rise 220ms ease-out;
@@ -39,4 +31,15 @@
 
 @media print {
   .page * { animation: none; }
+}
+
+.underline { position: relative; }
+.underline::after {
+  content: "";
+  position: absolute;
+  inset: auto 1% -5% -2%;
+  height: 12%;
+  border-top: .055em solid var(--role-focus);
+  border-radius: 50%;
+  transform: rotate(-3deg);
 }

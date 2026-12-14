@@ -82,7 +82,7 @@ export function QuickSearchModal({ open, onClose }: { open: boolean; onClose: ()
       })),
       ...state.library.filter(l => !l.trashed && !l.archived).map((l) => ({
         id: `l-${l.id}`,
-        title: l.title, body: [l.content, l.subtitle, l.notes, l.author, l.tags, l.stickyNotes?.map(n => n.text)].join(" "),
+        title: l.title, body: [l.content, l.subtitle, l.notes, l.author, l.tags, l.reviews?.map(c => c.question + " " + c.answer), l.highlights, l.stickyNotes?.map(n => n.text)].join(" "),
         subtitle: l.type,
         section: "Biblioteca",
         href: `/biblioteca?item=${encodeURIComponent(l.id)}`,
@@ -114,8 +114,8 @@ export function QuickSearchModal({ open, onClose }: { open: boolean; onClose: ()
 
   const selectItem = (item: SearchResult) => {
     onClose();
-    if (item.id.startsWith("t-") || item.id.startsWith("chat-")) {
-      const key = item.id.startsWith("t-") ? "task" : "chat";
+    if (item.id.startsWith("t-") || item.id.startsWith("chat-") || item.id.startsWith("i-")) {
+      const key = item.id.startsWith("t-") ? "task" : item.id.startsWith("i-") ? "idea" : "chat";
       sessionStorage.setItem("caderno-find-" + key, item.id.slice(item.id.indexOf("-") + 1));
       window.dispatchEvent(new Event("caderno-find-" + key));
     }
@@ -155,7 +155,7 @@ export function QuickSearchModal({ open, onClose }: { open: boolean; onClose: ()
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Buscar tarefas, conversas e documentos…"
+            placeholder="Buscar tarefas, ideias, conversas e documentos…"
             aria-label="Buscar em todo o Caderno"
             className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] py-2.5 pl-10 pr-4 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:border-[var(--text-dark-secondary)] focus:outline-none"
           />

@@ -43,38 +43,17 @@ export const RECURSOS: FeatureResource[] = [
   {
     id: "foco",
     title: "Foco do Dia",
-    description:
-      "Uma única prioridade ativa em âmbar, com cronômetro integrado para trabalhar sem abrir dez abas.",
-    items: [
-      "Sessões de 25 minutos",
-      "Pausa e retomada rápida",
-      "Prioridade única por dia",
-      "Silêncio no restante da tela",
-    ],
+    description: "Escolha uma tarefa e inicie uma sessão de 25 minutos. Pause quando precisar e retome de onde parou.",
   },
   {
     id: "agenda",
     title: "Agenda em linha",
-    description:
-      "Horários em linha reta separando entregas de trabalho e rotina pessoal sem misturar contextos.",
-    items: [
-      "Formato brasileiro 24h",
-      "Filtros por responsabilidade",
-      "Itens concluídos discretos",
-      "Captura rápida de tarefas",
-    ],
+    description: "Veja seus compromissos em ordem de horário. Alterne entre trabalho e vida pessoal com um toque.",
   },
   {
     id: "habitos",
     title: "Hábitos leves",
-    description:
-      "Rotinas diárias de água, leitura e movimento acompanhadas com leveza, sem culpa ou ruído.",
-    items: [
-      "Marcação em um toque",
-      "Sequência de dias limpa",
-      "Cor celeste exclusiva",
-      "Visão integrada ao dia",
-    ],
+    description: "Marque a leitura ou o copo de água do dia e acompanhe a sequência de cada hábito.",
   },
 ];
 
