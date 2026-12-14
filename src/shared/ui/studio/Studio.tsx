@@ -70,7 +70,7 @@ export function Studio({item,initial,onClose,boardId}:{boardId?:string;item?:Lib
     </div>
   </Modal>;
 }
-export function CreateStudio({ attach }: { attach: () => void }) {
+export function CreateStudio({ attach, onCreateMap }: { attach: () => void; onCreateMap?: () => void }) {
   const [initial,start]=useState<Draft>();
   const [template,setTemplate]=useState("Em branco");
   return <>
@@ -83,7 +83,7 @@ export function CreateStudio({ attach }: { attach: () => void }) {
           {["Em branco","Reunião","Estudo","Projeto"].map(t=><option key={t}>{t}</option>)}
         </select>
       </div>
-      <button onClick={()=>start({title:"Novo mapa",data:newDiagram()})}>
+      <button onClick={() => (onCreateMap ? onCreateMap() : start({ title: "Novo mapa", data: newDiagram() }))}>
         <Network aria-hidden="true" /> Criar mapa mental
       </button>
       <button onClick={attach}><Paperclip aria-hidden="true" /> Adicionar arquivo ou link</button>

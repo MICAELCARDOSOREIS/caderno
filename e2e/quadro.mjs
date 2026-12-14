@@ -27,7 +27,7 @@ export async function quadro(page, snapshot) {
   await page.getByLabel("Texto da nota").fill("Revisar conceitos e separar as referências.");
   await Promise.all([saved(), click("Salvar nota")]);
   await Promise.all([saved(), click("Criar mapa mental")]);
-  await page.getByRole("region", { name: /Mapa mental:/ }).waitFor();
+  await page.getByRole("group", { name: /Mapa mental:/ }).waitFor();
   const titleUpdated = page.waitForResponse(
     r => r.url().endsWith("/api/data") && r.request().method() === "PUT" && r.ok() &&
       r.request().postDataJSON().state.library.some(i => i.title === "Ideias para o projeto"),
@@ -43,8 +43,8 @@ export async function quadro(page, snapshot) {
   );
   await click("Conectar");
   await edgeSaved;
-  await click("Voltar ao quadro");
-  await page.getByRole("img", { name: /Mapa com 2 conceitos/ }).waitFor();
+  await page.locator("svg text", { hasText: "origina" }).waitFor();
+  await click("Fechar painel de conexões");
   await click("Criar página");
   await page.getByLabel("Título na Biblioteca").fill("Resumo da semana");
   await Promise.all([saved(), click("Concluir")]);
@@ -103,4 +103,8 @@ export async function quadro(page, snapshot) {
   await enter("Caderno de estudo");
   await note.waitFor();
   await page.setViewportSize({width:1366,height:850});
+  await click("Catálogo");
+  await Promise.all([saved(), click("Criar mapa mental")]);
+  await page.getByRole("group", { name: "Mapa mental: Novo mapa" }).waitFor();
+  await page.getByLabel("Nome de Tema", { exact: true }).waitFor();
 }

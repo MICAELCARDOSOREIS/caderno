@@ -54,18 +54,22 @@ describe("BibliotecaView (F9)", () => {
     click("Catálogo");
   });
 
-  it("cria e edita mapa mental diretamente no quadro e exibe miniatura ao voltar", () => {
+  it("exibe e edita mapa mental diretamente fora no quadro, sem precisar entrar em cartão", () => {
     renderBiblioteca();
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     fireEvent.click(screen.getByText("Planilha Q4"));
     click("Criar mapa mental");
 
-    expect(screen.getByRole("region", { name: "Mapa mental: Novo mapa" })).toBeInTheDocument();
+    // Continua no próprio quadro, com o mapa já expandido fora
+    expect(screen.getByRole("region", { name: "Quadro de Planilha Q4" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Mapa mental: Novo mapa" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome de Tema")).toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText("Título do mapa"), {
       target: { value: "Arquitetura do sistema" },
     });
     expect(
-      screen.getByRole("region", { name: "Mapa mental: Arquitetura do sistema" }),
+      screen.getByRole("group", { name: "Mapa mental: Arquitetura do sistema" }),
     ).toBeInTheDocument();
 
     click("Adicionar conceito");
@@ -74,26 +78,39 @@ describe("BibliotecaView (F9)", () => {
     const targetSelect = screen.getByLabelText("Conectar ao conceito") as HTMLSelectElement;
     const firstPeerId = targetSelect.options[1].value;
     fireEvent.change(targetSelect, { target: { value: firstPeerId } });
+    // Ao trocar o foco para o conceito de destino, o alvo antigo não permite auto-conexão
+    fireEvent.focus(screen.getByLabelText("Nome de Tema"));
+    expect(screen.getByRole("button", { name: "Conectar" })).toBeDisabled();
+
+    fireEvent.focus(screen.getByLabelText("Nome de Novo conceito"));
+    const targetSelectAgain = screen.getByLabelText("Conectar ao conceito") as HTMLSelectElement;
+    fireEvent.change(targetSelectAgain, { target: { value: targetSelectAgain.options[1].value } });
     fireEvent.change(screen.getByLabelText("Rótulo da conexão"), {
       target: { value: "depende de" },
     });
     click("Conectar");
     expect(screen.getByRole("button", { name: "Remover conexão para Tema" })).toBeInTheDocument();
+    expect(screen.getByText("depende de")).toBeInTheDocument();
 
-    click("Voltar ao quadro");
-    expect(screen.getByText("Arquitetura do sistema")).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: /Mapa com 2 conceitos: Tema, Novo conceito/ }),
-    ).toBeInTheDocument();
+    const moveHandle = screen.getByRole("button", { name: "Mover conceito Novo conceito (Shift + setas)" });
+    const nodeArticle = moveHandle.closest("article")!;
+    const leftBefore = parseFloat(nodeArticle.style.left);
+    fireEvent.keyDown(moveHandle, { key: "ArrowRight", shiftKey: true });
+    expect(parseFloat(nodeArticle.style.left)).toBe(leftBefore + 20);
 
-    // Reabre o mapa ao clicar no cartão e permite excluir o conceito extra
-    fireEvent.click(screen.getByText("Arquitetura do sistema"));
-    expect(screen.getByText("2 conceitos")).toBeInTheDocument();
     click("Excluir conceito");
     expect(screen.getByText("1 conceito")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Excluir conceito" })).toBeDisabled();
-    click("Voltar ao quadro");
     click("Catálogo");
+  });
+
+  it("abre mapa mental criado no catálogo diretamente com os conceitos fora no quadro", () => {
+    renderBiblioteca();
+    fireEvent.click(screen.getByRole("button", { name: "Criar mapa mental" }));
+    expect(screen.getByRole("region", { name: "Quadro de Novo mapa" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Mapa mental: Novo mapa" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome de Tema")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Catálogo" }));
   });
 
   it("renderiza cabeçalho, contadores por tipo e materiais salvos iniciais", () => {

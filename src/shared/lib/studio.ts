@@ -20,7 +20,7 @@ export type Concept = Diagram["nodes"][number];
 export type Block = Sheet["blocks"][number];
 export function newDiagram(branches: {title:string;items:string[];relation?:string;reverse?:string}[] = [{title:"Tema",items:[]}]) {
   const nodes: Concept[] = branches.map((b,i) => ({
-    id:crypto.randomUUID(),title:b.title,text:b.items.join("\n"),x:140+i*270,y:100,
+    id:crypto.randomUUID(),title:b.title,text:b.items.join("\n"),x:140+i*310,y:100,
     color:i && i===branches.length-1 ? "vermelho" : i < Math.ceil((branches.length-1)/2) ? "marrom" : "azul"
   }));
   const edges: Diagram["edges"] = [];

@@ -2,6 +2,7 @@
 import { LibraryBoard } from "./LibraryBoard";
 import { Knowledge } from "./Knowledge";
 import { CreateStudio, Studio } from "@/shared/ui/studio/Studio";
+import { newDiagram, studioText } from "@/shared/lib/studio";
 import { Vault } from "./Vault";
 
 import React, { useEffect, useState } from "react";
@@ -205,7 +206,20 @@ export function BibliotecaView() {
           </div>
           <div className="flex flex-wrap gap-2"><Knowledge /><Vault /><Reviews /></div>
         </header>
-        <CreateStudio attach={() => setAddModalOpen(true)} />
+        <CreateStudio
+          attach={() => setAddModalOpen(true)}
+          onCreateMap={() => {
+            const data = newDiagram();
+            const id = addLibraryItem({
+              title: "Novo mapa",
+              studio: data,
+              content: studioText(data),
+              type: "Documento",
+              subtitle: "Mapa mental",
+            });
+            navigate(id);
+          }}
+        />
 
         {clear && reading.length > 0 && (
           <section>
@@ -639,6 +653,14 @@ export function BibliotecaView() {
             }}>
               Detalhes e anotações
             </button>
+            {options.studio && (
+              <button onClick={() => {
+                setOptionsId("");
+                setEditing(options.id);
+              }}>
+                {options.studio.kind === "map" ? "Abrir no Estúdio / Exportar" : "Abrir editor de página"}
+              </button>
+            )}
             <button onClick={() => {
               updateLibraryItem(options.id, { pinned: !options.pinned });
               setOptionsId("");
