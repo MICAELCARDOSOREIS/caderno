@@ -13,6 +13,7 @@ import styles from "./chat.module.css";
 import { Dictation } from "./Dictation";
 import { ChatMessageList } from "./ChatMessageList";
 import { ConversationSidebar } from "./ConversationSidebar";
+import { Memory } from "./Memory";
 import { LocalHelp } from "./LocalHelp";
 import { ModelPicker } from "./ModelPicker";
 import { SlidesPreviewModal } from "./SlidesPreviewModal";
@@ -72,6 +73,11 @@ export function ChatView() {
   const [remoteModel, setRemoteModel] = useState("ultra");
   const [help, setHelp] = useState(false);
   const [customModels, setCustomModels] = useState<{ id: string; label: string; modelId: string }[]>([]);
+  const [future, setFuture] = useState(false);
+  const [documentId, setDocumentId] = useState("");
+  const documents = state.library.filter(i => !i.trashed && !i.archived && i.content?.trim());
+  const selected = documents.find(i => i.id === documentId);
+  const [memory, setMemory] = useState("");
   const [includeDay, setIncludeDay] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [wait, setWait] = useState(0);
@@ -89,6 +95,8 @@ export function ChatView() {
   }, [draft]);
 
   React.useEffect(() => {
+    const initialConversation = new URLSearchParams(location.search).get("conversa");
+    if (initialConversation) setSelectedId(initialConversation);
     setRemoteModel(getSavedChatModel());
     try {
       const prefill = sessionStorage.getItem("caderno-chat-prefill");
@@ -139,13 +147,40 @@ export function ChatView() {
     );
   }, [state.conversations, selectedId]);
 
+  React.useEffect(() => {
+    const key = "caderno-find-chat";
+    function locate() {
+      const id = sessionStorage.getItem(key);
+      if (!id) return;
+      if (!state.conversations.some(c => c.id === id)) return;
+      setHelp(false);
+      setSelectedId(id);
+      setMemory(""); setIncludeDay(false);
+      setFuture(false);
+      setDocumentId("");
+      sessionStorage.removeItem(key);
+    }
+    locate();
+    window.addEventListener(key, locate);
+    return () => window.removeEventListener(key, locate);
+  }, [state.conversations]);
+
+  const activeId = useRef(activeConversation?.id);
+  React.useEffect(() => { activeId.current = activeConversation?.id; }, [activeConversation?.id]);
   const pending = (pendingByConversation[activeConversation?.id ?? ""] ?? 0) > 0;
+
+  function selectConversation(id: string) {
+    setDocumentId("");
+    setFuture(false);
+    setMemory(""); setIncludeDay(false);
+    setSelectedId(id);
+  }
 
   const handleNewConversation = () => {
     setHelp(false);
     setHistoryOpen(false);
     const newId = createConversation("Nova conversa");
-    setSelectedId(newId);
+    selectConversation(newId);
     setDraft("");
     inputRef.current?.focus();
   };
@@ -154,7 +189,7 @@ export function ChatView() {
     deleteConversation(id);
     if (selectedId === id) {
       const next = state.conversations.find((c) => c.id !== id);
-      setSelectedId(next?.id ?? "");
+      selectConversation(next?.id ?? "");
     }
   };
 
@@ -206,6 +241,8 @@ export function ChatView() {
       return;
     }
 
+    setDocumentId("");
+    setFuture(false);
     let targetId = activeConversation?.id;
     if (!targetId) {
       targetId = createConversation(content.slice(0, 32));
@@ -228,15 +265,19 @@ export function ChatView() {
     const history = (activeConversation?.messages ?? []).slice(-6).map(m => ({
       role: m.sender, content: m.content.slice(0, 2000),
     }));
+    let failure = "Não foi possível conectar à IA. Confira a conexão e tente novamente.";
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Caderno-Model": remoteModel,
-          ...(includeDay ? { "X-Caderno-Context": "today" } : {}),
+          ...(includeDay ? { "X-Caderno-Context": future ? "agenda" : "today" } : {}),
+          ...(selected ? { "X-Caderno-Document": encodeURIComponent(selected.id) } : {}),
         },
-        body: JSON.stringify([...history, { role: "user", content }]),
+        body: JSON.stringify(memory
+          ? { memory, messages: [...history, { role:"user", content }] }
+          : [...history, { role: "user", content }]),
         signal: AbortSignal.timeout(50000),
       });
       if (response.status === 429) {
@@ -246,10 +287,17 @@ export function ChatView() {
           sender: "assistant", timestamp: formatNowTime(),
           content: "Limite temporário atingido. Aguarde para reenviar.",
         });
-        setDraft(current => current || content);
+        if (activeId.current === targetId) setDraft(current => current || content);
         return;
       }
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        if (response.status === 401) failure = "Sua sessão expirou. Entre novamente para continuar.";
+        else if (response.status === 400) failure = "Confira o modelo e o documento selecionados antes de reenviar.";
+        else if (response.status === 504) failure = "A IA demorou para responder. Tente novamente ou escolha outro modelo.";
+        else if (response.headers.get("X-Caderno-Error") === "format") failure = "Não consegui ler a resposta da IA. Tente novamente ou escolha outro modelo.";
+        else failure = "O serviço de IA não respondeu. Tente novamente ou escolha outro modelo.";
+        throw new Error();
+      }
       const data = await response.json();
       if (typeof data.remaining === "number") setRemaining(data.remaining);
       if (data.local) {
@@ -265,10 +313,13 @@ export function ChatView() {
           timestamp: formatNowTime(),
         });
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === "TimeoutError")
+        failure = "A IA demorou para responder. Tente novamente ou escolha outro modelo.";
+      if (activeId.current === targetId) setDraft(current => current || content);
       addChatMessage(targetId, {
         sender: "assistant", timestamp: formatNowTime(),
-        content: "Não foi possível consultar a IA. Verifique sua sessão e tente novamente em instantes.",
+        content: failure,
       });
     } finally {
       setPendingByConversation((prev) => {
@@ -348,7 +399,7 @@ export function ChatView() {
           activeConversationId={activeConversation?.id ?? ""}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          onSelectConversation={(id) => { setHelp(false); setSelectedId(id); setHistoryOpen(false); }}
+          onSelectConversation={(id) => { setHelp(false); selectConversation(id); setHistoryOpen(false); }}
           onNewConversation={handleNewConversation}
           onDeleteConversation={handleDeleteConversation}
           onClose={() => { setHistoryOpen(false); setDesktopOpen(false); }}
@@ -391,7 +442,7 @@ export function ChatView() {
                     setRemoteModel(key);
                     saveChatModel(key);
                   }
-                  setIncludeDay(false);
+                  setMemory(""); setIncludeDay(false); setFuture(false); setDocumentId("");
                   setHistoryOpen(false);
                 }} />
               {!help && <span title={`Limite compartilhado de ${chatLimit} pedidos/min`}
@@ -402,9 +453,20 @@ export function ChatView() {
             {!help && <div className="flex flex-wrap items-center gap-3">
               <label className="flex min-h-9 cursor-pointer items-center gap-2 px-1 text-xs text-[var(--text-dark-primary)]">
                 <input type="checkbox" checked={includeDay}
-                  onChange={event => setIncludeDay(event.target.checked)} className="size-3.5 accent-white" />
+                  onChange={event => { setIncludeDay(event.target.checked); setFuture(false); }} className="size-3.5 accent-white" />
                 <span>Usar meu dia</span>
               </label>
+              <Memory value={memory} select={setMemory} />
+              {includeDay && <label className="flex min-h-9 items-center gap-2 text-xs">
+                <input type="checkbox" checked={future} onChange={e => setFuture(e.target.checked)} />
+                Incluir agenda futura neste envio
+              </label>}
+              {documents.length > 0 && <select aria-label="Documento para a próxima mensagem"
+                className="min-h-9 min-w-0 max-w-full truncate rounded-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-2 text-xs sm:max-w-56"
+                value={selected?.id ?? ""} onChange={e => setDocumentId(e.target.value)}>
+                <option value="">Sem documento</option>
+                {documents.map(i => <option key={i.id} value={i.id}>{i.title}</option>)}
+              </select>}
               {activeConversation && activeConversation.messages.length > 0 && (
                 <div role="group" aria-label="Exportar conversa" className="flex items-center divide-x divide-[var(--surface-dark-border)] rounded-lg border border-[var(--surface-dark-border)]">
                   <button
@@ -444,9 +506,12 @@ export function ChatView() {
                 </div>
               )}
             </div>}
+            {selected && <p role="status" className="w-full break-words text-xs text-[var(--text-dark-secondary)]">
+              A próxima mensagem envia ao provedor de IA o título e os primeiros {Math.min(6000, selected.content!.length)} caracteres de “{selected.title}”.
+            </p>}
             {includeDay && (
               <p className="w-full text-[11px] text-[var(--text-dark-secondary)]">
-                Envia à NVIDIA tarefas de hoje, hábitos, metas ativas e foco.
+                Envia ao provedor de IA {future ? "até 30 tarefas de hoje em diante" : "tarefas de hoje"}, hábitos, metas ativas e foco.
               </p>
             )}
           </div>

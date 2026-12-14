@@ -1,0 +1,31 @@
+services:
+  app:
+    build: .
+    image: caderno-local:production
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CADERNO_PORT:-3420}:3000"
+    volumes:
+      - database:/data
+    environment:
+      CADERNO_DATA_KEY: ${CADERNO_DATA_KEY:?Defina a chave da base antes de iniciar}
+      CADERNO_PUSH_SUBJECT: ${CADERNO_PUSH_SUBJECT:-https://localhost}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_MODEL: ${NVIDIA_MODEL:-}
+  backup:
+    image: caderno-local:production
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - database:/data
+      - copies:/backups
+    command: ["sh","-ec","while true; do node scripts/backup.mjs /backups; sleep 86400; done"]
+    healthcheck:
+      test: ["CMD-SHELL","find /backups -name caderno.sqlite -mmin -1500 -print -quit | grep -q ."]
+      interval: 30s
+      start_period: 30s
+volumes:
+  database:
+  copies:

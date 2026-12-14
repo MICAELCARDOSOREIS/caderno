@@ -2,9 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { Bell, BellOff, Bot, Download, KeyRound, LogOut, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { AppShell, BackupModal, RecoveryModal } from "@/features/shell";
+import { AppShell, Preferences, BackupModal, RecoveryModal } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { Button, Card } from "@/shared/ui";
+import { Offline } from "./Offline";
+import { Push } from "./Push";
 
 export function ConfiguracoesView() {
   const { state, logout } = useCaderno();
@@ -163,6 +165,8 @@ export function ConfiguracoesView() {
             Gerencie sua conta, notificações, modelos de IA e portabilidade dos dados.
           </p>
         </header>
+        <Preferences />
+        <Offline />
 
         <section aria-labelledby="config-conta-heading" className="space-y-3">
           <h2
@@ -172,7 +176,7 @@ export function ConfiguracoesView() {
             Conta e preferências
           </h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Card className="flex flex-col justify-between gap-5 p-6">
+            <Card className="flex flex-col justify-between gap-5 p-4 sm:p-6">
               <div className="flex items-start gap-3.5">
                 <span
                   aria-hidden="true"
@@ -214,7 +218,7 @@ export function ConfiguracoesView() {
               </div>
             </Card>
 
-            <Card className="flex flex-col justify-between gap-5 p-6">
+            <Card className="flex flex-col justify-between gap-5 p-4 sm:p-6">
               <div className="flex items-start gap-3.5">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] text-[var(--role-focus)]">
                   {remindersOn ? (
@@ -224,7 +228,7 @@ export function ConfiguracoesView() {
                   )}
                 </span>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-semibold text-[var(--text-dark-primary)]">
                       Lembretes no navegador
                     </h3>
@@ -243,7 +247,7 @@ export function ConfiguracoesView() {
                   </p>
                 </div>
               </div>
-              <div className="flex items-center justify-between border-t border-[var(--surface-dark-border)] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-dark-border)] pt-4">
                 <span className="text-xs text-[var(--text-dark-muted)]">
                   Notificações locais do navegador
                 </span>
@@ -258,6 +262,7 @@ export function ConfiguracoesView() {
                   {remindersOn ? "Lembretes ativos" : "Ativar lembretes"}
                 </Button>
               </div>
+              <Push />
             </Card>
           </div>
         </section>
@@ -269,7 +274,7 @@ export function ConfiguracoesView() {
           >
             Inteligência Artificial
           </h2>
-          <Card className="p-6">
+          <Card className="p-4 sm:p-6">
             <div className="flex flex-col gap-3 border-b border-[var(--surface-dark-border)] pb-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3.5">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] text-[var(--role-personal)]">
@@ -388,7 +393,7 @@ export function ConfiguracoesView() {
                       className={inputClassName}
                     />
                     <span className="mt-1 block text-[11px] text-[var(--text-dark-muted)]">
-                      Aceita endpoints locais como <code className="text-[var(--text-dark-secondary)]">http://localhost:11434/v1/chat/completions</code>.
+                      Aceita endpoints locais como <code className="[overflow-wrap:anywhere] text-[var(--text-dark-secondary)]">http://localhost:11434/v1/chat/completions</code>.
                     </span>
                   </label>
                   <label className="block text-xs">
@@ -461,7 +466,7 @@ export function ConfiguracoesView() {
           >
             Dados e portabilidade
           </h2>
-          <Card className="p-6">
+          <Card className="p-4 sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3.5">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] text-[var(--role-work)]">

@@ -99,6 +99,9 @@ export interface StickyNoteItem {
 }
 
 export interface LibraryItem {
+  related?: string[];
+  versions?: { savedAt: number; title: string; content: string }[];
+  bookmarks?: number[];
   stickyNotes?: StickyNoteItem[];
   favorite?: boolean;
   pinned?: boolean;

@@ -13,6 +13,7 @@ import { NewTaskModal } from "./NewTaskModal";
 import { QuickAccessSection } from "./QuickAccessSection";
 import { DailyWrapUpCard } from "./DailyWrapUpCard";
 import { WeeklyReviewCard } from "./WeeklyReviewCard";
+import { Plan } from "./Plan";
 
 function formatOverlineDate(isoDate: string): string {
   const date = new Date(`${isoDate}T12:00:00`);
@@ -65,6 +66,7 @@ export function HojeView() {
             {todayTasks.length ? `${todayTasks.filter(task => !task.completed).length} de ${todayTasks.length} tarefas pendentes hoje.` : "Sua agenda está livre. Escolha uma prioridade para começar."}
           </p>
         </header>
+        <Plan />
 
         <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-7">

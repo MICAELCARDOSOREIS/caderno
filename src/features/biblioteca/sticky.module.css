@@ -1,0 +1,123 @@
+.note {
+  --width: 11rem;
+  --height: 14rem;
+  --tilt: -1.55deg;
+  position: absolute;
+  isolation: isolate;
+  pointer-events: auto;
+  width: min(var(--width), 100cqw - 14px);
+  color: var(--text-light-primary);
+  transform: rotate(var(--tilt));
+  transform-origin: 50% 24%;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 15%));
+}
+.note:nth-child(even) { --tilt: 1.1deg; }
+.note:nth-child(3n) { --tilt: -0.65deg; }
+.note[data-folded="true"] { --width: 10rem; --height: 5rem; }
+
+/* O topo fica preso. A sombra se afasta do papel na borda inferior. */
+.note::before, .note::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background: rgb(0 0 0 / 29%);
+}
+.note::before {
+  inset: 20% 8% -3px 3%;
+  transform: skewY(-2deg);
+  filter: blur(4px);
+}
+.note::after {
+  inset: 64% 9% -6px 39%;
+  transform: skewY(5deg);
+  filter: blur(6px);
+}
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: min(10.35rem, 100cqh - 14px);
+  max-height: min(var(--height), 100cqh - 14px);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 24px),
+    calc(100% - 24px) 100%, 45% calc(100% - 1px), 0 100%);
+  background-color: color-mix(in srgb, var(--accent) 48%, white);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 16%), rgb(0 0 0 / 4%) 1px,
+      rgb(0 0 0 / 3%) 1.8rem, rgb(255 255 255 / 8%) 2.1rem, transparent 3rem),
+    radial-gradient(ellipse 90% 25% at 72% 107%, rgb(0 0 0 / 10%), transparent),
+    linear-gradient(112deg, rgb(255 255 255 / 19%), transparent 65%, rgb(255 255 255 / 12%));
+  box-shadow: inset 0 1px rgb(255 255 255 / 45%), inset 1px 0 rgb(255 255 255 / 24%);
+}
+.sheet::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.77' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)' opacity='.9'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+  opacity: .13;
+}
+.curl {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  filter: drop-shadow(-2px -2px 2px rgb(0 0 0 / 19%));
+}
+.curl::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  clip-path: path("M0 24 Q5 17 4 4 Q17 5 24 0 Z");
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--paper) 68%, black) 5%,
+    color-mix(in srgb, var(--paper) 93%, black) 21%,
+    color-mix(in srgb, var(--paper) 45%, white) 37%,
+    var(--paper) 48%, color-mix(in srgb, var(--paper) 80%, black) 51%);
+}
+.grip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 5px 2px 10px;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  opacity: .78;
+}
+.body {
+  padding: .32rem .9rem 1.55rem;
+  overflow-y: auto;
+  scrollbar-color: rgb(0 0 0 / 22%) transparent;
+}
+.ink {
+  font-family: var(--font-note), cursive;
+  font-size: 17px;
+  line-height: 1.32;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--text-light-primary) 88%, var(--accent));
+}
+.ink[data-long="true"] { font-size: 15px; }
+.note[data-folded="true"] .sheet { min-height: 0; clip-path: none; }
+.note[data-folded="true"]::after { display: none; }
+.note:is(:hover,:focus-within) { z-index: 21; }
+.note[data-dragging="true"] {
+  z-index: 30;
+  transform: rotate(.45deg) scale(1.025);
+  filter: drop-shadow(1px 12px 9px rgb(0 0 0 / 23%));
+}
+.note[data-dragging="true"] .grip { cursor: grabbing; }
+@media (hover: hover) and (pointer: fine) {
+  .note:not(:hover,:focus-within) .grip { opacity: .38; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .note { transition: transform .18s ease-out, filter .18s ease-out; }
+  .grip { transition: opacity .15s; }
+}

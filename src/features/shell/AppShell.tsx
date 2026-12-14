@@ -23,6 +23,7 @@ import { useCaderno } from "@/shared/lib/caderno-store";
 import { useFocusTimer } from "@/shared/lib/focus-clock";
 import { getTodayISO } from "@/shared/lib/date";
 import type { SpaceIconName } from "@/shared/types/domain";
+import { usePreferences } from "./Preferences";
 import { QuickSearchModal } from "./QuickSearchModal";
 import { CreateSpaceModal } from "./CreateSpaceModal";
 
@@ -60,7 +61,15 @@ export function AppShell({
   hideTopbar = false,
   children,
 }: AppShellProps) {
+  const { value: prefs } = usePreferences();
+  const shortcut = prefs.shortcut === "off" ? "" : "Ctrl+" + prefs.shortcut.toUpperCase();
+  const navigationItems = [...NAV_ITEMS].sort((a,b) => Number(b.href === prefs.first) - Number(a.href === prefs.first));
   const pathname = usePathname();
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
   const { state, hydrated, syncStatus, actionCue, triggerActionCue, clearActionCue, recordFocusSession, logout } = useCaderno();
   const { status: focusStatus } = useFocusTimer();
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
@@ -82,14 +91,14 @@ export function AppShell({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if ((event.ctrlKey || event.metaKey) && prefs.shortcut !== "off" && event.key.toLowerCase() === prefs.shortcut) {
         event.preventDefault();
         setSearchOpen((open) => !open);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [prefs.shortcut]);
 
   const notifyUser = React.useCallback((title: string, body: string, route: string, routeLabel: string, role: "focus" | "work" | "personal", color: string) => {
     triggerActionCue({ label: title, detail: body, role, color, route, routeLabel });
@@ -190,15 +199,15 @@ export function AppShell({
         <button
           type="button"
           onClick={() => { closeMenu(); setSearchOpen(true); }}
-          aria-label="Busca rápida (Ctrl+K)"
-          title="Busca rápida (Ctrl+K)"
+          aria-label={shortcut ? `Busca rápida (${shortcut})` : "Busca rápida"}
+          title={shortcut ? `Busca rápida (${shortcut})` : "Busca rápida"}
           className="mb-3 flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 text-xs text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
         >
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="flex-1 truncate text-left">Busca rápida</span>
-          <kbd className="hidden rounded border border-[var(--surface-dark-border)] px-1.5 py-0.5 text-[10px] sm:inline">Ctrl+K</kbd>
+          <kbd className="hidden rounded border border-[var(--surface-dark-border)] px-1.5 py-0.5 text-[10px] sm:inline">{shortcut}</kbd>
         </button>
-        {[NAV_ITEMS, spaces].map((group, index) => (
+        {[navigationItems, spaces].map((group, index) => (
           <React.Fragment key={index}>
             {index === 1 && (
               <p className="mt-5 mb-2 border-t border-[var(--surface-dark-border)] px-3 pt-5 text-xs font-medium uppercase tracking-[0.06em] text-[var(--text-dark-secondary)]">
@@ -290,7 +299,7 @@ export function AppShell({
   );
 
   return (
-    <div className="flex min-h-dvh bg-[var(--surface-dark-bg)] text-[var(--text-dark-primary)]">
+    <div data-panel={prefs.theme} className="flex min-h-dvh bg-[var(--surface-dark-bg)] text-[var(--text-dark-primary)]">
       <aside data-compact={collapsed} className="app-nav sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-[var(--surface-dark-border)] bg-[var(--surface-dark-sidebar)] lg:flex">
         {!menuOpen && navigation}
       </aside>

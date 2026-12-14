@@ -2,29 +2,14 @@
 
 import React, { useRef, useState } from "react";
 import { Download, FileText, Upload } from "lucide-react";
-import { z } from "zod";
 import { Button, Modal } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
 import type { CadernoState } from "@/shared/types/domain";
 
-const backupSchema = z.object({
-  tasks: z.array(z.any()),
-  habits: z.array(z.any()),
-  ideas: z.array(z.any()),
-  goals: z.array(z.any()),
-  library: z.array(z.any()),
-  spaces: z.array(z.any()),
-  conversations: z.array(z.any()),
-  focus: z.object({
-    priorityTitle: z.string(),
-    priorityDescription: z.string(),
-    durationMinutes: z.number().positive(),
-  }),
-});
-
 export function BackupModal({ onClose }: { onClose: () => void }) {
   const { state, importBackup } = useCaderno();
+  const [pending, setPending] = useState<Omit<CadernoState, "user"> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -98,17 +83,23 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
   const handleImport = async (files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
+    setPending(null);
     setError("");
     setStatus("");
     try {
+      if (file.size > 15000000) throw Error();
       const raw = await file.text();
+      const { backupSchema } = await import("./backup");
       const parsed = backupSchema.safeParse(JSON.parse(raw));
       if (!parsed.success) {
         setError("Arquivo inválido. Selecione um backup JSON gerado pelo Caderno.");
         return;
       }
-      importBackup(parsed.data as Omit<CadernoState, "user">);
-      setStatus("Backup restaurado com sucesso.");
+      if (new Blob([JSON.stringify({ ...parsed.data, user: state.user })]).size > 4999900) {
+        setError("Os dados excedem o limite de 5 MB da conta.");
+        return;
+      }
+      setPending(parsed.data);
     } catch {
       setError("Não foi possível ler o arquivo selecionado.");
     } finally {
@@ -120,7 +111,7 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
     <Modal open title="Backup do Caderno" onClose={onClose}>
       <div className="space-y-4">
         <p className="text-sm text-[var(--text-dark-secondary)]">
-          Exporte seus registros em JSON para guardar uma cópia local ou importe um arquivo anterior para restaurar seus dados.
+          Exporte seus registros em JSON para guardar uma cópia local ou importe um arquivo anterior para restaurar seus dados. O JSON não inclui os arquivos originais da Biblioteca nem as chaves de IA.
         </p>
 
         <div className="flex flex-wrap gap-2">
@@ -147,6 +138,19 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
           aria-label="Selecionar arquivo de backup JSON"
         />
 
+        {pending && (
+          <div className="space-y-3 rounded-xl border border-[var(--surface-dark-border)] p-4 text-sm">
+            <p>Este backup contém {pending.tasks.length} tarefas, {pending.library.length} materiais e {pending.conversations.length} conversas. A restauração substitui todos os registros atuais da conta.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setPending(null)}>Cancelar</Button>
+              <Button onClick={() => {
+                importBackup(pending);
+                setPending(null);
+                setStatus("Dados importados. Confira a sincronização da conta.");
+              }}>Confirmar restauração</Button>
+            </div>
+          </div>
+        )}
         {status && (
           <p role="status" className="text-xs text-[var(--role-habit)]">
             {status}

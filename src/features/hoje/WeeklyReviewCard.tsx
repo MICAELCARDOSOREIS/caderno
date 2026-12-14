@@ -23,6 +23,14 @@ export function WeeklyReviewCard() {
   const { state } = useCaderno();
   const today = getTodayISO();
 
+  const [metric, setMetric] = React.useState<"tarefas" | "hábitos" | "foco">("tarefas");
+  const days = Array.from(getLast7DaysSet(today)).reverse().map(date => ({
+    date,
+    tarefas: state.tasks.filter(t => t.completed && t.date === date).length,
+    hábitos: state.habits.filter(h => h.dates?.includes(date) ?? (date === today && h.completedToday)).length,
+    foco: (state.focus.sessions ?? []).reduce((n,s) => n + (s.date === date ? s.minutes : 0), 0),
+  }));
+  const max = Math.max(1, ...days.map(d => d[metric]));
   const metrics = useMemo(() => {
     const weekDays = getLast7DaysSet(today);
     const weekTasks = state.tasks.filter((t) => weekDays.has(t.date));
@@ -105,6 +113,25 @@ export function WeeklyReviewCard() {
           </dd>
         </div>
       </dl>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm">Por dia · {metric === "foco" ? "minutos de foco" : metric === "tarefas" ? "tarefas concluídas" : "hábitos registrados"}</h3>
+        <div className="flex flex-wrap gap-1">
+          {(["tarefas","hábitos","foco"] as const).map(key =>
+            <button key={key} aria-pressed={metric === key} onClick={() => setMetric(key)}
+              className="min-h-9 rounded-lg px-2 text-xs capitalize aria-pressed:bg-[var(--surface-dark-elevated)]">{key}</button>)}
+        </div>
+      </div>
+      <ol className="mt-3 grid grid-cols-7 gap-1 text-center text-xs tabular-nums">
+        {days.map(d => <li key={d.date} className="flex flex-col items-center justify-end gap-1">
+          <span>{d[metric]}</span>
+          <div className="w-3/5 rounded-t motion-safe:transition-[height]" style={{
+            height: 2 + d[metric] / max * 68, background: d[metric] ? `var(--role-${metric === "foco" ? "focus" : metric === "hábitos" ? "habit" : "work"})` : "var(--surface-dark-border)",
+          }} />
+          <time dateTime={d.date} aria-label={d.date.split("-").reverse().join("/")} className="text-[var(--text-dark-secondary)]">
+            {d.date.slice(8)}<span className="hidden sm:inline">/{d.date.slice(5,7)}</span>
+          </time>
+        </li>)}
+      </ol>
     </Card>
   );
 }

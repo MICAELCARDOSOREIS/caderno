@@ -104,6 +104,7 @@ export function WordEditor({
   zoom,
   editorRef,
 }: WordEditorProps) {
+  const [table, setTable] = React.useState<HTMLTableElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const lastEmittedMarkdown = useRef<string>(markdown);
 
@@ -111,6 +112,7 @@ export function WordEditor({
     const el = surfaceRef.current;
     if (!el) return;
     if (markdown !== lastEmittedMarkdown.current || el.innerHTML === "") {
+      setTable(null);
       el.innerHTML = markdown.trim()
         ? markdownToCleanHtml(markdown)
         : "<p><br></p>";
@@ -147,9 +149,31 @@ export function WordEditor({
     };
   });
 
-  return (
+  function extend(axis: "row" | "column") {
+    if (!table || !surfaceRef.current?.contains(table) || !table.rows.length) return;
+    if (axis === "row") {
+      const count = table.rows[0].cells.length;
+      const row = (table.tBodies[0] || table.createTBody()).insertRow();
+      for (let i = 0; i < count; i++) row.insertCell().textContent = "…";
+    } else {
+      for (const row of Array.from(table.rows)) {
+        const cell = document.createElement(row.rowIndex === 0 ? "th" : "td");
+        cell.textContent = row.rowIndex === 0 ? "Coluna" : "…";
+        row.append(cell);
+      }
+    }
+    emitChange();
+  }
+
+  return <>
+    {table && <div role="group" aria-label="Editar tabela" className="sticky top-0 z-10 flex flex-wrap gap-3 bg-[var(--surface-dark-card)] p-2 text-xs text-[var(--text-dark-primary)]">
+      <button className="min-h-9 rounded-lg px-2 hover:bg-[var(--surface-dark-elevated)]" onClick={() => extend("row")}>Adicionar linha</button>
+      <button className="min-h-9 rounded-lg px-2 hover:bg-[var(--surface-dark-elevated)]" onClick={() => extend("column")}>Adicionar coluna</button>
+    </div>}
     <div
       ref={surfaceRef}
+      onClick={e => setTable((e.target as HTMLElement).closest("table"))}
+      onKeyUp={() => setTable(window.getSelection()?.anchorNode?.parentElement?.closest("table") ?? null)}
       role="textbox"
       aria-multiline="true"
       aria-label="Editor visual estilo Word"
@@ -157,11 +181,11 @@ export function WordEditor({
       suppressContentEditableWarning
       onInput={emitChange}
       style={{ fontSize: `${Math.round(zoom * 0.16)}px` }}
-      className={`min-h-[calc(100dvh-13.5rem)] w-full rounded-2xl border px-8 py-10 leading-relaxed shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-14 sm:py-12 [&_h1]:mb-3 [&_h1]:mt-5 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2.5 [&_h2]:mt-5 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:text-lg [&_h3]:font-semibold [&_p]:mb-3 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:mb-1.5 [&_mark]:rounded [&_mark]:bg-[#FEF08A] [&_mark]:px-1 [&_mark]:text-[#111111] [&_blockquote]:my-4 [&_blockquote]:border-l-4 [&_blockquote]:pl-4 [&_blockquote]:italic [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:px-3 [&_td]:py-2 ${
+      className={`overflow-x-auto min-h-[calc(100dvh-13.5rem)] w-full rounded-2xl border px-8 py-10 leading-relaxed shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-14 sm:py-12 [&_h1]:mb-3 [&_h1]:mt-5 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2.5 [&_h2]:mt-5 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:text-lg [&_h3]:font-semibold [&_p]:mb-3 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:mb-1.5 [&_mark]:rounded [&_mark]:bg-[#FEF08A] [&_mark]:px-1 [&_mark]:text-[#111111] [&_blockquote]:my-4 [&_blockquote]:border-l-4 [&_blockquote]:pl-4 [&_blockquote]:italic [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:px-3 [&_td]:py-2 ${
         paperLight
           ? "border-[#E4E4E2] bg-white text-[#111111] [&_blockquote]:border-[#111111] [&_th]:border-[#E4E4E2] [&_th]:bg-[#F6F6F5] [&_td]:border-[#E4E4E2]"
           : "border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] text-[var(--text-dark-primary)] [&_blockquote]:border-[var(--text-dark-muted)] [&_th]:border-[var(--surface-dark-border)] [&_th]:bg-[var(--surface-dark-elevated)] [&_td]:border-[var(--surface-dark-border)]"
       }`}
     />
-  );
+  </>;
 }

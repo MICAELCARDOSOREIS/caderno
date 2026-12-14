@@ -46,6 +46,8 @@ import { downloadDocumentPdf } from "@/shared/lib/pdf-generator";
 import { docxText, fileUrl, pdfDocument } from "./files";
 import { ReaderAiPanel } from "./ReaderAiPanel";
 import { ReaderNotesPanel } from "./ReaderNotesPanel";
+import { Organize } from "./Organize";
+import { ReaderHistory, PdfBookmarks } from "./ReaderHistory";
 import { PageStickyNotes } from "./PageStickyNotes";
 import { readerLabel } from "./readerLinks";
 import { WordEditor, type WordEditorHandle } from "./WordEditor";
@@ -66,12 +68,12 @@ export function LibraryReader({ id }: { id: string }) {
         </Link>
       </main>
     );
-  return <Reader key={item.id} item={item} />;
+  return <Reader key={JSON.stringify([item.id, item.fileId])} item={item} />;
 }
 
 async function load(item: LibraryItem, signal: AbortSignal) {
   if (!item.fileId) return item.content || "";
-  if (readerLabel(item) !== "Ler PDF" && item.content?.trim()) return item.content;
+  if (readerLabel(item) !== "Ler PDF" && item.content !== undefined && !item.truncated) return item.content;
   const response = await fetch(fileUrl(item.fileId), { signal });
   if (!response.ok) throw Error();
   if (readerLabel(item) === "Ler PDF")
@@ -82,7 +84,7 @@ async function load(item: LibraryItem, signal: AbortSignal) {
 }
 
 function Reader({ item }: { item: LibraryItem }) {
-  const { updateLibraryItem } = useCaderno();
+  const { updateLibraryItem, syncStatus } = useCaderno();
   const [source, setSource] = useState<Pdf | string>();
   const [error, setError] = useState(false);
   const [zoom, setZoom] = useState(100);
@@ -110,7 +112,9 @@ function Reader({ item }: { item: LibraryItem }) {
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const wordRef = useRef<WordEditorHandle | null>(null);
   const pageContainerRef = useRef<HTMLDivElement>(null);
-  const initialized = useRef(false);
+  // A chave do leitor muda quando o arquivo é substituído. Alterações de notas
+  // e salvamentos não devem baixar o arquivo de novo nem reposicionar a leitura.
+  const [initialItem] = useState(item);
   const pdf = typeof source === "object" ? source : null;
   const editable = typeof source === "string";
 
@@ -150,14 +154,13 @@ function Reader({ item }: { item: LibraryItem }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const loading = load(item, controller.signal);
+    const loading = load(initialItem, controller.signal);
     loading
       .then((result) => {
         if (controller.signal.aborted) return;
         if (typeof result !== "string") {
           setPage((n) => Math.min(n, result.numPages));
-        } else if (!initialized.current) {
-          initialized.current = true;
+        } else {
           setDraft(result);
           setHistory([result]);
           setHistoryIndex(0);
@@ -173,15 +176,15 @@ function Reader({ item }: { item: LibraryItem }) {
         .then((result) => (typeof result === "string" ? undefined : result.destroy()))
         .catch(() => {});
     };
-  }, [item]);
+  }, [initialItem]);
 
   useEffect(() => {
     if (source === undefined) return;
     if (viewport.current) viewport.current.scrollTop = 0;
     const name = location.hash.slice(1);
-    if (!name.startsWith("leitura-") || !("BroadcastChannel" in window)) return;
+    if (!pdf || !name.startsWith("leitura-") || !("BroadcastChannel" in window)) return;
     const connection = new BroadcastChannel(name);
-    connection.postMessage({ id: item.id, page: pdf ? page : undefined });
+    connection.postMessage({ id: item.id, page });
     connection.close();
   }, [source, page, pdf, item.id]);
 
@@ -211,6 +214,7 @@ function Reader({ item }: { item: LibraryItem }) {
       updateLibraryItem(item.id, {
         title: cleanTitle,
         content: nextContent,
+        truncated: false,
         accessed: Date.now(),
       });
       setDirty(false);
@@ -482,6 +486,13 @@ function Reader({ item }: { item: LibraryItem }) {
                 </button>
               </div>
 
+              <Organize item={item} draft={draft} change={pushContent} />
+              <ReaderHistory item={item} title={title} draft={draft} restore={version => {
+                setTitle(version.title);
+                pushContent(version.content);
+                setDirty(false);
+                setSaveLabel("Salvo");
+              }} />
               <button
                 type="button"
                 onClick={() => commitSave(title, draft)}
@@ -489,7 +500,7 @@ function Reader({ item }: { item: LibraryItem }) {
                 className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--surface-dark-border)] px-3 text-xs hover:bg-[var(--surface-dark-elevated)]"
               >
                 <Save size={14} aria-hidden />
-                <span>{dirty ? "Salvar" : saveLabel}</span>
+                <span>{dirty ? "Salvar" : syncStatus === "error" ? "Tentar novamente" : syncStatus === "saving" ? "Salvando…" : saveLabel}</span>
               </button>
             </>
           )}
@@ -669,6 +680,7 @@ function Reader({ item }: { item: LibraryItem }) {
                   }}
                 />
                 <span>de {pdf.numPages}</span>
+                <PdfBookmarks item={item} page={page} go={setPage} />
                 <button
                   disabled={page === pdf.numPages}
                   aria-label="Próxima página"
@@ -1018,7 +1030,7 @@ function Reader({ item }: { item: LibraryItem }) {
               {Math.max(1, Math.ceil(wordCount / 200))} min de leitura
             </span>
             <span role="status" aria-live="polite">
-              {dirty ? "Alterações pendentes · Ctrl+S para salvar" : "Tudo salvo"}
+              {syncStatus === "error" ? "Falha ao sincronizar" : syncStatus === "saving" ? "Sincronizando…" : dirty ? "Alterações pendentes · Ctrl+S para salvar" : "Tudo salvo"}
             </span>
           </footer>
           <SlidesPreviewModal

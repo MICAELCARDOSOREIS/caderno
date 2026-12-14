@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider, useCaderno } from "@/shared/lib/caderno-store";
+import { FormattedMessageContent } from "../FormattedMessageContent";
 import { ChatView } from "../ChatView";
 
 vi.mock("next/navigation", () => ({
@@ -157,6 +158,27 @@ describe("F11 — Chat IA (/chat)", () => {
     fireEvent.click(select);
     fireEvent.click(screen.getByText("Nemotron 3 Ultra"));
     expect(screen.getByLabelText("Mensagem")).toHaveValue("Agendar reunião às 14h30");
+  });
+
+  it("exibe os ramos do mapa e permite recolhê-los", () => {
+    render(<FormattedMessageContent content={"## Mapa mental: Energia\n\n### Solar\n- Painéis\n\n### Eólica\n- Vento"} />);
+    const map = screen.getByRole("region", { name: "Mapa mental" });
+    fireEvent.click(within(map).getByText("Solar"));
+    expect(within(map).getByText("Painéis")).not.toBeVisible();
+    expect(within(map).getByText("Vento")).toBeVisible();
+  });
+
+  it("preserva o pedido quando o formato da resposta falha", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, {
+      status: 502, headers: { "X-Caderno-Error": "format" },
+    })));
+    renderChatWithProvider();
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    const input = screen.getByLabelText("Mensagem");
+    fireEvent.change(input, { target: { value: "cria um mapa mental" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByText(/Não consegui ler a resposta/)).toBeInTheDocument();
+    expect(input).toHaveValue("cria um mapa mental");
   });
 
   it("aplica a resposta remota apenas após confirmação", async () => {

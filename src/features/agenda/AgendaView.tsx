@@ -1,4 +1,5 @@
 "use client";
+import { GoogleCalendar } from "./GoogleCalendar";
 
 import React, { useMemo, useState } from "react";
 import { ListChecks, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -43,6 +44,25 @@ export function AgendaView() {
   const [editCategory, setEditCategory] = useState<TaskCategory>("work");
   const [editRecurrence, setEditRecurrence] = useState<TaskRecurrence>("none");
   const [editUrgent, setEditUrgent] = useState(false);
+
+  React.useEffect(() => {
+    const key = "caderno-find-task";
+    function locate() {
+      const id = sessionStorage.getItem(key);
+      if (!id) return;
+      const task = state.tasks.find(t => t.id === id);
+      if (!task) return;
+      setSelectedDate(task.date);
+      setWeekStart(getWeekStartMonday(task.date));
+      setCategoryFilter("all");
+      setViewMode("week");
+      setExpandedTaskId(task.id);
+      sessionStorage.removeItem(key);
+    }
+    locate();
+    window.addEventListener(key, locate);
+    return () => window.removeEventListener(key, locate);
+  }, [state.tasks]);
 
   const startEditTask = (task: AgendaTask) => {
     setEditingTask(task);
@@ -205,6 +225,7 @@ export function AgendaView() {
             Seus compromissos de trabalho e da vida pessoal, em um só lugar.
           </p>
         </header>
+        <GoogleCalendar key={selectedDate} day={selectedDate} />
 
         {/* Seletor semanal / mensal */}
         <Card className="p-5 sm:p-6">

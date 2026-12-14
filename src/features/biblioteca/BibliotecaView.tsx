@@ -1,4 +1,5 @@
 "use client";
+import { Vault } from "./Vault";
 
 import React, { useEffect, useState } from "react";
 import { readerLabel, useReaderLinks } from "./readerLinks";
@@ -81,7 +82,7 @@ export function BibliotecaView() {
     })
     .filter(
       (i) =>
-        (!collection || i.collection === collection) &&
+        (!collection || i.collection === collection || i.collection?.startsWith(collection + "/")) &&
         (!tag || i.tags?.includes(tag)) &&
         matches(i, searchQuery),
     );
@@ -103,7 +104,7 @@ export function BibliotecaView() {
       );
     });
   const collections = [
-    ...new Set(all.map((i) => i.collection).filter(Boolean)),
+    ...new Set(all.flatMap(i => i.collection?.split("/").map((_,n,parts) => parts.slice(0,n+1).join("/")) ?? []).filter(Boolean)),
   ];
   const tags = [...new Set(all.flatMap((i) => i.tags ?? []))];
   const reading = active
@@ -157,6 +158,7 @@ export function BibliotecaView() {
             Encontre suas leituras, documentos e referências salvas.
           </p>
         </header>
+        <Vault />
 
         {clear && reading.length > 0 && (
           <section>
@@ -294,7 +296,7 @@ export function BibliotecaView() {
                 </select>
               </label>
               <label>
-                Coleção
+                Pasta ou coleção
                 <select
                   value={collection}
                   onChange={(e) => setCollection(e.target.value)}

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
 import { POST as DISCOVER_MODELS } from "@/app/api/ai-config/discover/route";
-import { db, getSession } from "@/shared/server/session";
+import { db, getSession, snapshot } from "@/shared/server/session";
 import { getAiConfig, saveAiConfig } from "@/shared/server/ai-config";
 import { isSafePublicUrl } from "@/shared/server/fetch-link-preview";
 import { generateAssistantReply } from "../generateAssistantReply";
@@ -16,11 +16,11 @@ vi.mock("@/shared/server/session", async original => ({
   ...await original<typeof import("@/shared/server/session")>(), getSession: vi.fn(), snapshot: vi.fn(),
 }));
 
-function request(role = "user") {
+function request(role = "user", content = "Agendar reunião às 14h30") {
   return new NextRequest("http://localhost/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify([{ role, content: "Agendar reunião às 14h30" }]),
+    body: JSON.stringify([{ role, content }]),
   });
 }
 
@@ -89,6 +89,30 @@ describe("F11 — integração do Chat", () => {
     expect(body.response_format).toBeUndefined();
   });
 
+  it("envia apenas o documento escolhido e limita o texto, sem divulgar outros registros", async () => {
+    const item = { id: "a", type: "Documento" as const, title: "Apostila", subtitle: "", addedLabel: "", content: "x".repeat(6000) + "EXCEDENTE" };
+    vi.mocked(snapshot).mockReturnValue({ revision: 1, state: {
+      user: { name: "Teste", email: "a@example.com", authenticated: true },
+      tasks: [{ id: "1", title: "Reunião futura", category: "work", date: "2099-01-01", time: "08:00", completed: false, subtitle: "" }],
+      focus: { priorityTitle: "", priorityDescription: "", durationMinutes: 25 },
+      ideas: [], habits: [], goals: [], spaces: [], conversations: [],
+      library: [item, { ...item, id: "b", title: "RESERVADO" }, { ...item, id: "c", trashed: true }],
+    } });
+    const req = request();
+    req.headers.set("X-Caderno-Context", "agenda");
+    req.headers.set("X-Caderno-Document", "a");
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content: JSON.stringify({ content: "Tudo certo", suggestedTask: null }) } }] }));
+    expect((await POST(req)).status).toBe(200);
+    const body = provider.mock.calls[0][1].body;
+    expect(body).toContain("Apostila");
+    expect(body).toContain("Reunião futura");
+    expect(body).not.toMatch(/RESERVADO|EXCEDENTE/);
+    const removed = request();
+    removed.headers.set("X-Caderno-Document", "c");
+    expect((await POST(removed)).status).toBe(400);
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
   it("aceita modelo configurado e resposta JSON em bloco Markdown", async () => {
     vi.stubEnv("NVIDIA_MODEL", "vendor/model");
     const content = '```json\n{"content":"Olá","suggestedTask":null}\n```';
@@ -112,6 +136,24 @@ describe("F11 — integração do Chat", () => {
     const response = await POST(request());
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ content: "Organizado!" });
+  });
+
+  it("aceita mapa Markdown sem pedir conversão", async () => {
+    const content = "## Mapa mental: Energia\n\n### Solar\n- Painéis";
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content } }] }));
+    const response = await POST(request("user", "cria  um mapa mental"));
+    expect(await response.json()).toMatchObject({ content });
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserva o mapa mental em bloco de código dentro da resposta JSON", async () => {
+    const map = "Segue o mapa:\n```mermaid\nmindmap\n  root((Energia))\n    Solar\n    Eólica\n```";
+    const content = JSON.stringify({ content: map, actions: [] });
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content } }] }));
+    const response = await POST(request("user", "cria  um mapa mental"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: map });
+    expect(provider).toHaveBeenCalledTimes(1);
   });
 
   it("repara quebras de linha literais e vírgula sobrando dentro do JSON", async () => {
@@ -163,11 +205,13 @@ describe("F11 — integração do Chat", () => {
     expect(sentBody.messages.some((m: { content: string }) => m.content.includes("Título: Portfólio"))).toBe(true);
   });
 
-  it("faz fallback automático para Lightning quando o modelo padrão expira ou falha", async () => {
+  it.each(["default", "ultra"])("usa Lightning quando %s expira", async (choice) => {
     provider
       .mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"))
       .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"content":"Respondido via Lightning!","actions":[]}' } }] }));
-    const response = await POST(request());
+    const req = request();
+    req.headers.set("X-Caderno-Model", choice);
+    const response = await POST(req);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ content: "Respondido via Lightning!" });
     expect(JSON.parse(provider.mock.calls[1][1].body).model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");

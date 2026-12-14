@@ -70,6 +70,14 @@ export const catalog = z
         .string()
         .regex(/^[a-f0-9]{64}$/)
         .optional(),
+      related: z.array(z.string()).optional(),
+      versions: z.array(z.object({ savedAt: z.number(), title: z.string(), content: z.string() })).max(5).optional(),
+      bookmarks: z.array(z.number().int().positive()).optional(),
+      stickyNotes: z.array(z.object({
+        id: z.string(), text: z.string(), createdAt: z.string(), quote: z.string().optional(),
+        color: z.enum(["focus", "habit", "personal", "work"]),
+        x: z.number().optional(), y: z.number().optional(),
+      })).optional(),
       truncated: z.boolean().optional(),
     }),
   )

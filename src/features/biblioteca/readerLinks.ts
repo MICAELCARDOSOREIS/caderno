@@ -20,6 +20,12 @@ export function useReaderLinks() {
       const item = state.library.find(i => i.id === data?.id && !i.trashed);
       if (!item) return;
       const page = data.page;
+      if (data.bookmarks && item.pages && Array.isArray(data.bookmarks) &&
+          data.bookmarks.every((n: number) => Number.isInteger(n) && n > 0 && n <= item.pages!)) {
+        updateLibraryItem(item.id, { bookmarks: data.bookmarks });
+        connection.postMessage({ received: data.token });
+        return;
+      }
       const progress = item.pages && Number.isInteger(page) && page > 0 && page <= item.pages
         ? { page, reading: page === item.pages ? "Concluído" as const : "Lendo" as const }
         : {};

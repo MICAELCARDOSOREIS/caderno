@@ -18,13 +18,13 @@ export function listSection(state: CadernoState, section: Section) {
   }
 }
 
-export function contextSummary(state: CadernoState, full: boolean) {
+export function contextSummary(state: CadernoState, full: boolean, future = false) {
   const today = getTodayISO();
   const summary: Record<string, unknown> = {};
   for (const section of sections) {
     if (!full && ["ideias", "biblioteca", "espacos"].includes(section)) continue;
     let rows: unknown[] = listSection(state, section);
-    if (section === "agenda") rows = (rows as { date: string }[]).filter(t => full ? t.date >= today : t.date === today)
+    if (section === "agenda") rows = (rows as { date: string }[]).filter(t => full || future ? t.date >= today : t.date === today)
       .sort((a, b) => a.date.localeCompare(b.date));
     if (section === "metas") rows = (rows as { current: number; target: number }[]).filter(g => g.current < g.target);
     summary[section] = rows.slice(0, section === "agenda" ? 30 : section === "habitos" ? 20 : section === "metas" ? 15 : 6);

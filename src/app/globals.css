@@ -147,3 +147,15 @@ body {
     animation: none;
   }
 }
+
+[data-panel="preto"], [data-panel="contraste"] {
+  --surface-dark-bg: #000;
+  --surface-dark-sidebar: #080808;
+  --surface-dark-card: #111;
+}
+[data-panel="contraste"] {
+  --text-dark-primary: #fff;
+  --text-dark-secondary: #eee;
+  --text-dark-muted: #ccc;
+  --surface-dark-border: #858585;
+}

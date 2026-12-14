@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -73,6 +73,8 @@ try {
   await page.goto("/agenda");
   await page.waitForURL("**/entrar");
   await account("primeira@example.org");
+  assert.ok((await page.request.get("/api/health")).ok());
+  assert.equal((await (await page.request.get("/api/push")).json()).key.length,87);
   await button("Recolher menu").click();
   await button("Expandir menu").click();
   await button("Criar espaço").click();
@@ -145,7 +147,30 @@ try {
   await button("Aplicar à Agenda").click();
   assert.ok((await saved).ok());
   assert.equal((await snapshot()).tasks[0].time, "14:30");
-  for (const route of ["hoje", "agenda", "chat", "habitos", "ideias", "metas", "biblioteca", "foco"]) {
+  await page.goto("/agenda");
+  await page.route("https://accounts.google.com/gsi/client", route => route.fulfill({
+    contentType: "application/javascript",
+    body: 'window.google={accounts:{oauth2:{initTokenClient:opts=>({requestAccessToken:()=>opts.callback({access_token:"simulado"})})}}}',
+  }));
+  await page.context().route("https://www.googleapis.com/calendar/**", route => {
+    const headers = { "Access-Control-Allow-Origin": baseURL, "Access-Control-Allow-Headers": "authorization", "Access-Control-Allow-Methods": "GET" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const date = new URL(route.request().url()).searchParams.get("timeMin").slice(0,10);
+    return route.fulfill({ headers, json: { items: [{ id: "agenda", summary: "Teste externo",
+      start: { dateTime: date + "T14:30:00-03:00" }, end: { dateTime: date + "T15:00:00-03:00" } }] } });
+  });
+  await button("Google Calendar").click();
+  await page.getByLabel("ID público do cliente OAuth Web").fill("teste.apps.googleusercontent.com");
+  await button("Preparar conexão").click();
+  await button("Conectar ao Google").click();
+  await page.getByText("Horário ocupado").waitFor({timeout: 5000}).catch(async error => {
+    console.log(await page.locator("dialog[open]").innerText());
+    throw error;
+  });
+  assert.equal(await button("Enviar ao Google").count(), 0);
+  await button("Fechar modal").click();
+
+  for (const route of ["hoje", "agenda", "chat", "habitos", "ideias", "metas", "biblioteca", "foco", "configuracoes"]) {
     await page.goto("/" + route);
     await button("Abrir menu").waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route);
@@ -189,6 +214,17 @@ try {
   await reader.getByLabel("Próxima página").click();
   await reader.getByLabel("PDF, página 2").waitFor();
   assert.ok((await progress).ok());
+  const marked = page.waitForResponse(r => r.url().endsWith("/api/data") &&
+    r.request().postDataJSON().state.library[0]?.bookmarks?.includes(2));
+  await reader.getByLabel("Marcar página", { exact: true }).click();
+  assert.ok((await marked).ok());
+  await reader.getByLabel("Páginas marcadas").waitFor();
+  await reader.getByLabel("Página anterior").click();
+  const jump = page.waitForResponse(r => r.url().endsWith("/api/data") &&
+    r.request().postDataJSON().state.library[0]?.page === 2);
+  await reader.getByLabel("Páginas marcadas").selectOption("2");
+  assert.ok((await jump).ok());
+  await reader.getByLabel("PDF, página 2").waitFor();
   await reader.close();
   await button("Mais opções de Apostila").click();
   await button("Detalhes e anotações").click();
@@ -213,16 +249,102 @@ try {
     const stored = page.waitForResponse(r => r.url().endsWith("/api/data") &&
       r.request().postDataJSON().state.library[0]?.fileName === name);
     await button("Salvar material").click();
-    assert.ok((await stored).ok());
+    const storedRes = await stored;
+    assert.ok(storedRes.ok(), `stored ${name} failed with ${storedRes.status()}`);
     assert.ok((await snapshot()).library[0].content.includes("Conteúdo"));
     const doc = await openReader(name.split(".")[0]);
     await doc.setViewportSize({ width: 375, height: 812 });
+    await doc.getByRole("button", { name: "Visualizar" }).waitFor();
+    if (name === "Texto.txt") {
+      await doc.getByRole("button", { name: "Markdown" }).click();
+      const editor = doc.getByLabel("Conteúdo do documento");
+      const original = await editor.inputValue();
+      assert.ok(original.length > 60000 && original.endsWith("Fim do texto"));
+      const versions = doc.getByRole("button", { name: "Versões", exact: true });
+      await versions.click();
+      const storedVersion = doc.waitForResponse(r => r.url().endsWith("/api/data") &&
+        r.request().postDataJSON().state.library[0]?.versions?.length === 1);
+      await doc.getByRole("button", { name: "Guardar versão atual" }).click();
+      assert.ok((await storedVersion).ok());
+      await doc.getByLabel("Fechar modal").click();
+      const edited = "Revisado " + original;
+      const saved = doc.waitForResponse(r => r.url().endsWith("/api/data") &&
+        r.request().postDataJSON().state.library[0]?.content === edited);
+      await editor.fill(edited);
+      await doc.getByRole("button", { name: "Salvar documento" }).click();
+      assert.ok((await saved).ok());
+      await doc.reload();
+      await doc.getByRole("button", { name: "Markdown" }).click();
+      assert.equal(await editor.inputValue(), edited);
+      await versions.click();
+      const restored = doc.waitForResponse(r => r.url().endsWith("/api/data") &&
+        r.request().postDataJSON().state.library[0]?.content === original);
+      await doc.getByRole("button", { name: "Restaurar versão" }).click();
+      assert.ok((await restored).ok());
+      assert.equal(await editor.inputValue(), original);
+      assert.equal((await snapshot()).library[0].versions[0].content, edited);
+      await doc.getByRole("button", { name: "Post-its", exact: true }).click();
+      await doc.getByLabel("Novo post-it").fill("Revisar esta página");
+      const pinned = doc.waitForResponse(r => r.url().endsWith("/api/data") &&
+        r.request().postDataJSON().state.library[0]?.stickyNotes?.length === 1);
+      await doc.getByRole("button", { name: "Fixar post-it" }).click();
+      assert.ok((await pinned).ok());
+      await doc.getByRole("button", { name: "Fechar Post-its" }).click();
+      const layer = doc.getByLabel("Post-its colados na folha");
+      for (const width of [375, 320]) {
+        await doc.setViewportSize({ width, height: 812 });
+        for (const action of ["Diminuir post-it", "Expandir post-it"]) {
+          const control = layer.getByRole("button", { name: action });
+          await control.waitFor();
+          assert.ok(await layer.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            const note = el.firstElementChild.getBoundingClientRect();
+            return note.left >= box.left && note.right <= box.right &&
+              note.top >= box.top && note.bottom <= box.bottom;
+          }));
+          await control.click();
+        }
+      }
+    }
+    if (name === "Resumo.md") {
+      await doc.getByRole("button", { name: "Markdown" }).click();
+      const editor = doc.getByLabel("Conteúdo do documento");
+      await editor.waitFor();
+      await doc.getByRole("button", { name: "Assistente IA" }).click();
+      const readerModel = doc.getByLabel("Modelo de IA");
+      assert.equal(await readerModel.inputValue(), "ultra");
+      await readerModel.selectOption("lightning");
+      await doc.route("**/api/chat", async (route) => {
+        assert.equal(route.request().headers()["x-caderno-model"], "lightning");
+        await route.fulfill({ json: { content: "## Resumo gerado pela IA\n\n- Ponto 1" } });
+      }, { times: 1 });
+      await doc.getByRole("button", { name: "Resumir" }).click();
+      await doc.getByText("Resumo gerado pela IA").waitFor();
+      await doc.getByRole("button", { name: "Inserir no editor" }).click();
+      assert.ok((await editor.inputValue()).includes("Resumo gerado pela IA"));
+      await doc.getByRole("button", { name: "Salvar documento" }).click();
+      await doc.getByRole("button", {name:"Organizar",exact:true}).click();
+      await doc.getByLabel("Pasta",{exact:true}).fill("Estudos/Aula");
+      await doc.getByLabel("Vincular documento").selectOption({label:"Texto"});
+      await doc.getByLabel("Descer bloco 1").click();
+      const changed = doc.waitForResponse(r => r.url().endsWith("/api/data") &&
+        r.request().postDataJSON().state.library[0].collection === "Estudos/Aula" &&
+        r.request().postDataJSON().state.library[0].content.startsWith("## Resumo"));
+      await doc.getByRole("button", {name:"Aplicar organização"}).click();
+      assert.ok((await changed).ok());
+      assert.equal((await snapshot()).library[0].related.length,1);
+    }
+    await doc.getByRole("button", { name: "Visualizar" }).click();
     await doc.locator("article").waitFor();
     const text = await doc.locator("article").innerText();
     assert.ok(text.includes(name.endsWith(".txt") ? "Fim do texto" : "Conteúdo"));
     assert.ok(await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await doc.close();
+    if (name !== "Anexo.docx") await page.reload();
   }
+  await page.goto("/chat");
+  await page.getByRole("button", { name: "Modelo do Chat" }).getByText("Nemotron 3.5 Lightning").waitFor();
+  await page.goto("/biblioteca");
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.setViewportSize({ width: 1366, height: 850 });
@@ -236,6 +358,25 @@ try {
   assert.equal((await snapshot()).tasks.length, 1);
   await page.getByRole("link", { name: "Configurações" }).click();
   await page.waitForURL("**/configuracoes");
+  await button("Backup do Caderno").click();
+  const download = page.waitForEvent("download");
+  await button("Exportar backup").click();
+  const file = page.getByLabel("Selecionar arquivo de backup JSON");
+  const backupPath = await (await download).path();
+  await file.setInputFiles(backupPath);
+  await button("Confirmar restauração").waitFor();
+  await button("Cancelar").click();
+  await file.setInputFiles({name: "invalido.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...(await snapshot()), version: 1, tasks: [null] }))});
+  await page.getByText(/Arquivo inválido/).waitFor();
+  assert.equal(await button("Confirmar restauração").count(), 0);
+  const before = await snapshot();
+  await file.setInputFiles(backupPath);
+  const imported = page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().method() === "PUT");
+  await button("Confirmar restauração").click();
+  assert.ok((await imported).ok());
+  assert.deepEqual(await snapshot(), before);
+  await button("Fechar modal").click();
   await button("Recuperação da conta").click();
   await page.getByLabel("Senha atual").fill("Exemplo123!");
   await button("Gerar código").click();
@@ -249,6 +390,120 @@ try {
   await button("Salvar senha e entrar").click();
   await page.waitForURL("**/hoje");
   assert.equal((await snapshot()).tasks.length, 1);
+  await page.route("**/api/chat", route => route.fulfill({ json: { content: "Plano de teste aprovado" } }), { times: 1 });
+  page.once("dialog", dialog => dialog.accept());
+  await button("Sugerir plano com IA").click();
+  await page.getByText("Plano de teste aprovado").waitFor();
+  assert.equal((await snapshot()).tasks[0].time, "14:30");
+  await page.setViewportSize({ width: 320, height: 812 });
+  await button("hábitos").click();
+  const labels = await page.locator("ol time[datetime]").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  assert.equal(labels.length, 7);
+  assert.ok(labels.every((label, i) => !i || label.left - labels[i - 1].right > 4));
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await page.getByText("Por dia · hábitos registrados").waitFor();
+  await page.keyboard.press("Control+k");
+  const globalSearch = page.getByLabel("Buscar em todo o Caderno");
+  await globalSearch.fill("Agendar reuniao");
+  await page.getByRole("option", { name: /Conversas/ }).first().click();
+  await page.waitForURL("**/chat?conversa=*");
+  await page.getByRole("log").getByText("Agendar reunião às 14h30").waitFor();
+  await button("Memória").click();
+  await page.getByLabel("Preferências e objetivos").fill("Prefiro listas");
+  await button("Salvar memória").click();
+  await page.getByText("Salvo na conta.").waitFor();
+  await button("Usar nesta conversa").click();
+  await button("Pausar memória").click();
+  await page.reload();
+  await button("Memória").click();
+  await page.getByText("Salvo na conta.").waitFor();
+  assert.equal(await page.getByLabel("Preferências e objetivos").inputValue(),"Prefiro listas");
+  page.once("dialog",dialog => dialog.accept());
+  await button("Apagar memória").click();
+  await page.getByText("0 / 1500").waitFor();
+  assert.equal((await (await page.request.get("/api/memory")).json()).memory,"");
+  await button("Fechar modal").click();
+
+  await page.goto("/biblioteca");
+  await page.evaluate(() => {
+    window.showDirectoryPicker = async () => navigator.storage.getDirectory();
+  });
+  const realNote = process.env.CADERNO_NOTA_TESTE ? await readFile(process.env.CADERNO_NOTA_TESTE, "utf8") : "";
+  if (realNote) await page.evaluate(async text => {
+    const root = await navigator.storage.getDirectory();
+    const stream = await (await root.getFileHandle("Leitura.md", {create:true})).createWritable();
+    await stream.write(text);
+    await stream.close();
+  }, realNote);
+  await button("Obsidian Mind").click();
+  await button("Escolher cofre").click();
+  if (realNote) {
+    await button("Leitura.md").click();
+    const preview = await page.locator("dialog article").textContent();
+    assert.ok(preview.includes(realNote.slice(0,500)), "A prévia deve coincidir com o arquivo de referência");
+  }
+  await page.getByLabel("Nova nota Markdown").fill("# Exemplo de estudo");
+  await button("Criar nota em inbox").click();
+  await page.getByText(/Nota criada em inbox/).waitFor();
+  await page.locator("dialog button").filter({ hasText: /^inbox\// }).first().click();
+  await page.locator("dialog article").getByText(/Exemplo de estudo/).waitFor();
+  await button("Fechar modal").click();
+
+  await page.goto("/configuracoes");
+  await page.getByLabel("Tema do painel").selectOption("contraste");
+  await page.getByLabel("Primeiro módulo do menu").selectOption("/agenda");
+  await page.getByLabel("Atalho de busca").selectOption("j");
+  await page.reload();
+  await page.locator('[data-panel="contraste"]').waitFor();
+  await page.keyboard.press("Control+j");
+  await globalSearch.fill("Fim do texto");
+  await page.getByRole("option", { name: /Texto.*Biblioteca/ }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.goto("/offline.html");
+  const password = page.getByLabel("Senha da cópia local");
+  await password.fill("ExemploOffline!");
+  await button("Preparar cópia").click();
+  await page.getByText("Cópia disponível sem conexão.").waitFor();
+  await page.context().setOffline(true);
+  try {
+    await page.goto("/hoje");
+    await password.fill("ExemploOffline!");
+    await button("Desbloquear").click();
+    await page.getByText("Cópia disponível sem conexão.").waitFor();
+    for (const kind of ["tasks","habits","goals","library"]) {
+      await page.getByLabel("Módulo").selectOption(kind);
+      await button("Adicionar").click();
+      await page.getByLabel("Título").fill("Offline " + kind);
+      await button("Salvar localmente").click();
+      await button("Offline " + kind).or(page.getByRole("button",{name:/· Offline tasks/})).first().waitFor();
+    }
+    await page.getByLabel("Suas anotações").fill("Anotação offline de teste");
+    await button("Guardar neste dispositivo").click();
+    await page.getByText("Guardado neste navegador.").waitFor();
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await button("Sincronizar agora").click();
+  await page.getByText(/Sincronizado. Recarregue/).waitFor();
+  const synced = await snapshot();
+  for (const kind of ["tasks","habits","goals","library"]) assert.ok(synced[kind].some(i => i.title === "Offline " + kind));
+  await page.getByLabel("Módulo").selectOption("goals");
+  await button("Adicionar").click();
+  await page.getByLabel("Título").fill("Alteração concorrente");
+  await button("Salvar localmente").click();
+  await button("Alteração concorrente").waitFor();
+  const remote = await (await page.request.get("/api/session")).json();
+  remote.state.focus.priorityTitle = "Edição de outra aba";
+  assert.ok((await page.request.put("/api/data",{data:remote})).ok());
+  await button("Sincronizar agora").click();
+  await page.getByText(/O servidor mudou/).waitFor();
+  assert.equal((await snapshot()).focus.priorityTitle,"Edição de outra aba");
+  await page.goto("/configuracoes");
+  const idea = page.waitForResponse(r => r.url().endsWith("/api/data") &&
+    r.request().postDataJSON().state.ideas[0]?.content === "Anotação offline de teste");
+  await button("Importar como ideia").click();
+  assert.ok((await idea).ok());
   assert.deepEqual(errors, []);
   assert.deepEqual(report, []);
   console.log("Fluxo completo aprovado em desktop e celular.");

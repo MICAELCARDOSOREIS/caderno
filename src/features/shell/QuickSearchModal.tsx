@@ -6,7 +6,10 @@ import { Search } from "lucide-react";
 import { Modal } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+
 interface SearchResult {
+  body?: string;
   id: string;
   title: string;
   subtitle: string;
@@ -41,68 +44,81 @@ export function QuickSearchModal({ open, onClose }: { open: boolean; onClose: ()
   }, [open]);
 
   const allItems = useMemo<SearchResult[]>(() => {
+    if (!open) return [];
     return [
       ...SCREEN_RESULTS,
+      { id: "settings", title: "Configurações", section: "Telas", subtitle: "Backup e personalização", href: "/configuracoes" },
+      ...state.conversations.map(c => ({
+        id: "chat-" + c.id, title: c.title, section: "Conversas", subtitle: c.dateLabel,
+        body: c.messages.map(m => m.content).join(" "), href: "/chat?conversa=" + encodeURIComponent(c.id),
+      })),
       ...state.tasks.map((t) => ({
         id: `t-${t.id}`,
-        title: t.title,
+        title: t.title, body: [t.subtitle, ...(t.subtasks?.map(s => s.title) ?? [])].join(" "),
         subtitle: `${t.date} às ${t.time}`,
         section: "Tarefas",
         href: "/agenda",
       })),
       ...state.habits.map((h) => ({
         id: `h-${h.id}`,
-        title: h.title,
+        title: h.title, body: h.description,
         subtitle: h.frequency,
         section: "Hábitos",
         href: "/habitos",
       })),
       ...state.ideas.map((i) => ({
         id: `i-${i.id}`,
-        title: i.title,
+        title: i.title, body: i.content,
         subtitle: i.content.slice(0, 60) || i.dateLabel,
         section: "Ideias",
         href: "/ideias",
       })),
       ...state.goals.map((g) => ({
         id: `g-${g.id}`,
-        title: g.title,
+        title: g.title, body: g.description,
         subtitle: `${g.current}/${g.target} ${g.unitLabel}`,
         section: "Metas",
         href: "/metas",
       })),
       ...state.library.filter(l => !l.trashed && !l.archived).map((l) => ({
         id: `l-${l.id}`,
-        title: l.title,
+        title: l.title, body: [l.content, l.subtitle, l.notes, l.author, l.tags, l.stickyNotes?.map(n => n.text)].join(" "),
         subtitle: l.type,
         section: "Biblioteca",
         href: `/biblioteca?item=${encodeURIComponent(l.id)}`,
       })),
       ...state.spaces.map((s) => ({
         id: `s-${s.id}`,
-        title: s.name,
+        title: s.name, body: s.notes?.map(n => n.text).join(" "),
         subtitle: `${s.notes?.length ?? 0} anotações`,
         section: "Espaços",
         href: `/espacos/${s.slug}`,
       })),
     ];
-  }, [state.tasks, state.habits, state.ideas, state.goals, state.library, state.spaces]);
+  }, [open, state.conversations, state.tasks, state.habits, state.ideas, state.goals, state.library, state.spaces]);
 
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = fold(query.trim());
     if (!q) return allItems.slice(0, 10);
-    return allItems
-      .filter(
-        (item) =>
-          item.title.toLowerCase().includes(q) ||
-          item.subtitle.toLowerCase().includes(q) ||
-          item.section.toLowerCase().includes(q)
-      )
-      .slice(0, 12);
+    return allItems.flatMap(item => {
+      if (fold(item.title).includes(q)) return [{ ...item, rank: 0 }];
+      const index = fold(item.body ?? "").indexOf(q);
+      if (index >= 0) return [{ ...item, rank: 1, subtitle: item.body!.slice(Math.max(0, index - 22), index + 70) }];
+      return fold(item.subtitle + " " + item.section).includes(q) ? [{ ...item, rank: 2 }] : [];
+    }).sort((a,b) => a.rank - b.rank).slice(0, 40);
   }, [allItems, query]);
+
+  useEffect(() => {
+    if (open) document.getElementById("search-option-" + activeIndex)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeIndex, open]);
 
   const selectItem = (item: SearchResult) => {
     onClose();
+    if (item.id.startsWith("t-") || item.id.startsWith("chat-")) {
+      const key = item.id.startsWith("t-") ? "task" : "chat";
+      sessionStorage.setItem("caderno-find-" + key, item.id.slice(item.id.indexOf("-") + 1));
+      window.dispatchEvent(new Event("caderno-find-" + key));
+    }
     router.push(item.href);
   };
 
@@ -130,18 +146,22 @@ export function QuickSearchModal({ open, onClose }: { open: boolean; onClose: ()
           <input
             ref={inputRef}
             type="search"
+            role="combobox"
+            aria-controls="caderno-results"
+            aria-expanded={open}
+            aria-activedescendant={results[activeIndex] ? "search-option-" + activeIndex : undefined}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="Ir para tela, tarefa, hábito, ideia, meta ou espaço…"
+            placeholder="Buscar tarefas, conversas e documentos…"
             aria-label="Buscar em todo o Caderno"
             className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] py-2.5 pl-10 pr-4 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:border-[var(--text-dark-secondary)] focus:outline-none"
           />
         </div>
 
-        <ul role="listbox" aria-label="Resultados da busca" className="max-h-72 space-y-1 overflow-y-auto">
+        <ul id="caderno-results" role="listbox" aria-label="Resultados da busca" className="max-h-72 space-y-1 overflow-y-auto">
           {results.length === 0 ? (
             <li className="py-6 text-center text-xs text-[var(--text-dark-secondary)]">
               Nenhum item encontrado.
@@ -151,6 +171,7 @@ export function QuickSearchModal({ open, onClose }: { open: boolean; onClose: ()
               <li key={item.id}>
                 <button
                   type="button"
+                  id={"search-option-" + idx}
                   role="option"
                   aria-selected={idx === activeIndex}
                   onClick={() => selectItem(item)}
