@@ -172,4 +172,37 @@ describe("Feature F10 — Espaços Customizados", () => {
     );
     expect(screen.getByText("0 itens vinculados")).toBeInTheDocument();
   });
+
+  it("permite editar anotações inline e alternar para visualização em Mapa mental", () => {
+    const initialState = {
+      ...INITIAL_CADERNO_STATE,
+      spaces: [
+        {
+          id: "space-ia",
+          slug: "ia",
+          name: "Inteligência Artificial",
+          icon: "ideias" as const,
+          notes: [{ id: "n-1", text: "Estudar redes neurais", completed: false }],
+        },
+      ],
+    };
+    pathnameMock = "/espacos/ia";
+
+    render(
+      <CadernoProvider initialState={initialState}>
+        <EspacoView slug="ia" />
+      </CadernoProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: 'Editar "Estudar redes neurais"' }));
+    const editInput = screen.getByLabelText('Editar texto de "Estudar redes neurais"');
+    fireEvent.change(editInput, { target: { value: "Estudar transformers" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar edição" }));
+    expect(screen.getByText("Estudar transformers")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /mapa mental/i }));
+    const map = screen.getByRole("region", { name: "Mapa mental de Inteligência Artificial" });
+    expect(within(map).getByText("Anotações")).toBeInTheDocument();
+    expect(within(map).getByText("Estudar transformers")).toBeInTheDocument();
+  });
 });

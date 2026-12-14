@@ -160,12 +160,29 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(screen.getByLabelText("Mensagem")).toHaveValue("Agendar reunião às 14h30");
   });
 
-  it("exibe os ramos do mapa e permite recolhê-los", () => {
+  it("exibe os ramos do mapa em diagrama visual com nós e cartões", () => {
     render(<FormattedMessageContent content={"## Mapa mental: Energia\n\n### Solar\n- Painéis\n\n### Eólica\n- Vento"} />);
     const map = screen.getByRole("region", { name: "Mapa mental" });
-    fireEvent.click(within(map).getByText("Solar"));
-    expect(within(map).getByText("Painéis")).not.toBeVisible();
+    expect(within(map).getByText("Mapa mental: Energia")).toBeVisible();
+    expect(within(map).getByText("Solar")).toBeVisible();
+    expect(within(map).getByText("Painéis")).toBeVisible();
+    expect(within(map).getByText("Eólica")).toBeVisible();
     expect(within(map).getByText("Vento")).toBeVisible();
+  });
+
+  it("interpreta mapa mental em lista numerada no estilo visual", () => {
+    render(
+      <FormattedMessageContent
+        content={
+          "Aqui está um mapa mental sobre IA:\n\n1. Fundamentos\nAprendizado de Máquina\nRedes Neurais\n\n2. Aplicações\nAssistentes virtuais\nVisão computacional"
+        }
+      />
+    );
+    const map = screen.getByRole("region", { name: "Mapa mental" });
+    expect(within(map).getByText("Fundamentos")).toBeVisible();
+    expect(within(map).getByText("Aprendizado de Máquina")).toBeVisible();
+    expect(within(map).getByText("Aplicações")).toBeVisible();
+    expect(within(map).getByText("Visão computacional")).toBeVisible();
   });
 
   it("preserva o pedido quando o formato da resposta falha", async () => {

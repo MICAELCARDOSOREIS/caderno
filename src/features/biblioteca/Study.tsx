@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, RichTextContent } from "@/shared/ui";
+import { MindMapDiagram, Modal, parseMindMap, RichTextContent } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getSavedChatModel } from "@/shared/lib/chat-models";
 import { getTodayISO } from "@/shared/lib/date";
@@ -14,7 +14,7 @@ const modes = {
     "Escreva cartões de revisão, uma linha por cartão, no formato pergunta | resposta [fonte].",
   Tarefas: "Extraia ações concretas, uma por linha, sem introdução.",
   "Mapa mental":
-    "Desenhe uma árvore textual hierárquica usando ├──, │ e └──. Conecte conceitos e exemplos.",
+    "Comece com ## Mapa mental: Tema, seguido de 3 a 5 ramos com ### Nome do ramo e tópicos iniciados por -.",
   Comparar: "Compare as fontes, identificando diferenças e pontos em comum.",
   Buscar:
     "Classifique as fontes por proximidade conceitual da consulta, mesmo sem termos iguais. Liste apenas fontes relevantes, explicando o motivo e citando seus números.",
@@ -227,7 +227,14 @@ export function Study({
                   );
                 })
             ) : mode === "Mapa mental" ? (
-              <pre className="overflow-auto">{result}</pre>
+              (() => {
+                const parsed = parseMindMap(result);
+                return parsed ? (
+                  <MindMapDiagram title={parsed.title} branches={parsed.branches} />
+                ) : (
+                  <pre className="overflow-auto whitespace-pre-wrap">{result}</pre>
+                );
+              })()
             ) : (
               <RichTextContent content={result} />
             )}

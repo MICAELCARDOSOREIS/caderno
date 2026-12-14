@@ -4,6 +4,8 @@ export { Card } from "./Card";
 export { Checkbox } from "./Checkbox";
 export { DocumentPreviewModal } from "./DocumentPreviewModal";
 export { GoalLinkSelect } from "./GoalLinkSelect";
+export { MindMapDiagram, parseMindMap } from "./MindMapDiagram";
+export type { MindMapBranch, ParsedMindMap } from "./MindMapDiagram";
 export { Modal } from "./Modal";
 export { RichTextContent } from "./RichTextContent";
 export { SlidesPreviewModal } from "./SlidesPreviewModal";

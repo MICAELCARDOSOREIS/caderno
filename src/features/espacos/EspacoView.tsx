@@ -7,15 +7,20 @@ import {
   ArrowRight,
   BookOpen,
   Calendar,
+  Check,
   FileText,
   Lightbulb,
+  Network,
+  Pencil,
   Plus,
   Target,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { AppShell } from "@/features/shell";
-import { Badge, Button, Card, Checkbox } from "@/shared/ui";
+import { Badge, Button, Card, Checkbox, MindMapDiagram } from "@/shared/ui";
+import type { MindMapBranch } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import type { SemanticRole, SpaceIconName, SpaceNoteItem } from "@/shared/types/domain";
 import { SpaceItemsSection } from "./SpaceItemsSection";
@@ -66,6 +71,10 @@ export function EspacoView({ slug }: EspacoViewProps) {
   const notes = space?.notes ?? [];
   const setNotes = (update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => updateNotes(slug, update);
   const [draftNote, setDraftNote] = useState("");
+  const [viewMode, setViewMode] = useState<"list" | "map">("list");
+  const [noteFilter, setNoteFilter] = useState<"all" | "pending" | "done">("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
   const importRef = useRef<HTMLInputElement>(null);
 
   const handleImportMarkdown = async (files: FileList | null) => {
@@ -197,7 +206,74 @@ export function EspacoView({ slug }: EspacoViewProps) {
     setNotes((prev) => prev.filter((note) => note.id !== noteId));
   };
 
+  const handleSaveEdit = (noteId: string) => {
+    const trimmed = editingText.trim();
+    if (!trimmed) {
+      setEditingId(null);
+      return;
+    }
+    setNotes((prev) =>
+      prev.map((note) => (note.id === noteId ? { ...note, text: trimmed } : note))
+    );
+    setEditingId(null);
+  };
+
+  const handleClearCompleted = () => {
+    setNotes((prev) => prev.filter((note) => !note.completed));
+  };
+
   const completedCount = notes.filter((note) => note.completed).length;
+  const visibleNotes = notes.filter((note) => {
+    if (noteFilter === "pending") return !note.completed;
+    if (noteFilter === "done") return note.completed;
+    return true;
+  });
+
+  const spaceTasks = state.tasks.filter((task) => task.spaceId === space.id);
+  const spaceIdeas = state.ideas.filter((idea) => idea.spaceId === space.id);
+  const spaceGoals = state.goals.filter((goal) => goal.spaceId === space.id);
+  const spaceLibrary = state.library.filter(
+    (item) => !item.trashed && !item.archived && item.spaceId === space.id
+  );
+
+  const spaceMapBranches: MindMapBranch[] = [
+    {
+      title: "Anotações",
+      items: notes.slice(0, 6).map((n) => (n.completed ? `✓ ${n.text}` : n.text)),
+    },
+    ...(spaceTasks.length
+      ? [
+          {
+            title: "Agenda",
+            items: spaceTasks.slice(0, 6).map((t) => `${t.time} · ${t.title}`),
+          },
+        ]
+      : []),
+    ...(spaceIdeas.length
+      ? [
+          {
+            title: "Ideias",
+            items: spaceIdeas.slice(0, 6).map((i) => i.title),
+          },
+        ]
+      : []),
+    ...(spaceGoals.length
+      ? [
+          {
+            title: "Metas",
+            items: spaceGoals.slice(0, 6).map((g) => `${g.title} (${g.current}/${g.target})`),
+          },
+        ]
+      : []),
+    ...(spaceLibrary.length
+      ? [
+          {
+            title: "Biblioteca",
+            items: spaceLibrary.slice(0, 6).map((l) => l.title),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <AppShell breadcrumb={space.name}>
@@ -300,18 +376,51 @@ export function EspacoView({ slug }: EspacoViewProps) {
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card className="p-6 lg:col-span-2">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold text-[var(--text-dark-primary)]">
                   Anotações e itens rápidos
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-dark-secondary)]">
-                  Registre lembretes e próximos passos exclusivos deste espaço.
+                  Registre lembretes, edite itens ou veja o espaço como mapa mental.
                 </p>
               </div>
-              <span className="tabular-nums text-xs text-[var(--text-dark-secondary)]">
-                {completedCount} de {notes.length} concluídos
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="tabular-nums text-xs text-[var(--text-dark-secondary)]">
+                  {completedCount} de {notes.length} concluídos
+                </span>
+                <div
+                  role="group"
+                  aria-label="Modo de visualização do espaço"
+                  className="inline-flex rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("list")}
+                    aria-pressed={viewMode === "list"}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                      viewMode === "list"
+                        ? "bg-[var(--surface-dark-elevated)] text-[var(--text-dark-primary)]"
+                        : "text-[var(--text-dark-secondary)] hover:text-[var(--text-dark-primary)]"
+                    }`}
+                  >
+                    Lista
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("map")}
+                    aria-pressed={viewMode === "map"}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                      viewMode === "map"
+                        ? "bg-[var(--surface-dark-elevated)] text-[var(--text-dark-primary)]"
+                        : "text-[var(--text-dark-secondary)] hover:text-[var(--text-dark-primary)]"
+                    }`}
+                  >
+                    <Network className="h-3.5 w-3.5" aria-hidden="true" />
+                    Mapa mental
+                  </button>
+                </div>
+              </div>
             </div>
 
             <form onSubmit={handleAddNote} className="mt-4 flex flex-col gap-2 sm:flex-row">
@@ -332,7 +441,15 @@ export function EspacoView({ slug }: EspacoViewProps) {
               </Button>
             </form>
 
-            {notes.length === 0 ? (
+            {viewMode === "map" ? (
+              <div className="mt-4">
+                <MindMapDiagram
+                  title={space.name}
+                  branches={spaceMapBranches}
+                  ariaLabel={`Mapa mental de ${space.name}`}
+                />
+              </div>
+            ) : notes.length === 0 ? (
               <div className="mt-6 rounded-xl border border-dashed border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-4 py-8 text-center">
                 <p className="text-sm font-medium text-[var(--text-dark-primary)]">
                   Nenhuma anotação neste espaço ainda
@@ -343,39 +460,130 @@ export function EspacoView({ slug }: EspacoViewProps) {
                 </p>
               </div>
             ) : (
-              <ul className="mt-4 divide-y divide-[var(--surface-dark-border)]">
-                {notes.map((note) => (
-                  <li
-                    key={note.id}
-                    className="flex items-center justify-between gap-3 py-3"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Checkbox
-                        checked={note.completed}
-                        onChange={() => handleToggleNote(note.id)}
-                        label={`Marcar "${note.text}" como concluído`}
-                      />
-                      <span
-                        className={`truncate text-sm ${
-                          note.completed
-                            ? "text-[var(--role-done)] line-through"
-                            : "text-[var(--text-dark-primary)]"
+              <>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: "Todas" },
+                        { id: "pending", label: "Pendentes" },
+                        { id: "done", label: "Concluídas" },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setNoteFilter(item.id)}
+                        aria-pressed={noteFilter === item.id}
+                        className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                          noteFilter === item.id
+                            ? "bg-[#f5f5f5] text-[#111111]"
+                            : "border border-[var(--surface-dark-border)] text-[var(--text-dark-secondary)] hover:text-[var(--text-dark-primary)]"
                         }`}
                       >
-                        {note.text}
-                      </span>
-                    </div>
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  {completedCount > 0 && (
                     <button
                       type="button"
-                      onClick={() => handleRemoveNote(note.id)}
-                      aria-label={`Remover "${note.text}"`}
-                      className="rounded-lg p-1.5 text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      onClick={handleClearCompleted}
+                      className="text-xs text-[var(--text-dark-secondary)] underline-offset-2 hover:text-[var(--text-dark-primary)] hover:underline"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      Limpar concluídas
                     </button>
-                  </li>
-                ))}
-              </ul>
+                  )}
+                </div>
+
+                {visibleNotes.length === 0 ? (
+                  <p className="mt-6 text-center text-xs text-[var(--text-dark-secondary)]">
+                    Nenhuma anotação neste filtro.
+                  </p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-[var(--surface-dark-border)]">
+                    {visibleNotes.map((note) => (
+                      <li
+                        key={note.id}
+                        className="flex items-center justify-between gap-3 py-3"
+                      >
+                        {editingId === note.id ? (
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <input
+                              type="text"
+                              value={editingText}
+                              onChange={(e) => setEditingText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") handleSaveEdit(note.id);
+                                if (e.key === "Escape") setEditingId(null);
+                              }}
+                              aria-label={`Editar texto de "${note.text}"`}
+                              autoFocus
+                              className="min-w-0 flex-1 rounded-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-2.5 py-1.5 text-sm text-[var(--text-dark-primary)] focus:border-white focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEdit(note.id)}
+                              aria-label="Salvar edição"
+                              className="rounded-lg p-1.5 text-[var(--role-habit)] hover:bg-[var(--surface-dark-elevated)]"
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              aria-label="Cancelar edição"
+                              className="rounded-lg p-1.5 text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)]"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <Checkbox
+                                checked={note.completed}
+                                onChange={() => handleToggleNote(note.id)}
+                                label={`Marcar "${note.text}" como concluído`}
+                              />
+                              <span
+                                className={`break-words text-sm ${
+                                  note.completed
+                                    ? "text-[var(--role-done)] line-through"
+                                    : "text-[var(--text-dark-primary)]"
+                                }`}
+                              >
+                                {note.text}
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingId(note.id);
+                                  setEditingText(note.text);
+                                }}
+                                aria-label={`Editar "${note.text}"`}
+                                className="rounded-lg p-1.5 text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveNote(note.id)}
+                                aria-label={`Remover "${note.text}"`}
+                                className="rounded-lg p-1.5 text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--text-dark-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </Card>
 
