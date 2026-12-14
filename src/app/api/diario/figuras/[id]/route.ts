@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { consumeRateLimit, tooManyRequestsResponse } from "@/shared/server/rate-limit";
 import { getSession } from "@/shared/server/session";
 import { deleteUserSticker, getUserSticker } from "@/shared/server/stickers-store";
 import { stickerWebpToPng } from "@/shared/server/stickers";
@@ -20,11 +21,17 @@ export async function GET(
 ) {
   const user = getSession(request);
   if (!user) return new Response(null, { status: 401 });
+  const wantPng = request.nextUrl.searchParams.get("format") === "png";
+  const rl = consumeRateLimit(
+    wantPng
+      ? { key: `sticker-png:${user.id}`, limit: 30, windowMs: 60_000 }
+      : { key: `sticker-get:${user.id}`, limit: 240, windowMs: 60_000 },
+  );
+  if (!rl.allowed) return tooManyRequestsResponse(rl);
   const { id } = await context.params;
   const sticker = getUserSticker(user.id, id);
   if (!sticker) return new Response(null, { status: 404 });
 
-  const wantPng = request.nextUrl.searchParams.get("format") === "png";
   const download = request.nextUrl.searchParams.get("download") === "1";
 
   const bytes = wantPng ? await stickerWebpToPng(sticker.data) : sticker.data;
@@ -53,6 +60,12 @@ export async function DELETE(
   if (site && site !== "same-origin" && site !== "none") {
     return new Response(null, { status: 403 });
   }
+  const origin = request.headers.get("origin");
+  if (origin && origin !== request.nextUrl.origin) {
+    return new Response(null, { status: 403 });
+  }
+  const rl = consumeRateLimit({ key: `sticker-del:${user.id}`, limit: 30, windowMs: 60_000 });
+  if (!rl.allowed) return tooManyRequestsResponse(rl);
   const { id } = await context.params;
   const deleted = deleteUserSticker(user.id, id);
   return new Response(null, { status: deleted ? 204 : 404 });

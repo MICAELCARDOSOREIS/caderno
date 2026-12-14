@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { decryptBufferAtRest, encryptBufferAtRest } from "./crypto";
 import { db } from "./session";
 import { parseStickerStyle } from "./stickers";
 import type { ImageArt, StickerStyle } from "../types/diary";
@@ -47,6 +48,7 @@ export function saveUserSticker(
   const style = input.style;
   const mime = input.mime || "image/webp";
   const now = Date.now();
+  const stored = encryptBufferAtRest(input.data);
   const conn = ensureStickersTable();
 
   const inserted = conn
@@ -55,7 +57,7 @@ export function saveUserSticker(
       SELECT ?, ?, ?, ?, ?, ?, ?
       WHERE (SELECT coalesce(sum(length(data)), 0) FROM diary_stickers WHERE owner = ?) + ? <= ?
     `)
-    .run(owner, id, label, style, mime, input.data, now, owner, input.data.length, MAX_STICKER_QUOTA_BYTES);
+    .run(owner, id, label, style, mime, stored, now, owner, stored.length, MAX_STICKER_QUOTA_BYTES);
 
   if (!inserted.changes) {
     const existing = conn
@@ -89,7 +91,7 @@ export function getUserSticker(
     label: String(row.label),
     style: parseStickerStyle(row.style) ?? "die-cut",
     mime: String(row.mime || "image/webp"),
-    data: Buffer.from(row.data),
+    data: decryptBufferAtRest(Buffer.from(row.data)),
   };
 }
 

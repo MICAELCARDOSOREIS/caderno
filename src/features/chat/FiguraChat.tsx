@@ -196,7 +196,7 @@ export function FiguraChat({
                 className={fieldClass}
                 type="date"
                 required
-                min="0001-01-01"
+                min="1900-01-01"
                 max={today}
                 value={date}
                 onChange={(e) => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Minus, Plus, RotateCw, Sticker as Icon, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, RotateCw, Sticker as Icon, Trash2 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
+import type { CadernoState } from "@/shared/types/domain";
 import {
   MAX_EXTRA_SHEETS_PER_DAY,
   MAX_STICKERS_PER_SHEET,
@@ -22,6 +23,30 @@ const empty: Sheet = { title: "", text: "" };
 
 function sameSheet(a: Sheet, b: Sheet): boolean {
   return a.title === b.title && a.text === b.text && a.stickers === b.stickers;
+}
+
+function countStickerUsage(state: CadernoState, stickerId: string): number {
+  let count = 0;
+  const scan = (entries?: Record<string, DiaryEntry>) => {
+    if (!entries) return;
+    for (const entry of Object.values(entries)) {
+      for (const page of sheets(entry)) {
+        if (page.stickers?.some((item) => isImageArt(item.art) && item.art.id === stickerId)) {
+          count++;
+        }
+      }
+    }
+  };
+  scan(state.diary);
+  for (const journal of state.journals ?? []) scan(journal.entries);
+  return count;
+}
+
+function normalizeAngle(value: number): number {
+  let angle = value;
+  while (angle > 180) angle -= 360;
+  while (angle < -180) angle += 360;
+  return angle;
 }
 
 function persistSheet(
@@ -85,6 +110,8 @@ export function Editor({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [savedGallery, setSavedGallery] = useState<ImageArt[]>([]);
+  const [galleryLoaded, setGalleryLoaded] = useState(false);
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const lastOriginalRef = useRef<Sheet>(original);
   const skipUnmountFlushRef = useRef(false);
@@ -206,6 +233,7 @@ export function Editor({
       .then((data) => {
         if (!cancelled && data && Array.isArray(data.stickers)) {
           setSavedGallery(data.stickers as ImageArt[]);
+          setGalleryLoaded(true);
         }
       })
       .catch(() => {});
@@ -218,8 +246,11 @@ export function Editor({
   const generatedArt = useMemo<Art[]>(() => {
     if (!open) return [];
     const seen = new Set<string>();
+    const savedIds = new Set(savedGallery.map((item) => item.id));
+    const removedIds = new Set(deletedIds);
     const list: Art[] = [];
     for (const art of savedGallery) {
+      if (removedIds.has(art.id)) continue;
       const signature = `img:${art.id}`;
       if (!seen.has(signature)) {
         seen.add(signature);
@@ -229,6 +260,10 @@ export function Editor({
     for (const chat of state.conversations) {
       for (const message of chat.messages) {
         if (typeof message.art === "object" && message.art) {
+          if (isImageArt(message.art)) {
+            if (removedIds.has(message.art.id)) continue;
+            if (galleryLoaded && !savedIds.has(message.art.id)) continue;
+          }
           const signature = isImageArt(message.art)
             ? `img:${message.art.id}`
             : JSON.stringify(message.art);
@@ -240,15 +275,22 @@ export function Editor({
       }
     }
     return list;
-  }, [open, savedGallery, state.conversations]);
+  }, [open, savedGallery, galleryLoaded, deletedIds, state.conversations]);
 
-  async function removeFromGallery(id: string) {
+  async function removeFromGallery(art: ImageArt) {
+    const usage = countStickerUsage(state, art.id);
+    const warning =
+      usage > 0
+        ? `A figurinha "${art.label}" está colada em ${usage} ${usage === 1 ? "folha" : "folhas"} do diário. Removê-la da galeria deixará a imagem indisponível nessas folhas. Deseja remover mesmo assim?`
+        : `Remover a figurinha "${art.label}" da galeria? Ela não poderá mais ser exibida nas conversas antigas.`;
+    if (!confirm(warning)) return;
     try {
-      const res = await fetch(`/api/diario/figuras/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/diario/figuras/${encodeURIComponent(art.id)}`, {
         method: "DELETE",
       });
       if (res.ok || res.status === 404) {
-        setSavedGallery((prev) => prev.filter((item) => item.id !== id));
+        setSavedGallery((prev) => prev.filter((item) => item.id !== art.id));
+        setDeletedIds((prev) => (prev.includes(art.id) ? prev : [...prev, art.id]));
       }
     } catch {
       // Falha de rede silenciosa mantém galeria consistente
@@ -336,7 +378,8 @@ export function Editor({
             onPointerMove={(e) => {
               const start = drag.current;
               if (!start || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              const rect = e.currentTarget.parentElement!.getBoundingClientRect();
+              const rect = e.currentTarget.parentElement?.getBoundingClientRect();
+              if (!rect || rect.width <= 0 || rect.height <= 0) return;
               change(i, {
                 x: start.left + (100 * (e.clientX - start.x)) / rect.width,
                 y: start.top + (100 * (e.clientY - start.y)) / rect.height,
@@ -347,6 +390,19 @@ export function Editor({
             }}
             onClick={() => setActive(i)}
             onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setActive(-1);
+                return;
+              }
+              if (e.key === "Delete" || e.key === "Backspace") {
+                e.stopPropagation();
+                e.preventDefault();
+                const nextStickers = stickers.filter((_, idx) => idx !== i);
+                updateDraft({ ...draft, stickers: nextStickers.length ? nextStickers : undefined });
+                setActive(-1);
+                return;
+              }
               if (!e.key.startsWith("Arrow")) return;
               e.stopPropagation();
               e.preventDefault();
@@ -372,10 +428,15 @@ export function Editor({
           </button>
           <button
             type="button"
+            aria-label="Girar figura para a esquerda"
+            onClick={() => change(active, { angle: normalizeAngle(chosen.angle - 15) })}
+          >
+            <RotateCcw size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             aria-label="Girar figura"
-            onClick={() =>
-              change(active, { angle: chosen.angle > 165 ? chosen.angle - 345 : chosen.angle + 15 })
-            }
+            onClick={() => change(active, { angle: normalizeAngle(chosen.angle + 15) })}
           >
             <RotateCw size={16} aria-hidden="true" />
           </button>
@@ -484,7 +545,7 @@ export function Editor({
                             type="button"
                             aria-label={"Remover figurinha " + art.label + " da galeria"}
                             title="Remover da galeria"
-                            onClick={() => void removeFromGallery(art.id)}
+                            onClick={() => void removeFromGallery(art)}
                             className="absolute top-1.5 right-1.5 grid size-7 cursor-pointer place-items-center rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)]/90 text-[var(--text-dark-secondary)] transition-colors hover:border-[var(--role-urgent)] hover:text-[var(--role-urgent)]"
                           >
                             <Trash2 size={13} aria-hidden="true" />

@@ -120,7 +120,7 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
     <Modal open title="Backup do Caderno" onClose={onClose}>
       <div className="space-y-4">
         <p className="text-sm text-[var(--text-dark-secondary)]">
-          Exporte seus registros em JSON para guardar uma cópia local ou importe um arquivo anterior para restaurar seus dados. O arquivo inclui os textos dos diários. Guarde-o em local privado. O JSON não inclui os arquivos originais da Biblioteca nem as chaves de IA.
+          Exporte seus registros em JSON para guardar uma cópia local ou importe um arquivo anterior para restaurar seus dados. O arquivo inclui os textos dos diários. Guarde-o em local privado. O JSON não inclui os arquivos originais da Biblioteca, as figurinhas geradas por IA nem as chaves de IA.
         </p>
 
         <div className="flex flex-wrap gap-2">

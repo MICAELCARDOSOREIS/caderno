@@ -84,6 +84,7 @@ describe("Contratos e helpers do Diário", () => {
 
 describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
   beforeEach(() => {
+    window.history.replaceState(null, "", "/diario");
     stubGlobal("confirm", jest.fn(() => true));
     stubGlobal(
       "matchMedia",
@@ -253,6 +254,81 @@ describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
     expect(latestState.diary?.[today]).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
     expect(latestState.diary?.[today]?.title).toBe("Manhã");
+  });
+
+  it("aplica deep link uma única vez, limpa a URL e não sequestra navegação ao editar volumes", () => {
+    const initial = structuredClone(INITIAL_CADERNO_STATE);
+    const journalId = crypto.randomUUID();
+    const today = getTodayISO();
+    initial.journals = [
+      { id: journalId, name: "Estudos", entries: { [today]: { title: "Capítulo 1", text: "Notas profundas" } } },
+    ];
+    window.history.replaceState(null, "", `/diario?diario=${journalId}&data=${today}&folha=0`);
+
+    render(
+      <CadernoProvider initialState={initial}>
+        <DiarioView />
+      </CadernoProvider>,
+    );
+
+    expect(screen.getByLabelText("Texto do diário")).toHaveValue("Notas profundas");
+    expect(window.location.search).toBe("");
+
+    // Troca para outro volume e cria um terceiro — não pode voltar para "Estudos".
+    fireEvent.change(screen.getByLabelText("Escolher diário"), { target: { value: "principal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Novo diário" }));
+    const dialog = screen.getByRole("dialog", { name: "Novo diário" });
+    fireEvent.change(within(dialog).getByLabelText("Nome do diário"), { target: { value: "Viagens" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Criar diário" }));
+
+    expect(screen.getByRole("heading", { level: 1, name: /Diário pessoal — Viagens/ })).toBeInTheDocument();
+  });
+
+  it("busca páginas sem diferenciar acentos, omite folhas em branco e respeita atalhos de teclado da figura", () => {
+    const initial = structuredClone(INITIAL_CADERNO_STATE);
+    const today = getTodayISO();
+    initial.diary = {
+      [today]: {
+        title: "Café da manhã",
+        text: "Férias tranquilas na serra",
+        more: [{ title: "", text: "" }],
+      },
+    };
+
+    render(
+      <CadernoProvider initialState={initial}>
+        <DiarioView />
+      </CadernoProvider>,
+    );
+
+    // Seta focada na Estante não deve virar a capa do diário.
+    const newJournalBtn = screen.getByRole("button", { name: "Novo diário" });
+    fireEvent.keyDown(newJournalBtn, { key: "ArrowRight" });
+    expect(screen.getByText("Capa")).toBeInTheDocument();
+
+    // Avança para Perfil e índice e verifica busca sem acentos e ausência de folha "Em branco".
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(screen.queryByText("Em branco")).not.toBeInTheDocument();
+    const searchInput = screen.getByLabelText("Buscar nas páginas");
+    fireEvent.change(searchInput, { target: { value: "cafe" } });
+    expect(screen.getByRole("button", { name: /Café da manhã/ })).toBeInTheDocument();
+    fireEvent.change(searchInput, { target: { value: "ferias" } });
+    expect(screen.getByRole("button", { name: /Café da manhã/ })).toBeInTheDocument();
+
+    // Abre a página, cola figura e testa rotação anti-horária, Escape e Delete.
+    fireEvent.click(screen.getByRole("button", { name: /Café da manhã/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Figuras" }));
+    fireEvent.click(screen.getByRole("button", { name: "Colar Farol" }));
+    expect(screen.getByRole("toolbar", { name: "Ajustar figura" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Girar figura para a esquerda" }));
+
+    const stickerBtn = screen.getByRole("button", { name: "Mover Farol" });
+    fireEvent.keyDown(stickerBtn, { key: "Escape" });
+    expect(screen.queryByRole("toolbar", { name: "Ajustar figura" })).not.toBeInTheDocument();
+
+    fireEvent.click(stickerBtn);
+    fireEvent.keyDown(stickerBtn, { key: "Delete" });
+    expect(screen.queryByRole("button", { name: "Mover Farol" })).not.toBeInTheDocument();
   });
 });
 

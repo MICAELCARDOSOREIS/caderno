@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Feather, PenLine, X } from "lucide-rea
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
-import { entryHasContent, isoDateSchema, sheets } from "@/shared/types/diary";
+import { entryHasContent, isoDateSchema, sheetHasContent, sheets } from "@/shared/types/diary";
 import { Button } from "@/shared/ui";
 import { Editor, SheetPreview } from "./Folhas";
 import { Estante } from "./Estante";
@@ -34,18 +34,35 @@ const monthYearFmt = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "nu
 const formatDate = (key: string) => mediumDateFmt.format(civilDate(key));
 const weekday = (key: string) => weekdayFmt.format(civilDate(key));
 const monthYear = (key: string) => monthYearFmt.format(civilDate(key));
+const normalizeSearch = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLocaleLowerCase("pt-BR");
 
 export function DiarioView() {
   const { state } = useCaderno();
   const [active, select] = useState("principal");
   const [deepLink, setDeepLink] = useState<{ date: string; sheet: number } | null>(null);
+  const appliedDeepLink = useRef(false);
 
   useEffect(() => {
+    if (appliedDeepLink.current) return;
     const params = new URLSearchParams(window.location.search);
     const paramJournal = params.get("diario");
     const paramDate = params.get("data");
     const paramSheet = Number(params.get("folha"));
-    if (paramJournal && (paramJournal === "principal" || state.journals?.some((j) => j.id === paramJournal))) {
+    if (!paramJournal && !paramDate) {
+      appliedDeepLink.current = true;
+      return;
+    }
+    const journalReady =
+      !paramJournal ||
+      paramJournal === "principal" ||
+      Boolean(state.journals?.some((j) => j.id === paramJournal));
+    if (!journalReady) return;
+
+    if (paramJournal) {
       select(paramJournal);
     }
     if (paramDate && isoDateSchema.safeParse(paramDate).success && paramDate <= getTodayISO()) {
@@ -54,6 +71,8 @@ export function DiarioView() {
         sheet: Number.isInteger(paramSheet) && paramSheet >= 0 ? paramSheet : 0,
       });
     }
+    appliedDeepLink.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
   }, [state.journals]);
 
   return (
@@ -61,6 +80,7 @@ export function DiarioView() {
       key={`${active}:${deepLink?.date ?? ""}:${deepLink?.sheet ?? ""}`}
       active={active}
       select={(id) => {
+        appliedDeepLink.current = true;
         setDeepLink(null);
         select(id);
       }}
@@ -131,7 +151,12 @@ function Volume({
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
       const target = e.target;
-      if (target instanceof Element && target.closest("input, textarea, select, [contenteditable='true'], dialog[open]")) return;
+      if (
+        target instanceof Element &&
+        target.closest(`input, textarea, select, [contenteditable='true'], dialog[open], aside, header, .${s.shelf}`)
+      ) {
+        return;
+      }
       if (document.querySelector("dialog[open]")) return;
       e.preventDefault();
       turn(page + (e.key === "ArrowRight" ? 1 : -1));
@@ -167,21 +192,23 @@ function Volume({
         .sort()
         .reverse()
         .flatMap((key) =>
-          sheets(diary[key]).map((sheet, i) => ({
-            key,
-            i,
-            sheet,
-            formatted: formatDate(key),
-          })),
+          sheets(diary[key])
+            .map((sheet, i) => ({
+              key,
+              i,
+              sheet,
+              formatted: formatDate(key),
+            }))
+            .filter(({ sheet }) => sheetHasContent(sheet)),
         ),
     [diary],
   );
 
   const matches = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = normalizeSearch(search.trim());
     if (!term) return all;
     return all.filter(({ formatted, sheet }) =>
-      [formatted, sheet.title, sheet.text].join(" ").toLowerCase().includes(term),
+      normalizeSearch([formatted, sheet.title, sheet.text].join(" ")).includes(term),
     );
   }, [all, search]);
 
@@ -258,7 +285,7 @@ function Volume({
         <input
           type="date"
           aria-label={page === number ? "Data do diário" : undefined}
-          min="0001-01-01"
+          min="1900-01-01"
           max={today}
           value={date}
           onChange={(e) => {

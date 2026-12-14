@@ -1,7 +1,9 @@
 /** @jest-environment node */
+import { NextRequest } from "next/server";
 import sharp from "sharp";
+import { DELETE as deleteStickerRoute } from "@/app/api/diario/figuras/[id]/route";
 import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from "@/shared/lib/test-stubs";
-import { db } from "./session";
+import { COOKIE, db, digest } from "./session";
 import {
   NVIDIA_FLUX_DEV_URL,
   NVIDIA_FLUX_SCHNELL_URL,
@@ -188,5 +190,66 @@ describe("Motor de figurinhas retrô risograph", () => {
     expect(deleteUserSticker("u2", saved.id)).toBe(false);
     expect(deleteUserSticker("u1", saved.id)).toBe(true);
     expect(getUserSticker("u1", saved.id)).toBeNull();
+  });
+
+  it("cifra binário da figurinha em repouso com CADERNO_DATA_KEY mantendo leitura de BLOB legado", async () => {
+    const conn = db();
+    conn
+      .prepare(
+        "INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('u-enc', 'u-enc@example.com', 'Enc', 's', X'00', '{}', 0)",
+      )
+      .run();
+
+    const webpA = await processStickerImage(await makeSyntheticStickerJpg());
+    const legacy = saveUserSticker("u-enc", { data: webpA, label: "Legado", style: "die-cut" });
+
+    stubEnv("CADERNO_DATA_KEY", "segredo-figuras-teste");
+    const webpB = Buffer.concat([webpA, Buffer.from([0x00, 0x01])]);
+    const encrypted = saveUserSticker("u-enc", { data: webpB, label: "Cifrado", style: "selo" });
+
+    const rawRow = conn
+      .prepare("SELECT data FROM diary_stickers WHERE owner = ? AND id = ?")
+      .get("u-enc", encrypted.id) as { data: Uint8Array };
+    expect(Buffer.from(rawRow.data).subarray(0, 8).toString("ascii")).toBe("CADENC1\0");
+
+    // Lê tanto o BLOB cifrado quanto o legado em claro sem perda de bytes.
+    expect(getUserSticker("u-enc", encrypted.id)?.data.equals(webpB)).toBe(true);
+    expect(getUserSticker("u-enc", legacy.id)?.data.equals(webpA)).toBe(true);
+  });
+
+  it("bloqueia DELETE de figurinha com Origin cruzado e aceita mesma origem", async () => {
+    const conn = db();
+    const token = "tok-origin-check";
+    conn
+      .prepare(
+        "INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('u-csrf', 'u-csrf@example.com', 'CSRF', 's', X'00', '{}', 0)",
+      )
+      .run();
+    conn
+      .prepare("INSERT OR REPLACE INTO sessions (digest, user_id, expires) VALUES (?, 'u-csrf', ?)")
+      .run(digest(token), Date.now() + 60_000);
+
+    const webp = await processStickerImage(await makeSyntheticStickerJpg());
+    const saved = saveUserSticker("u-csrf", { data: webp, label: "Teste CSRF", style: "die-cut" });
+
+    const crossOrigin = new NextRequest(`http://localhost/api/diario/figuras/${saved.id}`, {
+      method: "DELETE",
+      headers: {
+        cookie: `${COOKIE}=${token}`,
+        origin: "https://evil.example",
+      },
+    });
+    expect((await deleteStickerRoute(crossOrigin, { params: Promise.resolve({ id: saved.id }) })).status).toBe(403);
+    expect(getUserSticker("u-csrf", saved.id)).not.toBeNull();
+
+    const sameOrigin = new NextRequest(`http://localhost/api/diario/figuras/${saved.id}`, {
+      method: "DELETE",
+      headers: {
+        cookie: `${COOKIE}=${token}`,
+        origin: "http://localhost",
+      },
+    });
+    expect((await deleteStickerRoute(sameOrigin, { params: Promise.resolve({ id: saved.id }) })).status).toBe(204);
+    expect(getUserSticker("u-csrf", saved.id)).toBeNull();
   });
 });
