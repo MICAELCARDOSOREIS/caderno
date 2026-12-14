@@ -17,9 +17,9 @@ afterEach(() => {
 });
 
 describe("consumeRateLimit", () => {
-  it("aplica janela móvel por chave, retorna cabeçalhos padrão e libera após expiração", () => {
+  it("aplica janela móvel por chave, retorna cabeçalhos padrão e libera após expiração", async () => {
     const start = 1_700_000_000_000;
-    const first = consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start });
+    const first = await consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start });
     expect(first.allowed).toBe(true);
     expect(first.remaining).toBe(1);
     expect(rateLimitHeaders(first)).toEqual({
@@ -28,11 +28,11 @@ describe("consumeRateLimit", () => {
       "X-RateLimit-Reset": String(Math.ceil((start + 60_000) / 1000)),
     });
 
-    const second = consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 1_000 });
+    const second = await consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 1_000 });
     expect(second.allowed).toBe(true);
     expect(second.remaining).toBe(0);
 
-    const blocked = consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 2_000 });
+    const blocked = await consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 2_000 });
     expect(blocked.allowed).toBe(false);
     expect(blocked.remaining).toBe(0);
     expect(blocked.retryAfterSeconds).toBe(58);
@@ -44,11 +44,11 @@ describe("consumeRateLimit", () => {
     expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
     expect(res.headers.get("Cache-Control")).toBe("no-store");
 
-    const otherKey = consumeRateLimit({ key: "k2", limit: 2, windowMs: 60_000, now: start + 2_000 });
+    const otherKey = await consumeRateLimit({ key: "k2", limit: 2, windowMs: 60_000, now: start + 2_000 });
     expect(otherKey.allowed).toBe(true);
     expect(otherKey.remaining).toBe(1);
 
-    const afterWindow = consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 60_000 });
+    const afterWindow = await consumeRateLimit({ key: "k1", limit: 2, windowMs: 60_000, now: start + 60_000 });
     expect(afterWindow.allowed).toBe(true);
     expect(afterWindow.remaining).toBe(0);
   });

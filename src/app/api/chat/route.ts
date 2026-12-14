@@ -140,7 +140,7 @@ function parseReply(text: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const user = getSession(request);
+  const user = await getSession(request);
   if (!user) return new Response(null, { status: 401 });
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
     return new Response(null, { status: 415 });
@@ -173,7 +173,7 @@ export async function POST(request: NextRequest) {
   const choice = direct ? "default" : requested;
   const userAi = direct
     ? { apiKey: "", apiBaseUrl: "", models: [], imageModel: "" }
-    : getAiCredentials(user.id);
+    : await getAiCredentials(user.id);
   const customModel = choice.startsWith("custom:")
     ? providerModels(userAi).find((m) => m.id === choice.slice(7))
     : undefined;
@@ -252,8 +252,8 @@ export async function POST(request: NextRequest) {
     }
 
     const figureRateLimit: RateLimitResult = usingSharedStickerKey
-      ? (() => {
-          const quota = reserveChatCall();
+      ? await (async () => {
+          const quota = await reserveChatCall();
           return {
             allowed: quota.retry === 0,
             limit: quota.limit,
@@ -262,7 +262,7 @@ export async function POST(request: NextRequest) {
             retryAfterSeconds: quota.retry,
           };
         })()
-      : consumeRateLimit({
+      : await consumeRateLimit({
           key: `chat-own:${user.id}`,
           limit: 60,
           windowMs: 60_000,
@@ -301,7 +301,7 @@ export async function POST(request: NextRequest) {
         signal: AbortSignal.any([request.signal, figureDeadline]),
       });
       const transparentWebp = await processStickerImage(rawImage);
-      const art = saveUserSticker(user.id, {
+      const art = await saveUserSticker(user.id, {
         data: transparentWebp,
         label: refined.label,
         style: parsedRequest.style,
@@ -364,15 +364,15 @@ export async function POST(request: NextRequest) {
   const context = figure ? null : request.headers.get("x-caderno-context");
   const documentId = library || figure ? null : request.headers.get("x-caderno-document");
   const withContext = context === "today" || context === "full" || context === "agenda";
-  const state = withContext || documentId ? snapshot(user).state : null;
+  const state = withContext || documentId ? (await snapshot(user)).state : null;
   const document = documentId && state?.library.find(i =>
     !i.trashed && !i.archived && encodeURIComponent(i.id) === documentId && i.content?.trim());
   if (documentId && !document) return new Response(null, { status: 400 });
   const summary = withContext && state ? contextSummary(state, context === "full", context === "agenda") : "";
   const usingSharedServerKey = !userAi.apiKey && !localEndpoint;
   const rateLimit: RateLimitResult = usingSharedServerKey
-    ? (() => {
-        const quota = reserveChatCall();
+    ? await (async () => {
+        const quota = await reserveChatCall();
         return {
           allowed: quota.retry === 0,
           limit: quota.limit,
@@ -381,7 +381,7 @@ export async function POST(request: NextRequest) {
           retryAfterSeconds: quota.retry,
         };
       })()
-    : consumeRateLimit({
+    : await consumeRateLimit({
         key: `chat-own:${user.id}`,
         limit: 60,
         windowMs: 60_000,

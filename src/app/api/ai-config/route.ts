@@ -3,13 +3,13 @@ import { getSession, validMutation } from "@/shared/server/session";
 import { aiConfigInputSchema, getAiConfig, saveAiConfig } from "@/shared/server/ai-config";
 
 export async function GET(request: NextRequest) {
-  const user = getSession(request);
+  const user = await getSession(request);
   if (!user) return new Response(null, { status: 401 });
-  return Response.json({ ...getAiConfig(user.id), directNvidia: !!process.env.NVIDIA_API_KEY?.trim() }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ...(await getAiConfig(user.id)), directNvidia: !!process.env.NVIDIA_API_KEY?.trim() }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function PUT(request: NextRequest) {
-  const user = getSession(request);
+  const user = await getSession(request);
   if (!user) return new Response(null, { status: 401 });
   if (!validMutation(request)) return new Response(null, { status: 403 });
 

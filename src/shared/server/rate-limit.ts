@@ -1,4 +1,4 @@
-import { db } from "./session";
+import { getDb } from "./session";
 
 export interface RateLimitOptions {
   key: string;
@@ -16,43 +16,31 @@ export interface RateLimitResult {
 }
 
 /**
- * Aplica rate limit em janela móvel (sliding window) com persistência atômica no SQLite.
+ * Aplica rate limit em janela móvel (sliding window) com persistência atômica no banco (SQLite ou PostgreSQL).
  */
-export function consumeRateLimit({
+export async function consumeRateLimit({
   key,
   limit,
   windowMs,
   now = Date.now(),
-}: RateLimitOptions): RateLimitResult {
-  const database = db();
-  database.exec(
-    "CREATE TABLE IF NOT EXISTS rate_limits (bucket TEXT NOT NULL, at INTEGER NOT NULL)",
-  );
-  database.exec(
-    "CREATE INDEX IF NOT EXISTS idx_rate_limits_bucket_at ON rate_limits (bucket, at)",
-  );
-
+}: RateLimitOptions): Promise<RateLimitResult> {
+  const database = await getDb();
   const cutoff = now - windowMs;
-  database.exec("BEGIN IMMEDIATE");
-  try {
-    database
-      .prepare("DELETE FROM rate_limits WHERE bucket = ? AND at <= ?")
-      .run(key, cutoff);
 
-    const row = database
-      .prepare(
-        "SELECT COUNT(*) AS used, MIN(at) AS oldest FROM rate_limits WHERE bucket = ?",
-      )
-      .get(key) as { used: number; oldest: number | null } | undefined;
+  return database.transaction(async (tx) => {
+    await tx.lock(`rate:${key}`);
+    await tx.run("DELETE FROM rate_limits WHERE bucket = ? AND at <= ?", [key, cutoff]);
+
+    const row = await tx.get<{ used?: number | string; oldest?: number | string | null }>(
+      "SELECT COUNT(*) AS used, MIN(at) AS oldest FROM rate_limits WHERE bucket = ?",
+      [key],
+    );
 
     const used = Number(row?.used ?? 0);
     const oldest = row?.oldest != null ? Number(row.oldest) : now;
 
     if (used < limit) {
-      database
-        .prepare("INSERT INTO rate_limits (bucket, at) VALUES (?, ?)")
-        .run(key, now);
-      database.exec("COMMIT");
+      await tx.run("INSERT INTO rate_limits (bucket, at) VALUES (?, ?)", [key, now]);
       const resetMs = (used === 0 ? now : oldest) + windowMs;
       return {
         allowed: true,
@@ -63,7 +51,6 @@ export function consumeRateLimit({
       };
     }
 
-    database.exec("COMMIT");
     const resetMs = oldest + windowMs;
     const retryAfterSeconds = Math.max(1, Math.ceil((resetMs - now) / 1000));
     return {
@@ -73,10 +60,7 @@ export function consumeRateLimit({
       resetAt: Math.ceil(resetMs / 1000),
       retryAfterSeconds,
     };
-  } catch (error) {
-    database.exec("ROLLBACK");
-    throw error;
-  }
+  });
 }
 
 /**

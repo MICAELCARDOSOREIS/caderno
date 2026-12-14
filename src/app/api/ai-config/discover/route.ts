@@ -58,11 +58,11 @@ function parseDiscoveredModels(payload: unknown): CustomAiModel[] {
 }
 
 export async function POST(request: NextRequest) {
-  const user = getSession(request);
+  const user = await getSession(request);
   if (!user) return new Response(null, { status: 401 });
   if (!validMutation(request)) return new Response(null, { status: 403 });
 
-  const rl = consumeRateLimit({ key: `ai-discover:${user.id}`, limit: 15, windowMs: 60_000 });
+  const rl = await consumeRateLimit({ key: `ai-discover:${user.id}`, limit: 15, windowMs: 60_000 });
   if (!rl.allowed) {
     return tooManyRequestsResponse(rl, "Muitas buscas de modelos seguidas. Aguarde alguns segundos.");
   }
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "Dados de configuração inválidos." }, { status: 400 });
   }
 
-  const current = getAiCredentials(user.id);
+  const current = await getAiCredentials(user.id);
   let config;
   try {
     config = resolveChatConfig(parsed.data, current);

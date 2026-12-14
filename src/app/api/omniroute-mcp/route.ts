@@ -13,9 +13,9 @@ const input = z.object({
 const reply = (data:unknown, status=200) => Response.json(data, {status,headers:{"Cache-Control":"no-store"}});
 
 export async function POST(request:NextRequest) {
-  const user = getSession(request);
+  const user = await getSession(request);
   if (!user || !validMutation(request)) return new Response(null,{status:403});
-  const limit = consumeRateLimit({key:"omni-mcp:"+user.id,limit:30,windowMs:60000});
+  const limit = await consumeRateLimit({key:"omni-mcp:"+user.id,limit:30,windowMs:60000});
   if (!limit.allowed) return tooManyRequestsResponse(limit);
   const raw = await request.text();
   if (Buffer.byteLength(raw)>64000) return reply({error:"Argumentos muito grandes."},413);

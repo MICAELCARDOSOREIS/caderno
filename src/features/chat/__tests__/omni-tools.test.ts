@@ -16,7 +16,7 @@ function call(tool?:string) {
 }
 
 it("negocia MCP, lista e executa apenas a ferramenta pedida sem devolver a chave", async ()=>{
-  jest.mocked(getSession).mockReturnValue({id:"demo",name:"Teste",email:"demo@example.org"});
+  jest.mocked(getSession).mockResolvedValue({id:"demo",name:"Teste",email:"demo@example.org"});
   const fetchBefore = global.fetch;
   const calls:string[]=[];
   global.fetch=jest.fn(async (url,init)=>{

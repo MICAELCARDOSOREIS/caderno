@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import sharp from "sharp";
 import { DELETE as deleteStickerRoute } from "@/app/api/diario/figuras/[id]/route";
 import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from "@/shared/lib/test-stubs";
-import { COOKIE, db, digest } from "./session";
+import { COOKIE, getDb, digest } from "./session";
 import {
   NVIDIA_FLUX_DEV_URL,
   NVIDIA_FLUX_SCHNELL_URL,
@@ -169,68 +169,71 @@ describe("Motor de figurinhas retrô risograph", () => {
   });
 
   it("armazena, lista, isola por conta e remove figurinhas no SQLite", async () => {
-    const conn = db();
-    conn
-      .prepare(
-        "INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('u1', 'u1@example.com', 'U1', 's', X'00', '{}', 0), ('u2', 'u2@example.com', 'U2', 's', X'00', '{}', 0)",
-      )
-      .run();
+    const conn = await getDb();
+    await conn.run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('u1', 'u1@example.com', 'U1', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
+    await conn.run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('u2', 'u2@example.com', 'U2', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
 
     const webp = await processStickerImage(await makeSyntheticStickerJpg());
-    const saved = saveUserSticker("u1", { data: webp, label: "Gengar retrô", style: "die-cut" });
+    const saved = await saveUserSticker("u1", { data: webp, label: "Gengar retrô", style: "die-cut" });
     expect(saved.kind).toBe("image");
     expect(saved.id).toMatch(/^[0-9a-f]{64}$/);
 
     // Conta u1 vê e lê; conta u2 não acessa
-    expect(getUserSticker("u1", saved.id)?.label).toBe("Gengar retrô");
-    expect(getUserSticker("u2", saved.id)).toBeNull();
-    expect(listUserStickers("u1")).toHaveLength(1);
-    expect(listUserStickers("u2")).toHaveLength(0);
+    expect((await getUserSticker("u1", saved.id))?.label).toBe("Gengar retrô");
+    expect(await getUserSticker("u2", saved.id)).toBeNull();
+    expect(await listUserStickers("u1")).toHaveLength(1);
+    expect(await listUserStickers("u2")).toHaveLength(0);
 
-    expect(deleteUserSticker("u2", saved.id)).toBe(false);
-    expect(deleteUserSticker("u1", saved.id)).toBe(true);
-    expect(getUserSticker("u1", saved.id)).toBeNull();
+    expect(await deleteUserSticker("u2", saved.id)).toBe(false);
+    expect(await deleteUserSticker("u1", saved.id)).toBe(true);
+    expect(await getUserSticker("u1", saved.id)).toBeNull();
   });
 
   it("cifra binário da figurinha em repouso com CADERNO_DATA_KEY mantendo leitura de BLOB legado", async () => {
-    const conn = db();
-    conn
-      .prepare(
-        "INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('u-enc', 'u-enc@example.com', 'Enc', 's', X'00', '{}', 0)",
-      )
-      .run();
+    const conn = await getDb();
+    await conn.run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('u-enc', 'u-enc@example.com', 'Enc', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
 
     const webpA = await processStickerImage(await makeSyntheticStickerJpg());
-    const legacy = saveUserSticker("u-enc", { data: webpA, label: "Legado", style: "die-cut" });
+    const legacy = await saveUserSticker("u-enc", { data: webpA, label: "Legado", style: "die-cut" });
 
     stubEnv("CADERNO_DATA_KEY", "segredo-figuras-teste");
     const webpB = Buffer.concat([webpA, Buffer.from([0x00, 0x01])]);
-    const encrypted = saveUserSticker("u-enc", { data: webpB, label: "Cifrado", style: "selo" });
+    const encrypted = await saveUserSticker("u-enc", { data: webpB, label: "Cifrado", style: "selo" });
 
-    const rawRow = conn
-      .prepare("SELECT data FROM diary_stickers WHERE owner = ? AND id = ?")
-      .get("u-enc", encrypted.id) as { data: Uint8Array };
+    const rawRow = (await conn.get<{ data: Uint8Array }>(
+      "SELECT data FROM diary_stickers WHERE owner = ? AND id = ?",
+      ["u-enc", encrypted.id],
+    ))!;
     expect(Buffer.from(rawRow.data).subarray(0, 8).toString("ascii")).toBe("CADENC1\0");
 
     // Lê tanto o BLOB cifrado quanto o legado em claro sem perda de bytes.
-    expect(getUserSticker("u-enc", encrypted.id)?.data.equals(webpB)).toBe(true);
-    expect(getUserSticker("u-enc", legacy.id)?.data.equals(webpA)).toBe(true);
+    expect((await getUserSticker("u-enc", encrypted.id))?.data.equals(webpB)).toBe(true);
+    expect((await getUserSticker("u-enc", legacy.id))?.data.equals(webpA)).toBe(true);
   });
 
   it("bloqueia DELETE de figurinha com Origin cruzado e aceita mesma origem", async () => {
-    const conn = db();
+    const conn = await getDb();
     const token = "tok-origin-check";
-    conn
-      .prepare(
-        "INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('u-csrf', 'u-csrf@example.com', 'CSRF', 's', X'00', '{}', 0)",
-      )
-      .run();
-    conn
-      .prepare("INSERT OR REPLACE INTO sessions (digest, user_id, expires) VALUES (?, 'u-csrf', ?)")
-      .run(digest(token), Date.now() + 60_000);
+    await conn.run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('u-csrf', 'u-csrf@example.com', 'CSRF', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
+    await conn.run(
+      "INSERT INTO sessions (digest, user_id, expires) VALUES (?, 'u-csrf', ?) ON CONFLICT(digest) DO UPDATE SET user_id = excluded.user_id, expires = excluded.expires",
+      [digest(token), Date.now() + 60_000],
+    );
 
     const webp = await processStickerImage(await makeSyntheticStickerJpg());
-    const saved = saveUserSticker("u-csrf", { data: webp, label: "Teste CSRF", style: "die-cut" });
+    const saved = await saveUserSticker("u-csrf", { data: webp, label: "Teste CSRF", style: "die-cut" });
 
     const crossOrigin = new NextRequest(`http://localhost/api/diario/figuras/${saved.id}`, {
       method: "DELETE",
@@ -240,7 +243,7 @@ describe("Motor de figurinhas retrô risograph", () => {
       },
     });
     expect((await deleteStickerRoute(crossOrigin, { params: Promise.resolve({ id: saved.id }) })).status).toBe(403);
-    expect(getUserSticker("u-csrf", saved.id)).not.toBeNull();
+    expect(await getUserSticker("u-csrf", saved.id)).not.toBeNull();
 
     const sameOrigin = new NextRequest(`http://localhost/api/diario/figuras/${saved.id}`, {
       method: "DELETE",
@@ -250,7 +253,7 @@ describe("Motor de figurinhas retrô risograph", () => {
       },
     });
     expect((await deleteStickerRoute(sameOrigin, { params: Promise.resolve({ id: saved.id }) })).status).toBe(204);
-    expect(getUserSticker("u-csrf", saved.id)).toBeNull();
+    expect(await getUserSticker("u-csrf", saved.id)).toBeNull();
   });
 
   it("aceita data URI base64 válida em data[0].url e rejeita data URI SVG sem base64", async () => {

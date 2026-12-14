@@ -5,11 +5,11 @@ import { consumeRateLimit, tooManyRequestsResponse } from "@/shared/server/rate-
 import { getAiCredentials, validateAiEndpoint } from "@/shared/server/ai-config";
 
 export async function POST(request: NextRequest) {
-  const user = getSession(request);
+  const user = await getSession(request);
   if (!user || !validMutation(request)) return new Response(null, { status: 403 });
-  const limit = consumeRateLimit({ key: "ai-test:" + user.id, limit: 6, windowMs: 60000 });
+  const limit = await consumeRateLimit({ key: "ai-test:" + user.id, limit: 6, windowMs: 60000 });
   if (!limit.allowed) return tooManyRequestsResponse(limit);
-  const config = getAiCredentials(user.id);
+  const config = await getAiCredentials(user.id);
   const input = await request.json().catch(() => null);
   const model = providerModels(config).find(m => m.id === input?.id);
   const endpoint = config.apiBaseUrl && await validateAiEndpoint(config.apiBaseUrl);

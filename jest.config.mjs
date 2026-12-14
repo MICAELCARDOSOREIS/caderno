@@ -11,7 +11,12 @@ const customConfig = {
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
   },
-  testPathIgnorePatterns: ["<rootDir>/node_modules/", "<rootDir>/.next/", "<rootDir>/e2e/"],
+  testPathIgnorePatterns: [
+    "<rootDir>/node_modules/",
+    "<rootDir>/.next/",
+    "<rootDir>/e2e/",
+    ...(process.env.CADERNO_SQL_TESTS === "1" ? [] : ["\\.sql\\.test\\.ts$"]),
+  ],
   maxWorkers: 2,
   testTimeout: 15000,
 };

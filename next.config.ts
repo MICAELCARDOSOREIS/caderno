@@ -31,13 +31,15 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ["web-push", "sharp"],
+  serverExternalPackages: ["web-push", "sharp", "pg"],
   webpack(config, { isServer }) {
     if (isServer) {
       config.externals = [
         ...(Array.isArray(config.externals) ? config.externals : [config.externals].filter(Boolean)),
         "web-push",
         "sharp",
+        "pg",
+        "pg-native",
       ];
     }
     return config;

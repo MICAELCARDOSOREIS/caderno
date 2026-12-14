@@ -4,7 +4,7 @@ import { imageEndpointFromChat } from "@/shared/lib/chat-endpoint";
 import { isFigureRequest } from "../figureIntent";
 import { POST as discover } from "@/app/api/ai-config/discover/route";
 import { POST as testModel } from "@/app/api/ai-config/test/route";
-import { db, getSession } from "@/shared/server/session";
+import { getDb, getSession } from "@/shared/server/session";
 import { getAiConfig, getAiCredentials, saveAiConfig } from "@/shared/server/ai-config";
 
 jest.mock("@/shared/server/session", () => ({
@@ -17,11 +17,15 @@ const call = (data: object) => new NextRequest("http://localhost/api/ai-config",
 });
 const provider = jest.fn();
 const original = global.fetch;
-beforeAll(() => {
+beforeAll(async () => {
   process.env.CADERNO_DB_PATH = ":memory:";
   global.fetch = provider;
-  jest.mocked(getSession).mockReturnValue({id:"demo",name:"Teste",email:"demo@example.org"});
-  db().prepare("INSERT INTO users(id,email,name,salt,hash) VALUES ('demo','demo@example.org','Teste','s',X'00')").run();
+  jest.mocked(getSession).mockResolvedValue({id:"demo",name:"Teste",email:"demo@example.org"});
+  const database = await getDb();
+  await database.run(
+    "INSERT INTO users(id, email, name, salt, hash) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+    ["demo", "demo@example.org", "Teste", "s", Buffer.from([0])],
+  );
 });
 afterAll(()=>{global.fetch = original;});
 beforeEach(async () => {
@@ -43,13 +47,13 @@ it("separa o token da rota, prioriza agy e mantém todas as alternativas na pré
   const result = await res.json();
   expect(result.available).toHaveLength(13);
   expect(result.available[0].modelId).toBe("agy/gemini-4-hydrogen-medium");
-  expect(getAiConfig("demo").models).toEqual(models);
+  expect((await getAiConfig("demo")).models).toEqual(models);
   expect(provider.mock.calls[0][1].headers.Authorization).toBe("Bearer sk-demo1234");
 });
 it("não perde a lista salva se o OmniRoute não publicar modelos", async ()=>{
   provider.mockResolvedValueOnce(Response.json({data:[]}));
   expect((await discover(call({preview:true}))).status).toBe(404);
-  expect(getAiConfig("demo").models).toHaveLength(12);
+  expect((await getAiConfig("demo")).models).toHaveLength(12);
 });
 it("diferencia HTTP 200 sem texto de um modelo funcional",async ()=>{
   for(const content of ["","OK"]){
@@ -67,7 +71,7 @@ it("permite testar Hydrogen direto mesmo com as 12 vagas ocupadas", async () => 
   provider.mockResolvedValueOnce(Response.json({choices:[{message:{content:"OK"}}]}));
   expect((await testModel(call({id:"omniroute-hydrogen-medium"}))).status).toBe(200);
   expect(JSON.parse(provider.mock.calls[0][1].body).model).toBe("agy/gemini-4-hydrogen-medium");
-  expect(getAiConfig("demo").models).toHaveLength(12);
+  expect((await getAiConfig("demo")).models).toHaveLength(12);
 });
 
 it("cifra a chave única ao salvar, preserva imageModel e deriva o endpoint de imagem do mesmo provedor", async () => {
@@ -81,9 +85,10 @@ it("cifra a chave única ao salvar, preserva imageModel e deriva o endpoint de i
     expect(config.apiKeyPreview).toBe("••••1234");
     expect(config.imageModel).toBe("openai/gpt-image-1");
     expect(JSON.stringify(config)).not.toContain("-teste-");
-    const row = db().prepare("SELECT api_key FROM user_ai_config WHERE user_id = ?").get("demo");
+    const database = await getDb();
+    const row = await database.get("SELECT api_key FROM user_ai_config WHERE user_id = ?", ["demo"]);
     expect(JSON.stringify(row)).not.toContain("-teste-");
-    expect(getAiCredentials("demo").apiKey).toBe("chat-teste-1234");
+    expect((await getAiCredentials("demo")).apiKey).toBe("chat-teste-1234");
     expect((await saveAiConfig("demo", { apiKey: "" })).hasApiKey).toBe(false);
   } finally {
     if (previous === undefined) delete process.env.CADERNO_DATA_KEY;

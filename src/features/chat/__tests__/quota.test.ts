@@ -42,11 +42,11 @@ it("compartilha 40 chamadas em 60 segundos entre contas e modelos, sem cobrar o 
     method: "POST", headers: { "Content-Type": "application/json", "X-Caderno-Model": model },
     body: JSON.stringify([{ role: "user", content: "Olá" }]),
   }));
-  jest.mocked(getSession).mockReturnValue({ id: "1", name: "A", email: "a@example.org" });
+  jest.mocked(getSession).mockResolvedValue({ id: "1", name: "A", email: "a@example.org" });
   expect((await send("desconhecido")).status).toBe(400);
-  for (let i = 0; i < 39; i++) reserveChatCall();
+  for (let i = 0; i < 39; i++) await reserveChatCall();
   expect((await send("bolt")).status).toBe(200);
-  jest.mocked(getSession).mockReturnValue({ id: "2", name: "B", email: "b@example.org" });
+  jest.mocked(getSession).mockResolvedValue({ id: "2", name: "B", email: "b@example.org" });
   jest.advanceTimersByTime(59500);
   const rejected = await send("ultra");
   expect(rejected.status).toBe(429);

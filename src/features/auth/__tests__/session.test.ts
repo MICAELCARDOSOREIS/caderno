@@ -21,7 +21,7 @@ const account = { email, password, name: "Lívia" };
 
 describe("Sessão e persistência SQLite", () => {
   it("rejeita acesso sem sessão, origens externas e senhas curtas", async () => {
-    expect(GET(request("GET")).status).toBe(401);
+    expect((await GET(request("GET"))).status).toBe(401);
     expect((await PUT(request("PUT", {}))).status).toBe(401);
     const cross = request("POST", account);
     cross.headers.set("sec-fetch-site", "cross-site");
@@ -39,7 +39,7 @@ describe("Sessão e persistência SQLite", () => {
     const { code } = await (await recovery(request("POST", issue, cookie))).json();
     const reset = { action: "reset", email, code, password: "outra-senha-segura" };
     expect((await recovery(request("POST", reset))).status).toBe(204);
-    expect(GET(request("GET", undefined, cookie)).status).toBe(401);
+    expect((await GET(request("GET", undefined, cookie))).status).toBe(401);
     expect((await recovery(request("POST", reset))).status).toBe(400);
     expect((await POST(request("POST", { email, password: reset.password }))).status).toBe(200);
   });
@@ -56,8 +56,8 @@ describe("Sessão e persistência SQLite", () => {
       notes: [{ id: "n", text: "Anotação pessoal", completed: false }] });
     expect((await PUT(request("PUT", payload, cookie))).status).toBe(200);
     expect((await PUT(request("PUT", payload, cookie))).status).toBe(409);
-    expect(DELETE(request("DELETE", undefined, cookie)).status).toBe(204);
-    expect(GET(request("GET", undefined, cookie)).status).toBe(401);
+    expect((await DELETE(request("DELETE", undefined, cookie))).status).toBe(204);
+    expect((await GET(request("GET", undefined, cookie))).status).toBe(401);
     expect((await POST(request("POST", account))).status).toBe(409);
     expect((await POST(request("POST", { email, password: "incorreta" }))).status).toBe(401);
     const second = await POST(request("POST", { ...account, email: "outro@example.com" }));

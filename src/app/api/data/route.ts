@@ -5,7 +5,7 @@ import { saveVersion } from "@/shared/server/history";
 
 export async function PUT(request: NextRequest) {
   if (!validMutation(request)) return new Response(null, { status: 403 });
-  const account = getSession(request);
+  const account = await getSession(request);
   if (!account) return new Response(null, { status: 401 });
 
   const raw = await request.text();
@@ -31,6 +31,6 @@ export async function PUT(request: NextRequest) {
     if (Array.isArray(conversation.messages) && conversation.messages.some((message: {art?:unknown}) =>
       message?.art !== undefined && !artSchema.safeParse(message.art).success)) return new Response(null, { status: 400 });
   }
-  if (!saveVersion(account, state, payload.revision)) return new Response(null, { status: 409 });
+  if (!(await saveVersion(account, state, payload.revision))) return new Response(null, { status: 409 });
   return Response.json({ revision: payload.revision + 1 });
 }

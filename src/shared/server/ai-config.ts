@@ -1,7 +1,7 @@
 import { decryptAtRest, encryptAtRest } from "./crypto";
 import { chatEndpoint, resolveChatConfig } from "../lib/chat-endpoint";
 import { z } from "zod";
-import { db } from "./session";
+import { getDb } from "./session";
 import { isSafePublicUrl } from "./fetch-link-preview";
 
 export interface CustomAiModel {
@@ -60,38 +60,23 @@ export async function validateAiEndpoint(rawUrl: string): Promise<URL | null> {
   return isSafePublicUrl(rawUrl);
 }
 
-function ensureAiTable() {
-  const conn = db();
-  conn.exec(`
-    CREATE TABLE IF NOT EXISTS user_ai_config (
-      user_id TEXT PRIMARY KEY REFERENCES users(id),
-      api_base_url TEXT NOT NULL DEFAULT '',
-      api_key TEXT NOT NULL DEFAULT '',
-      models TEXT NOT NULL DEFAULT '[]',
-      image_model TEXT NOT NULL DEFAULT ''
-    );
-  `);
-  const columns = conn.prepare("PRAGMA table_info(user_ai_config)").all() as { name?: string }[];
-  const names = new Set(columns.map((c) => c.name));
-  if (!names.has("image_model")) {
-    conn.exec("ALTER TABLE user_ai_config ADD COLUMN image_model TEXT NOT NULL DEFAULT ''");
-  }
-  return names;
-}
-
 function maskKey(key: string): string {
   if (!key) return "";
   if (key.length <= 4) return "••••";
   return `••••${key.slice(-4)}`;
 }
 
-export function getAiCredentials(userId: string): PrivateAiConfig {
-  ensureAiTable();
-  const row = db()
-    .prepare("SELECT api_base_url, api_key, models, image_model FROM user_ai_config WHERE user_id = ?")
-    .get(userId) as
-    | { api_base_url?: string; api_key?: string; models?: string; image_model?: string }
-    | undefined;
+export async function getAiCredentials(userId: string): Promise<PrivateAiConfig> {
+  const database = await getDb();
+  const row = await database.get<{
+    api_base_url?: string;
+    api_key?: string;
+    models?: string;
+    image_model?: string;
+  }>(
+    "SELECT api_base_url, api_key, models, image_model FROM user_ai_config WHERE user_id = ?",
+    [userId],
+  );
 
   if (!row) {
     return { apiBaseUrl: "", apiKey: "", models: [], imageModel: "" };
@@ -132,8 +117,8 @@ function publicEndpoint(raw: string) {
   return url.toString();
 }
 
-export function getAiConfig(userId: string): PublicAiConfig {
-  const creds = getAiCredentials(userId);
+export async function getAiConfig(userId: string): Promise<PublicAiConfig> {
+  const creds = await getAiCredentials(userId);
   return {
     apiBaseUrl: publicEndpoint(creds.apiBaseUrl),
     encryptedStorage: Boolean(process.env.CADERNO_DATA_KEY?.trim()),
@@ -146,9 +131,9 @@ export function getAiConfig(userId: string): PublicAiConfig {
 
 export async function saveAiConfig(
   userId: string,
-  input: z.infer<typeof aiConfigInputSchema>
+  input: z.infer<typeof aiConfigInputSchema>,
 ): Promise<PublicAiConfig> {
-  const columns = ensureAiTable();
+  const database = await getDb();
   const chatUrl = input.apiBaseUrl && chatEndpoint(input.apiBaseUrl).url;
   if (chatUrl && !publicEndpoint(chatUrl)) {
     throw new Error("Retire a credencial do endereço e use o campo de chave secreta.");
@@ -158,30 +143,33 @@ export async function saveAiConfig(
   }
 
   // Ler após as validações assíncronas para preservar alterações de outras seções.
-  const current = getAiCredentials(userId);
+  const current = await getAiCredentials(userId);
 
   const { apiBaseUrl: nextUrl, apiKey: nextKey } = resolveChatConfig(input, current);
   const nextModels = input.models !== undefined ? input.models : current.models;
   const nextImageModel = input.imageModel !== undefined ? input.imageModel : current.imageModel;
 
-  const conn = db();
-  conn
-    .prepare(`
-      INSERT INTO user_ai_config (user_id, api_base_url, api_key, models, image_model)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(user_id) DO UPDATE SET
-        api_base_url = excluded.api_base_url,
-        api_key = excluded.api_key,
-        models = excluded.models,
-        image_model = excluded.image_model
-    `)
-    .run(userId, nextUrl, nextKey && encryptAtRest(nextKey), JSON.stringify(nextModels), nextImageModel);
+  await database.run(
+    `INSERT INTO user_ai_config (user_id, api_base_url, api_key, models, image_model)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       api_base_url = excluded.api_base_url,
+       api_key = excluded.api_key,
+       models = excluded.models,
+       image_model = excluded.image_model`,
+    [userId, nextUrl, nextKey ? encryptAtRest(nextKey) : "", JSON.stringify(nextModels), nextImageModel],
+  );
 
-  // Limpar credenciais legadas de provedor de imagem separado, se ainda existirem na tabela.
-  if (columns.has("image_api_url") && columns.has("image_api_key")) {
-    conn
-      .prepare("UPDATE user_ai_config SET image_api_url = '', image_api_key = '' WHERE user_id = ?")
-      .run(userId);
+  // Limpar credenciais legadas de provedor de imagem separado em bancos SQLite antigos.
+  if (database.dialect === "sqlite") {
+    const columns = await database.all<{ name?: string }>("PRAGMA table_info(user_ai_config)");
+    const names = new Set(columns.map((c) => c.name));
+    if (names.has("image_api_url") && names.has("image_api_key")) {
+      await database.run(
+        "UPDATE user_ai_config SET image_api_url = '', image_api_key = '' WHERE user_id = ?",
+        [userId],
+      );
+    }
   }
 
   return getAiConfig(userId);

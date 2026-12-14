@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { POST } from "@/app/api/chat/route";
 import { POST as DISCOVER_MODELS } from "@/app/api/ai-config/discover/route";
-import { db, getSession, snapshot } from "@/shared/server/session";
+import { getDb, getSession, snapshot } from "@/shared/server/session";
 import { getAiConfig, saveAiConfig } from "@/shared/server/ai-config";
 import { isSafePublicUrl } from "@/shared/server/fetch-link-preview";
 import { generateAssistantReply } from "../generateAssistantReply";
@@ -28,8 +28,11 @@ function request(role = "user", content = "Agendar reunião às 14h30") {
 }
 
 async function mockGeneratedSticker(provider: jest.Mock, label: string, subjectEn: string | null) {
-  const conn = db();
-  conn.prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+  const conn = await getDb();
+  await conn.run(
+    "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+    [Buffer.from([0])],
+  );
   const svg = Buffer.from('<svg width="160" height="160" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="160" fill="#141414"/><circle cx="80" cy="80" r="52" fill="#f5f0e1"/><circle cx="80" cy="80" r="42" fill="#5b8def"/><circle cx="68" cy="72" r="5" fill="#141414"/><circle cx="92" cy="72" r="5" fill="#141414"/><path d="M68 92Q80 104 92 92" fill="none" stroke="#141414" stroke-width="5"/></svg>');
   const image = await sharp(svg).jpeg().toBuffer();
   provider.mockImplementation(async (url: string) => {
@@ -52,7 +55,7 @@ describe("F11 — integração do Chat", () => {
     stubEnv("NVIDIA_MODEL", "");
     stubGlobal("fetch", provider);
     stubEnv("NVIDIA_API_KEY", "teste");
-    jest.mocked(getSession).mockReturnValue({ id: "1", name: "Teste", email: "a@example.com" });
+    jest.mocked(getSession).mockResolvedValue({ id: "1", name: "Teste", email: "a@example.com" });
   });
 
   afterEach(() => {
@@ -72,7 +75,7 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("exige sessão antes de consultar o provedor", async () => {
-    jest.mocked(getSession).mockReturnValue(null);
+    jest.mocked(getSession).mockResolvedValue(null);
     expect((await POST(request())).status).toBe(401);
     expect(provider).not.toHaveBeenCalled();
   });
@@ -116,8 +119,11 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("gera figurinha usando o mesmo provedor e chave do Chat com fallback para /v1/images/generations", async () => {
-    const conn = db();
-    conn.prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+    const conn = await getDb();
+    await conn.run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
     await saveAiConfig("1", {
       apiBaseUrl: "http://127.0.0.1:20128/api/v1/vscode/sk-omni-shared/chat/completions",
       imageModel: "openai/gpt-image-1",
@@ -178,7 +184,7 @@ describe("F11 — integração do Chat", () => {
 
   it("envia apenas o documento escolhido e limita o texto, sem divulgar outros registros", async () => {
     const item = { id: "a", type: "Documento" as const, title: "Apostila", subtitle: "", addedLabel: "", content: "x".repeat(6000) + "EXCEDENTE" };
-    jest.mocked(snapshot).mockReturnValue({ revision: 1, state: {
+    jest.mocked(snapshot).mockResolvedValue({ revision: 1, state: {
       user: { name: "Teste", email: "a@example.com", authenticated: true },
       tasks: [{ id: "1", title: "Reunião futura", category: "work", date: "2099-01-01", time: "08:00", completed: false, subtitle: "" }],
       focus: { priorityTitle: "", priorityDescription: "", durationMinutes: 25 },
@@ -305,7 +311,10 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("salva modelos personalizados e chave secreta do usuário sem expô-la e usa no chat", async () => {
-    db().prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+    await (await getDb()).run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
 
     await expect(saveAiConfig("1", { apiBaseUrl: "http://192.168.1.10:8080" })).rejects.toThrow();
 
@@ -324,7 +333,7 @@ describe("F11 — integração do Chat", () => {
     expect(saved.hasApiKey).toBe(true);
     expect(saved.apiKeyPreview).toBe("••••9876");
     expect(JSON.stringify(saved)).not.toContain("sk-segredo-9876");
-    expect(getAiConfig("1").models).toHaveLength(1);
+    expect((await getAiConfig("1")).models).toHaveLength(1);
 
     provider.mockResolvedValueOnce(
       Response.json({ choices: [{ message: { content: '{"content":"Respondido pelo endpoint próprio!","actions":[]}' } }] })
@@ -343,7 +352,10 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("busca e importa automaticamente os modelos disponíveis no endpoint da API", async () => {
-    db().prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+    await (await getDb()).run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
 
     provider.mockResolvedValueOnce(
       Response.json({ data: [{ id: "llama3.1:latest" }, { id: "qwen2.5:7b" }] })
@@ -363,7 +375,10 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("repete o mesmo modelo personalizado no 503 e preserva a indisponibilidade", async () => {
-    db().prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+    await (await getDb()).run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
     await saveAiConfig("1", { apiBaseUrl:"https://api.exemplo.com/v1/chat/completions", apiKey:"chave-local",
       models:[{id:"auto1", label:"Auto", modelId:"auto/pro-coding"}] });
     const req = request();
