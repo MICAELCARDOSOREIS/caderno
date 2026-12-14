@@ -93,9 +93,9 @@
 .card[data-kind="Livro"] { border-left: 6px solid var(--role-personal); }
 .card[data-kind="Livro"] strong { font: bold 20px/1.15 Georgia, serif; }
 .card[data-kind="Link"] header svg:first-child { color: var(--role-habit); }
-.concepts { display: flex; align-items: center; width: 100%; padding: 8px 0; }
-.concepts span { font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 4px; border-radius: 4px; border: 1px solid var(--role-work); }
-.concepts span + span { margin-left: 10px; box-shadow: -16px 0 0 -12px var(--muted); }
+.mapPreview { display: block; width: 100%; height: 78px; flex: none; overflow: visible; border-radius: 6px; background: color-mix(in srgb, var(--paper) 84%, var(--shade)); }
+.card[data-kind="Mapa mental"] > button { gap: 5px; padding-top: 11px; padding-bottom: 10px; }
+.card[data-kind="Mapa mental"] strong { -webkit-line-clamp: 1; }
 .viewport[data-tool="pan"] .card { pointer-events: none; }
 .viewport[data-tool="link"] .card > button { cursor: crosshair; }
 .top, .bottom {
@@ -157,3 +157,29 @@
 }
 .card[data-main="true"] { border-color: var(--role-work); }
 .card[data-main="true"] header { background: color-mix(in srgb, var(--role-work) 12%, var(--paper)); color: var(--ink); }
+.mapWorkspace { position:absolute; inset:0; overflow:hidden; color:var(--ink); background-color:var(--paper); background-image:linear-gradient(to right,var(--shade) 1px,transparent 1px),linear-gradient(to bottom,var(--shade) 1px,transparent 1px); background-size:20px 20px; }
+.mapTop { position:absolute; z-index:3; top:14px; left:16px; right:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.mapTitle,.mapBack,.mapAdd { display:flex; align-items:center; gap:9px; padding:10px 14px; border:1px solid var(--line); border-radius:24px; background:var(--paper); box-shadow:var(--shadow); font-size:13px; }
+.mapTitle { min-width:0; max-width:min(420px, 50cqw); }
+.mapTitle:focus-within { outline:2px solid var(--role-work); outline-offset:2px; }
+.mapTitle input { min-width:90px; flex:1; background:transparent; font-weight:650; color:var(--ink); outline:none; }
+.mapTitle span { flex:none; color:var(--muted); font-size:12px; }
+.mapArea { position:absolute; inset:70px 0 120px; overflow:auto; touch-action:pan-x pan-y; }
+.mapEdges { position:absolute; inset:0; min-width:100%; min-height:100%; overflow:visible; pointer-events:none; }
+.mapEdges text { font-size:12px; paint-order:stroke; stroke:var(--paper); stroke-width:5px; }
+.mapNode { position:absolute; width:190px; min-height:112px; display:grid; align-content:start; gap:6px; padding:10px; border:2px solid; border-radius:12px; background:var(--paper); box-shadow:var(--shadow); cursor:grab; touch-action:none; }
+.mapNode:active { cursor:grabbing; }
+.mapNode[data-selected="true"] { outline:2px solid var(--role-work); outline-offset:3px; z-index:1; }
+.mapNode input { width:100%; font-weight:650; font-size:14px; }
+.mapNode textarea { width:100%; resize:vertical; min-height:38px; font-size:12px; line-height:1.35; color:var(--muted); }
+.mapNode select { width:max-content; max-width:100%; font-size:11px; color:var(--muted); }
+.mapConnect { position:absolute; z-index:3; left:50%; bottom:14px; transform:translateX(-50%); width:min(680px,calc(100% - 28px)); max-height:105px; overflow:auto; padding:10px 14px; border:1px solid var(--line); border-radius:14px; background:var(--paper); box-shadow:var(--shadow); }
+.mapConnect > strong { font-size:12px; }
+.mapConnectFields { display:flex; align-items:center; gap:8px; margin-top:6px; }
+.mapConnectFields :is(select,input) { flex:1; min-width:0; height:32px; padding:0 9px; border:1px solid var(--line); border-radius:7px; background:var(--paper); font-size:12px; }
+.mapConnectFields button,.mapEdgeList button,.mapDelete { display:flex; align-items:center; justify-content:center; gap:6px; min-height:32px; padding:0 10px; border:1px solid var(--line); border-radius:7px; font-size:12px; }
+.mapConnectFields button:disabled,.mapDelete:disabled { opacity:.45; }
+.mapEdgeList { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
+.mapEdgeList button { min-height:25px; font-size:11px; }
+.mapDelete { margin-top:5px; color:var(--muted); }
+@container (max-width: 520px) { .mapTop {left:8px;right:8px;top:8px;flex-wrap:wrap} .mapTitle{order:-1;width:100%;max-width:none;padding:7px 12px} .mapBack,.mapAdd{padding:8px 11px} .mapArea{inset:94px 0 145px}.mapConnect{bottom:8px;width:calc(100% - 16px)}.mapConnectFields{flex-wrap:wrap}.mapConnectFields :is(select,input){flex-basis:40%} }

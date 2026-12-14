@@ -23,6 +23,7 @@ function renderBiblioteca() {
 describe("BibliotecaView (F9)", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.history.replaceState(null, "", "/biblioteca");
   });
 
   it("abre no catálogo e mantém notas e conexões no quadro do documento escolhido", () => {
@@ -50,6 +51,48 @@ describe("BibliotecaView (F9)", () => {
     fireEvent.click(screen.getByText("Reunião de equipe"));
     expect(screen.getByLabelText("Texto da nota")).toHaveValue("Revisar prazos");
     click("Fechar modal");
+    click("Catálogo");
+  });
+
+  it("cria e edita mapa mental diretamente no quadro e exibe miniatura ao voltar", () => {
+    renderBiblioteca();
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(screen.getByText("Planilha Q4"));
+    click("Criar mapa mental");
+
+    expect(screen.getByRole("region", { name: "Mapa mental: Novo mapa" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Título do mapa"), {
+      target: { value: "Arquitetura do sistema" },
+    });
+    expect(
+      screen.getByRole("region", { name: "Mapa mental: Arquitetura do sistema" }),
+    ).toBeInTheDocument();
+
+    click("Adicionar conceito");
+    expect(screen.getByText("2 conceitos")).toBeInTheDocument();
+
+    const targetSelect = screen.getByLabelText("Conectar ao conceito") as HTMLSelectElement;
+    const firstPeerId = targetSelect.options[1].value;
+    fireEvent.change(targetSelect, { target: { value: firstPeerId } });
+    fireEvent.change(screen.getByLabelText("Rótulo da conexão"), {
+      target: { value: "depende de" },
+    });
+    click("Conectar");
+    expect(screen.getByRole("button", { name: "Remover conexão para Tema" })).toBeInTheDocument();
+
+    click("Voltar ao quadro");
+    expect(screen.getByText("Arquitetura do sistema")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /Mapa com 2 conceitos: Tema, Novo conceito/ }),
+    ).toBeInTheDocument();
+
+    // Reabre o mapa ao clicar no cartão e permite excluir o conceito extra
+    fireEvent.click(screen.getByText("Arquitetura do sistema"));
+    expect(screen.getByText("2 conceitos")).toBeInTheDocument();
+    click("Excluir conceito");
+    expect(screen.getByText("1 conceito")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Excluir conceito" })).toBeDisabled();
+    click("Voltar ao quadro");
     click("Catálogo");
   });
 

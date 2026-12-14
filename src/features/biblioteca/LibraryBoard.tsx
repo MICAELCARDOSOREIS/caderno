@@ -5,11 +5,12 @@ import {
   Plus, Search, StickyNote, X,
 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
-import { newDiagram, type Diagram, type Sheet } from "@/shared/lib/studio";
+import { newDiagram, studioText, type Diagram, type Sheet } from "@/shared/lib/studio";
 import type { LibraryItem } from "@/shared/types/domain";
 import { Button, Modal } from "@/shared/ui";
 import { newSheet } from "@/shared/ui/studio/PageEditor";
 import { Studio } from "@/shared/ui/studio/Studio";
+import { MapWorkspace } from "./MapWorkspace";
 import { matches, percent } from "./library";
 import s from "./board.module.css";
 
@@ -28,6 +29,7 @@ type Props = {
 };
 const width = 256;
 const height = 186;
+const inks = { marrom: "#563b30", azul: "#2469a4", vermelho: "#b43b26" } as const;
 const tools = [
   ["select", MousePointer2, "Selecionar"],
   ["pan", Hand, "Mover quadro"],
@@ -79,6 +81,39 @@ function frame(points: Map<string, Point>, size: Point, fit: boolean): View {
   };
 }
 
+function MapThumbnail({ diagram }: { diagram: Diagram }) {
+  if (!diagram.nodes.length) return null;
+  const xs = diagram.nodes.map(n => n.x), ys = diagram.nodes.map(n => n.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const scale = Math.min(164 / Math.max(180, maxX - minX), 44 / Math.max(90, maxY - minY));
+  const pos = (n: Diagram["nodes"][number]) => ({ x: 38 + (n.x - minX) * scale, y: 20 + (n.y - minY) * scale });
+  return <svg className={s.mapPreview} viewBox="0 0 240 84" role="img"
+    aria-label={`Mapa com ${diagram.nodes.length} conceitos: ${diagram.nodes.map(n => n.title).join(", ")}`}>
+    {diagram.edges.map(edge => {
+      const a = diagram.nodes.find(n => n.id === edge.from), b = diagram.nodes.find(n => n.id === edge.to);
+      if (!a || !b) return null;
+      const p = pos(a), q = pos(b), color = inks[a.color];
+      const right = q.x >= p.x;
+      const x1 = right ? p.x + 26 : p.x - 26;
+      const x2 = right ? q.x - 26 : q.x + 26;
+      const arrow = right ? `M${x2 - 4} ${q.y - 2.5} l4 2.5 -4 2.5` : `M${x2 + 4} ${q.y - 2.5} l-4 2.5 4 2.5`;
+      return <g key={edge.id} fill="none" stroke={color} strokeWidth="1.4">
+        <path d={`M${x1} ${p.y} C${(x1 + x2) / 2} ${p.y},${(x1 + x2) / 2} ${q.y},${x2} ${q.y}`} />
+        <path d={arrow} />
+        {edge.label && <text x={(x1 + x2) / 2} y={(p.y + q.y) / 2 - 4} fill={color} stroke="none" textAnchor="middle" fontSize="5">{edge.label.slice(0, 12)}</text>}
+      </g>;
+    })}
+    {diagram.nodes.map(n => {
+      const p = pos(n), color = inks[n.color];
+      return <g key={n.id}>
+        <rect x={p.x - 26} y={p.y - 11} width="52" height="22" rx="6" fill="var(--surface-light-bg)" stroke={color} strokeWidth="1.5" />
+        <text x={p.x} y={p.y + 2} fill={color} textAnchor="middle" fontSize="6.5" fontWeight="600">{n.title.slice(0, 11)}</text>
+        {n.text && <title>{n.title}: {n.text}</title>}
+      </g>;
+    })}
+  </svg>;
+}
+
 export function LibraryBoard({ documentItem, items, open, edit, options, readerUrl, add, catalog }: Props) {
   const { state, toggleLink, addLibraryItem, updateLibraryItem } = useCaderno();
   const root = useRef<HTMLDivElement>(null);
@@ -90,6 +125,7 @@ export function LibraryBoard({ documentItem, items, open, edit, options, readerU
   const [note, write] = useState<Pick<LibraryItem, "id" | "title" | "content">>();
   const [camera, move] = useState<View>();
   const [moving, preview] = useState<{ id: string; point: Point }>();
+  const [activeMapId, setActiveMapId] = useState("");
   const drag = useRef<{ pointer: number; start: Point; origin: Point; id: string; moved: boolean } | null>(null);
   const searching = !!query.trim();
   const visible = useMemo(() => items.filter(i => matches(i, query)), [items, query]);
@@ -162,8 +198,23 @@ export function LibraryBoard({ documentItem, items, open, edit, options, readerU
         choose("select");
       }
     } else if (item.sticky) write(item);
+    else if (item.studio?.kind === "map") setActiveMapId(item.id);
     else if (item.studio) edit(item.id);
     else open(item.id);
+  }
+  if (activeMapId) {
+    const active = items.find(item => item.id === activeMapId && item.studio?.kind === "map");
+    if (active?.studio?.kind === "map") return <div className={s.board} ref={root}>
+      <MapWorkspace
+        item={{ ...active, studio: active.studio }}
+        onClose={() => {
+          if (!active.title.trim()) updateLibraryItem(active.id, { title: "Sem título" });
+          setActiveMapId("");
+        }}
+        onRename={title => updateLibraryItem(active.id, { title })}
+        onChange={studio => updateLibraryItem(active.id, { studio, content: studioText(studio) })}
+      />
+    </div>;
   }
   return (
     <div className={s.board} ref={root} onKeyDown={e => {
@@ -202,7 +253,7 @@ export function LibraryBoard({ documentItem, items, open, edit, options, readerU
             const url = !item.studio && !item.sticky && tool === "select" && readerUrl(item);
             const body = <>
               <strong>{item.title}</strong>
-              {map ? <span className={s.concepts}>{map.nodes.slice(0, 3).map(n => <span key={n.id}>{n.title}</span>)}</span>
+              {map ? <MapThumbnail diagram={map} />
                 : <span className={s.excerpt}>{item.content || item.author || item.subtitle}</span>}
               <span className={s.foot}>{item.url?.split("/")[2] || item.collection || item.addedLabel}
                 {item.reading ? <span>{percent(item)}%</span> : <ArrowUpRight size={15} />}
@@ -245,7 +296,11 @@ export function LibraryBoard({ documentItem, items, open, edit, options, readerU
           <i />
           <button title="Nova nota" aria-label="Nova nota" onClick={() => write({ id: "", title: "", content: "" })}><StickyNote /></button>
           <button title="Criar página" aria-label="Criar página" onClick={() => create({ title: "Nova página", data: newSheet() })}><FilePlus2 /></button>
-          <button title="Criar mapa mental" aria-label="Criar mapa mental" onClick={() => create({ title: "Novo mapa", data: newDiagram() })}><Network /></button>
+          <button title="Criar mapa mental" aria-label="Criar mapa mental" onClick={() => {
+            const data = newDiagram();
+            const id = addLibraryItem({ title: "Novo mapa", studio: data, content: studioText(data), type: "Documento", subtitle: "Mapa mental", boardId: documentItem.id });
+            setActiveMapId(id);
+          }}><Network /></button>
           <button title="Adicionar material" aria-label="Adicionar material" onClick={add}><Paperclip /></button>
         </div>
         <button className={s.catalog} onClick={catalog}><List size={17} /> Catálogo</button>

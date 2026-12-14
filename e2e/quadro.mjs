@@ -26,9 +26,25 @@ export async function quadro(page, snapshot) {
   await page.getByLabel("Título da nota").fill("Roteiro de estudos");
   await page.getByLabel("Texto da nota").fill("Revisar conceitos e separar as referências.");
   await Promise.all([saved(), click("Salvar nota")]);
-  await click("Criar mapa mental");
-  await page.getByLabel("Título na Biblioteca").fill("Ideias para o projeto");
-  await Promise.all([saved(), click("Concluir")]);
+  await Promise.all([saved(), click("Criar mapa mental")]);
+  await page.getByRole("region", { name: /Mapa mental:/ }).waitFor();
+  const titleUpdated = page.waitForResponse(
+    r => r.url().endsWith("/api/data") && r.request().method() === "PUT" && r.ok() &&
+      r.request().postDataJSON().state.library.some(i => i.title === "Ideias para o projeto"),
+  );
+  await page.getByLabel("Título do mapa", { exact: true }).fill("Ideias para o projeto");
+  await titleUpdated;
+  await click("Adicionar conceito");
+  await page.getByLabel("Conectar ao conceito", { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel("Rótulo da conexão", { exact: true }).fill("origina");
+  const edgeSaved = page.waitForResponse(
+    r => r.url().endsWith("/api/data") && r.request().method() === "PUT" && r.ok() &&
+      r.request().postDataJSON().state.library.some(i => i.studio?.edges?.some(e => e.label === "origina")),
+  );
+  await click("Conectar");
+  await edgeSaved;
+  await click("Voltar ao quadro");
+  await page.getByRole("img", { name: /Mapa com 2 conceitos/ }).waitFor();
   await click("Criar página");
   await page.getByLabel("Título na Biblioteca").fill("Resumo da semana");
   await Promise.all([saved(), click("Concluir")]);
