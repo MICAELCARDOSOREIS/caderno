@@ -421,6 +421,12 @@ function buildPgPoolConfig(databaseUrl: string): PoolConfig {
   const sslMode = parsed.searchParams.get("sslmode")?.toLowerCase();
   const ca = process.env.DATABASE_SSL_CA?.trim();
 
+  // Remove sslmode da connectionString para evitar que pg-connection-string v8+
+  // sobrescreva ssl.rejectUnauthorized com verify-full em cadeias do Supabase.
+  if (sslMode && sslMode !== "verify-full") {
+    parsed.searchParams.delete("sslmode");
+  }
+
   let ssl: PoolConfig["ssl"];
   if (sslMode === "disable" || (isLocal && !sslMode && !ca)) {
     ssl = false;
@@ -428,12 +434,12 @@ function buildPgPoolConfig(databaseUrl: string): PoolConfig {
     ssl = { ca, rejectUnauthorized: true };
   } else {
     ssl = {
-      rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === "true",
+      rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === "true" || sslMode === "verify-full",
     };
   }
 
   return {
-    connectionString: databaseUrl,
+    connectionString: parsed.toString(),
     ssl,
     max: Number(process.env.DATABASE_POOL_MAX) || 10,
     idleTimeoutMillis: 30_000,
