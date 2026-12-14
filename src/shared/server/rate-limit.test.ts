@@ -1,15 +1,19 @@
-// @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+/** @jest-environment node */
+import { stubEnv, unstubAllEnvs } from "@/shared/lib/test-stubs";
 import {
   consumeRateLimit,
   rateLimitHeaders,
   tooManyRequestsResponse,
 } from "./rate-limit";
 
-vi.stubEnv("CADERNO_DB_PATH", ":memory:");
+stubEnv("CADERNO_DB_PATH", ":memory:");
+
+afterAll(() => {
+  unstubAllEnvs();
+});
 
 afterEach(() => {
-  vi.useRealTimers();
+  jest.useRealTimers();
 });
 
 describe("consumeRateLimit", () => {

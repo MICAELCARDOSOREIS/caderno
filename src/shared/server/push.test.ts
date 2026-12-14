@@ -1,5 +1,4 @@
-// @vitest-environment node
-import { describe, expect, it } from "vitest";
+/** @jest-environment node */
 import type { CadernoState } from "@/shared/types/domain";
 import { reminder } from "./push";
 

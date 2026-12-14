@@ -1,28 +1,27 @@
 import React from "react";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { AppShell } from "@/features/shell";
 import { EspacoView } from "@/features/espacos";
 
-const pushMock = vi.fn();
-let pathnameMock = "/hoje";
+const mockPush = jest.fn();
+let mockPathname = "/hoje";
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   useRouter: () => ({
-    push: pushMock,
-    replace: vi.fn(),
-    prefetch: vi.fn(),
+    push: mockPush,
+    replace: jest.fn(),
+    prefetch: jest.fn(),
   }),
-  usePathname: () => pathnameMock,
+  usePathname: () => mockPathname,
 }));
 
 describe("Feature F10 — Espaços Customizados", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    pushMock.mockReset();
-    pathnameMock = "/hoje";
+    mockPush.mockReset();
+    mockPathname = "/hoje";
   });
 
   it("cria um novo espaço pelo CreateSpaceModal e exibe o item na Sidebar", async () => {
@@ -54,7 +53,7 @@ describe("Feature F10 — Espaços Customizados", () => {
       ).toBeInTheDocument();
     });
 
-    expect(pushMock).toHaveBeenCalledWith(
+    expect(mockPush).toHaveBeenCalledWith(
       expect.stringMatching(/^\/espacos\/projetos-pessoais-/)
     );
   });
@@ -71,7 +70,7 @@ describe("Feature F10 — Espaços Customizados", () => {
           },
         ],
       };
-    pathnameMock = "/espacos/projetos-pessoais-1234";
+    mockPathname = "/espacos/projetos-pessoais-1234";
 
     render(
       <CadernoProvider initialState={initialState}>
@@ -116,7 +115,7 @@ describe("Feature F10 — Espaços Customizados", () => {
   });
 
   it("exibe estado de espaço não encontrado com link de volta para /hoje", () => {
-    pathnameMock = "/espacos/inexistente";
+    mockPathname = "/espacos/inexistente";
 
     render(
       <CadernoProvider>
@@ -144,7 +143,7 @@ describe("Feature F10 — Espaços Customizados", () => {
         },
       ],
     };
-    pathnameMock = "/espacos/projeto-x";
+    mockPathname = "/espacos/projeto-x";
 
     render(
       <CadernoProvider initialState={initialState}>
@@ -186,7 +185,7 @@ describe("Feature F10 — Espaços Customizados", () => {
         },
       ],
     };
-    pathnameMock = "/espacos/ia";
+    mockPathname = "/espacos/ia";
 
     render(
       <CadernoProvider initialState={initialState}>

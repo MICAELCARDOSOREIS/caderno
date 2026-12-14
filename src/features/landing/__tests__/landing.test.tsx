@@ -1,10 +1,9 @@
 import { within, act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
 import { LandingPage } from "../components/LandingPage";
 
 describe("LandingPage (Feature F1)", () => {
   afterEach(() => {
-    vi.useRealTimers();
+    jest.useRealTimers();
   });
 
   it("renderiza cabeçalho, hero triptych, 4 recursos, sistema de cores, FAQ aberto e rodapé", () => {
@@ -143,7 +142,7 @@ describe("LandingPage (Feature F1)", () => {
   });
 
   it("inicia, decrementa e pausa o cronômetro de foco da prévia", () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     render(<LandingPage />);
 
     const timerDisplay = screen.getByLabelText("Tempo restante de foco");
@@ -157,7 +156,7 @@ describe("LandingPage (Feature F1)", () => {
     ).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(3000);
+      jest.advanceTimersByTime(3000);
     });
 
     expect(timerDisplay).toHaveTextContent("24:57");
@@ -168,7 +167,7 @@ describe("LandingPage (Feature F1)", () => {
     ).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(2000);
+      jest.advanceTimersByTime(2000);
     });
     expect(timerDisplay).toHaveTextContent("24:57");
   });

@@ -1,16 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 import { LoginForm, RegisterForm } from "@/features/auth";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 
-const mockPush = vi.fn();
+const mockPush = jest.fn();
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   useRouter: () => ({
     push: mockPush,
-    replace: vi.fn(),
-    prefetch: vi.fn(),
+    replace: jest.fn(),
+    prefetch: jest.fn(),
   }),
 }));
 
@@ -21,11 +21,11 @@ function renderWithProvider(ui: React.ReactNode) {
 describe("F2 — Autenticação", () => {
   beforeEach(() => {
     mockPush.mockClear();
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ state: INITIAL_CADERNO_STATE, revision: 0 })));
+    stubGlobal("fetch", jest.fn().mockResolvedValue(Response.json({ state: INITIAL_CADERNO_STATE, revision: 0 })));
     window.localStorage.clear();
   });
 
-  afterEach(() => { vi.unstubAllGlobals(); });
+  afterEach(() => { unstubAllGlobals(); });
 
   describe("Tela Entrar (/entrar)", () => {
     it("renderiza layout dividido, textos e campos da tela de login", () => {

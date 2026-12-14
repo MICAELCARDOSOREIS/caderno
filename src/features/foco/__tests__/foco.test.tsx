@@ -1,12 +1,11 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { FocoView } from "../index";
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/foco",
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: jest.fn() }),
 }));
 
 function renderFoco() {
@@ -20,11 +19,11 @@ function renderFoco() {
 describe("Feature F5 — Foco do Dia (/foco)", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    vi.useFakeTimers();
+    jest.useFakeTimers();
   });
 
   afterEach(() => {
-    vi.useRealTimers();
+    jest.useRealTimers();
   });
 
   it("renderiza os elementos principais e textos da tela de Foco do Dia", () => {
@@ -75,7 +74,7 @@ describe("Feature F5 — Foco do Dia (/foco)", () => {
     ).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(3000);
+      jest.advanceTimersByTime(3000);
     });
     expect(screen.getByTestId("focus-timer-display")).toHaveTextContent(
       "24:57"
@@ -86,7 +85,7 @@ describe("Feature F5 — Foco do Dia (/foco)", () => {
     expect(screen.getByRole("button", { name: "Retomar" })).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(2000);
+      jest.advanceTimersByTime(2000);
     });
     expect(screen.getByTestId("focus-timer-display")).toHaveTextContent(
       "24:57"
@@ -96,7 +95,7 @@ describe("Feature F5 — Foco do Dia (/foco)", () => {
     expect(screen.getByText("Em foco")).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(2000);
+      jest.advanceTimersByTime(2000);
     });
     expect(screen.getByTestId("focus-timer-display")).toHaveTextContent(
       "24:55"
@@ -113,7 +112,7 @@ describe("Feature F5 — Foco do Dia (/foco)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Iniciar foco" }));
     act(() => {
-      vi.advanceTimersByTime(25 * 60 * 1000);
+      jest.advanceTimersByTime(25 * 60 * 1000);
     });
     expect(screen.getByTestId("focus-timer-display")).toHaveTextContent(
       "00:00"

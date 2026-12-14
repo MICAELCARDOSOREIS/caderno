@@ -1,4 +1,3 @@
-import { expect, it } from "vitest";
 import { getTodayISO, getShortDateLabel } from "./date";
 
 it("vira o ano à meia-noite de São Paulo", () => {

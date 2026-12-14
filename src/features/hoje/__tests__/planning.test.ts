@@ -1,4 +1,3 @@
-import { expect, it } from "vitest";
 import { propose, reorderPlan, weekPlan } from "../planning";
 
 const task = { id: "a", title: "Revisar", date: "2026-12-11", time: "08:00", category: "work" as const, subtitle: "", completed: false };

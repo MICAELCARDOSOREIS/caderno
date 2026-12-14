@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { diagramSchema, newDiagram, pageSchema, studioText } from "./studio";
 import { connections, records } from "./knowledge";
 import type { CadernoState } from "../types/domain";

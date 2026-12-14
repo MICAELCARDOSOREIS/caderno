@@ -1,4 +1,3 @@
-import { afterEach, describe, expect, it } from "vitest";
 import { decryptAtRest, encryptAtRest } from "./crypto";
 
 describe("crypto (AES-256-GCM at rest)", () => {

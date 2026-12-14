@@ -1,12 +1,11 @@
 import React from "react";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { IdeiasView } from "../components/IdeiasView";
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/ideias",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
 function renderIdeias() {

@@ -5,7 +5,7 @@
 - **Framework:** Next.js (App Router)
 - **Linguagem:** TypeScript (`strict: true`)
 - **UI:** React + Tailwind CSS (com tokens CSS para base monocromática e 6 papéis semânticos)
-- **Testes:** Vitest + React Testing Library (testes unitários e de componentes por feature) + verificação de build/typecheck/lint
+- **Testes:** Jest + React Testing Library (testes unitários e de componentes por feature) + verificação de build/typecheck/lint
 
 ## 2. Arquitetura Modular por Features
 
@@ -64,5 +64,5 @@ src/
 
 ## 4. Limites de Ambiente (Referência `obsidian-mind`)
 
-- Conforme `Gotchas.md` do cofre `obsidian-mind`, a máquina possui **11 GiB de RAM**: configurar o runner de testes (Vitest/Jest) com limite conservador de workers para evitar pressão de memória em execuções completas.
+- Conforme `Gotchas.md` do cofre `obsidian-mind`, a máquina possui **11 GiB de RAM**: configurar o runner de testes (Jest) com limite conservador de workers (`maxWorkers: 2`) para evitar pressão de memória em execuções completas.
 - Evitar Playwright; para validação em navegador real, usar Chrome CDP (`--remote-debugging-port=9222`) ou verificação leve local.

@@ -1,14 +1,14 @@
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { BibliotecaView } from "../BibliotecaView";
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/biblioteca",
   useRouter: () => ({
-    push: vi.fn(),
-    replace: vi.fn(),
-    prefetch: vi.fn(),
+    push: jest.fn(),
+    replace: jest.fn(),
+    prefetch: jest.fn(),
   }),
 }));
 
@@ -233,11 +233,11 @@ describe("Biblioteca pessoal", () => {
 
 it("envia somente o material escolhido após confirmação e exibe o cartão", async () => {
   window.localStorage.clear();
-  const request = vi.fn().mockResolvedValue({
+  const request = jest.fn().mockResolvedValue({
     ok: true,
     json: async () => ({ content: "O que revisar? | O trimestre [1]" }),
   });
-  vi.stubGlobal("fetch", request);
+  stubGlobal("fetch", request);
   try {
     renderBiblioteca();
     fireEvent.click(screen.getByText("Planilha Q4"));
@@ -254,6 +254,6 @@ it("envia somente o material escolhido após confirmação e exibe o cartão", a
     expect(options.body).toContain("Planilha Q4");
     expect(options.body).not.toContain("Proposta de arquitetura");
   } finally {
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
   }
 });

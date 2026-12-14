@@ -1,15 +1,15 @@
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { CadernoProvider, useCaderno } from "@/shared/lib/caderno-store";
 import { FormattedMessageContent } from "../FormattedMessageContent";
 import { ChatView } from "../ChatView";
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/chat",
   useRouter: () => ({
-    push: vi.fn(),
-    replace: vi.fn(),
+    push: jest.fn(),
+    replace: jest.fn(),
   }),
 }));
 
@@ -32,7 +32,7 @@ function renderChatWithProvider() {
 }
 
 describe("F11 — Chat IA (/chat)", () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
+  afterEach(() => { unstubAllGlobals(); });
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -47,7 +47,7 @@ describe("F11 — Chat IA (/chat)", () => {
       }
       abort() {}
     }
-    vi.stubGlobal("SpeechRecognition", Speech);
+    stubGlobal("SpeechRecognition", Speech);
     renderChatWithProvider();
     fireEvent.click(screen.getByRole("button", { name: "Entrada por voz" }));
     expect(screen.getByLabelText("Mensagem")).toHaveValue("Vamos estudar");
@@ -105,7 +105,7 @@ describe("F11 — Chat IA (/chat)", () => {
   });
 
   it("orienta sobre a configuração sem simular uma resposta remota", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ local: true })));
+    stubGlobal("fetch", jest.fn().mockResolvedValue(Response.json({ local: true })));
     renderChatWithProvider();
 
     fireEvent.click(
@@ -126,10 +126,10 @@ describe("F11 — Chat IA (/chat)", () => {
   });
 
   it("permite usar o modo local durante a espera e mantém o texto", async () => {
-    const provider = vi.fn().mockResolvedValueOnce(new Response(null, {
+    const provider = jest.fn().mockResolvedValueOnce(new Response(null, {
       status: 429, headers: { "Retry-After": "45" },
     })).mockResolvedValueOnce(Response.json({ local: true }));
-    vi.stubGlobal("fetch", provider);
+    stubGlobal("fetch", provider);
     renderChatWithProvider();
     const select = screen.getByLabelText("Modelo do Chat");
     fireEvent.click(select);
@@ -206,7 +206,7 @@ describe("F11 — Chat IA (/chat)", () => {
   });
 
   it("preserva o pedido quando o formato da resposta falha", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, {
+    stubGlobal("fetch", jest.fn().mockResolvedValue(new Response(null, {
       status: 502, headers: { "X-Caderno-Error": "format" },
     })));
     renderChatWithProvider();
@@ -219,14 +219,14 @@ describe("F11 — Chat IA (/chat)", () => {
   });
 
   it("aplica a resposta remota apenas após confirmação", async () => {
-    const provider = vi.fn().mockResolvedValue(Response.json({
+    const provider = jest.fn().mockResolvedValue(Response.json({
       content: "Quer agendar a reunião?",
       suggestedTask: {
         title: "Reunião de alinhamento", subtitle: "Para hoje",
         category: "work", time: "14:30", applied: false,
       },
     }));
-    vi.stubGlobal("fetch", provider);
+    stubGlobal("fetch", provider);
     renderChatWithProvider();
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
     fireEvent.change(screen.getByLabelText("Mensagem"), {
@@ -262,10 +262,10 @@ describe("F11 — Chat IA (/chat)", () => {
 
   it("exibe bolha otimista pensando e mantém controles desbloqueados durante o envio", async () => {
     let resolveFetch!: (value: Response) => void;
-    const provider = vi.fn().mockImplementation(
+    const provider = jest.fn().mockImplementation(
       () => new Promise<Response>((resolve) => { resolveFetch = resolve; })
     );
-    vi.stubGlobal("fetch", provider);
+    stubGlobal("fetch", provider);
     renderChatWithProvider();
 
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
@@ -287,7 +287,7 @@ describe("F11 — Chat IA (/chat)", () => {
   });
 
   it("exibe e aplica propostas de ações do assistente de forma otimista", async () => {
-    const provider = vi.fn().mockResolvedValue(
+    const provider = jest.fn().mockResolvedValue(
       Response.json({
         content: "Confira as duas sugestões.",
         proposals: [
@@ -309,7 +309,7 @@ describe("F11 — Chat IA (/chat)", () => {
         ],
       })
     );
-    vi.stubGlobal("fetch", provider);
+    stubGlobal("fetch", provider);
     renderChatWithProvider();
 
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
@@ -331,7 +331,7 @@ describe("F11 — Chat IA (/chat)", () => {
   });
 
   it("permite fechar o painel de conversas, limpar busca, apagar conversa e anexar link", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ content: "Link recebido!", actions: [] })));
+    stubGlobal("fetch", jest.fn().mockResolvedValue(Response.json({ content: "Link recebido!", actions: [] })));
     renderChatWithProvider();
 
     const searchInput = screen.getByLabelText("Pesquisar conversas");

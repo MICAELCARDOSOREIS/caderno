@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import type { LibraryItem } from "@/shared/types/domain";
 import { LibraryReader } from "../LibraryReader";
 
-const updateLibraryItem = vi.fn();
+const mockUpdateLibraryItem = jest.fn();
 
-const sampleItem: LibraryItem = {
+const mockSampleItem: LibraryItem = {
   id: "doc-1",
   type: "Documento",
   title: "Apresentação",
@@ -14,20 +14,20 @@ const sampleItem: LibraryItem = {
   content: "## Tópicos\n\nTexto inicial",
 };
 
-vi.mock("@/shared/lib/caderno-store", () => ({
+jest.mock("@/shared/lib/caderno-store", () => ({
   useCaderno: () => ({
-    state: { library: [sampleItem] },
-    updateLibraryItem,
+    state: { library: [mockSampleItem] },
+    updateLibraryItem: mockUpdateLibraryItem,
   }),
 }));
 
 describe("LibraryReader — Editor completo com IA", () => {
   beforeEach(() => {
-    updateLibraryItem.mockReset();
+    mockUpdateLibraryItem.mockReset();
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
   });
 
   it("edita título e conteúdo, aplica formatação Markdown, desfaz e salva", async () => {
@@ -50,7 +50,7 @@ describe("LibraryReader — Editor completo com IA", () => {
     expect(editor).toHaveValue("## Tópicos\n\nTexto inicial");
 
     fireEvent.click(screen.getByRole("button", { name: "Salvar documento" }));
-    expect(updateLibraryItem).toHaveBeenCalledWith(
+    expect(mockUpdateLibraryItem).toHaveBeenCalledWith(
       "doc-1",
       expect.objectContaining({
         title: "Apresentação 2026",
@@ -64,9 +64,9 @@ describe("LibraryReader — Editor completo com IA", () => {
   });
 
   it("consulta o Assistente IA e insere a sugestão no editor", async () => {
-    vi.stubGlobal(
+    stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue({
+      jest.fn().mockResolvedValue({
         ok: true,
         json: async () => ({ content: "## Novos tópicos\n\n- IA aplicada" }),
       }),
@@ -117,7 +117,7 @@ describe("LibraryReader — Editor completo com IA", () => {
       target: { value: "Revisar ponto 2 amanhã" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Fixar post-it" }));
-    expect(updateLibraryItem).toHaveBeenCalledWith(
+    expect(mockUpdateLibraryItem).toHaveBeenCalledWith(
       "doc-1",
       expect.objectContaining({
         stickyNotes: expect.arrayContaining([

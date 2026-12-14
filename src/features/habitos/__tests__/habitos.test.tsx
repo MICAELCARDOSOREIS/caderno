@@ -1,12 +1,11 @@
 import { act, render, screen, fireEvent } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { HabitosView, calculateHabitsProgress } from "@/features/habitos";
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/habitos",
   useRouter: () => ({
-    push: vi.fn(),
+    push: jest.fn(),
   }),
 }));
 
@@ -24,18 +23,18 @@ describe("Feature F6 — Hábitos", () => {
   });
 
   it("mantém o histórico ao virar o dia em São Paulo", () => {
-    vi.useFakeTimers();
+    jest.useFakeTimers();
     try {
-      vi.setSystemTime(new Date("2026-12-12T02:59:50Z"));
+      jest.setSystemTime(new Date("2026-12-12T02:59:50Z"));
       renderHabitos();
       fireEvent.click(screen.getByRole("button", { name: "Marcar como concluído" }));
-      act(() => { vi.advanceTimersByTime(30000); });
+      act(() => { jest.advanceTimersByTime(30000); });
       const checkbox = screen.getByRole("checkbox", { name: "Marcar Leitura 20 min como concluído" });
       expect(checkbox).toHaveAttribute("aria-checked", "false");
       fireEvent.click(checkbox);
       expect(screen.getByText("Sequência de 2 dias")).toBeInTheDocument();
     } finally {
-      vi.useRealTimers();
+      jest.useRealTimers();
     }
   });
 

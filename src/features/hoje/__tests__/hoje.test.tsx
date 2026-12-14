@@ -1,20 +1,19 @@
 import React from "react";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import { describe, it, expect, beforeEach, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { HojeView } from "@/features/hoje";
 
-vi.mock("@/shared/lib/date", async (original) => ({
-  ...await original<typeof import("@/shared/lib/date")>(),
+jest.mock("@/shared/lib/date", () => ({
+  ...jest.requireActual<typeof import("@/shared/lib/date")>("@/shared/lib/date"),
   getTodayISO: () => "2026-12-11",
 }));
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/hoje",
   useRouter: () => ({
-    push: vi.fn(),
-    replace: vi.fn(),
-    prefetch: vi.fn(),
+    push: jest.fn(),
+    replace: jest.fn(),
+    prefetch: jest.fn(),
   }),
 }));
 

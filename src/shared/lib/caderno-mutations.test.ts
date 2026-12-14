@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { INITIAL_CADERNO_STATE } from "./seed";
 import {
   movePendingTasksToTomorrowInState,

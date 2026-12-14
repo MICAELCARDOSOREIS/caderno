@@ -15,7 +15,7 @@ O **Caderno.** reúne em um único espaço:
 - **Framework:** Next.js (App Router)
 - **Linguagem:** TypeScript (`strict: true`)
 - **UI:** React + Tailwind CSS
-- **Testes:** Vitest + React Testing Library
+- **Testes:** Jest + React Testing Library
 
 ## Documentação e Planejamento
 

@@ -1,12 +1,12 @@
-// @vitest-environment node
+/** @jest-environment node */
 import { NextRequest } from "next/server";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { stubEnv, unstubAllEnvs } from "@/shared/lib/test-stubs";
 import { POST, GET, DELETE } from "@/app/api/session/route";
 import { POST as recovery } from "@/app/api/recovery/route";
 import { PUT } from "@/app/api/data/route";
 
-vi.stubEnv("CADERNO_DB_PATH", ":memory:");
-afterAll(() => { vi.unstubAllEnvs(); });
+stubEnv("CADERNO_DB_PATH", ":memory:");
+afterAll(() => { unstubAllEnvs(); });
 
 function request(method: string, body?: unknown, cookie = "") {
   return new NextRequest("https://example.com/api/" + (method === "PUT" ? "data" : "session"), {

@@ -1,21 +1,20 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 import { CadernoProvider, useCaderno } from "@/shared/lib/caderno-store";
 import { ConfiguracoesView } from "@/features/configuracoes";
 import { AppShell } from "../AppShell";
 
-const push = vi.fn();
+const mockPush = jest.fn();
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/hoje",
-  useRouter: () => ({ push, replace: vi.fn() }),
+  useRouter: () => ({ push: mockPush, replace: jest.fn() }),
 }));
 
 describe("Shell — Busca rápida (Ctrl+K) e Lembretes", () => {
   beforeEach(() => {
-    push.mockReset();
+    mockPush.mockReset();
     window.localStorage.clear();
   });
 
@@ -34,7 +33,7 @@ describe("Shell — Busca rápida (Ctrl+K) e Lembretes", () => {
 
     fireEvent.change(searchInput, { target: { value: "Reunião de produto" } });
     fireEvent.click(screen.getByRole("option", { name: /Reunião de produto/ }));
-    expect(push).toHaveBeenCalledWith("/agenda");
+    expect(mockPush).toHaveBeenCalledWith("/agenda");
   });
 
   it("alterna lembretes na página de Configurações e exibe link no rodapé", () => {

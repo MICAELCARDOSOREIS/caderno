@@ -1,4 +1,3 @@
-import { expect, it } from "vitest";
 import { parseMindMap } from "./MindMapDiagram";
 
 it("preserva os dois sentidos sem inverter a implementação", () => {

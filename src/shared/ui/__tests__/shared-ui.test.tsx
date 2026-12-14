@@ -1,5 +1,4 @@
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
 import { Badge, Button, Checkbox, Modal } from "@/shared/ui";
 
 describe("shared/ui primitivos", () => {
@@ -9,14 +8,14 @@ describe("shared/ui primitivos", () => {
   });
 
   it("dispara onClick no Button", () => {
-    const onClick = vi.fn();
+    const onClick = jest.fn();
     render(<Button onClick={onClick}>Iniciar foco</Button>);
     fireEvent.click(screen.getByRole("button", { name: "Iniciar foco" }));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
   it("alterna Checkbox acessível", () => {
-    const onChange = vi.fn();
+    const onChange = jest.fn();
     render(
       <Checkbox
         checked={false}

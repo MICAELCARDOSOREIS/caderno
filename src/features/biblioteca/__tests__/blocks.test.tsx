@@ -1,5 +1,4 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
 import { blocksOf } from "../Organize";
 import { WordEditor } from "../WordEditor";
 
@@ -8,7 +7,7 @@ it("mantém trechos de código com linhas vazias no mesmo bloco", () => {
 });
 
 it("acrescenta linhas e colunas e mantém o conteúdo ao salvar Markdown", () => {
-  const change = vi.fn();
+  const change = jest.fn();
   render(<WordEditor markdown={"| Nome |\n| --- |\n| Caderno |"} onChangeMarkdown={change} paperLight zoom={100} />);
   fireEvent.click(screen.getByText("Caderno"));
   fireEvent.click(screen.getByText("Adicionar linha"));

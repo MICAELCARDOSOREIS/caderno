@@ -1,6 +1,6 @@
-// @vitest-environment node
+/** @jest-environment node */
 import { NextRequest } from "next/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { POST } from "@/app/api/chat/route";
 import { POST as DISCOVER_MODELS } from "@/app/api/ai-config/discover/route";
 import { db, getSession, snapshot } from "@/shared/server/session";
@@ -8,12 +8,14 @@ import { getAiConfig, saveAiConfig } from "@/shared/server/ai-config";
 import { isSafePublicUrl } from "@/shared/server/fetch-link-preview";
 import { generateAssistantReply } from "../generateAssistantReply";
 
-vi.mock("node:dns/promises", () => ({
-  lookup: vi.fn().mockResolvedValue([{ address: "93.184.216.34", family: 4 }]),
+jest.mock("node:dns/promises", () => ({
+  lookup: jest.fn().mockResolvedValue([{ address: "93.184.216.34", family: 4 }]),
 }));
 
-vi.mock("@/shared/server/session", async original => ({
-  ...await original<typeof import("@/shared/server/session")>(), getSession: vi.fn(), snapshot: vi.fn(),
+jest.mock("@/shared/server/session", () => ({
+  ...jest.requireActual<typeof import("@/shared/server/session")>("@/shared/server/session"),
+  getSession: jest.fn(),
+  snapshot: jest.fn(),
 }));
 
 function request(role = "user", content = "Agendar reunião às 14h30") {
@@ -25,20 +27,20 @@ function request(role = "user", content = "Agendar reunião às 14h30") {
 }
 
 describe("F11 — integração do Chat", () => {
-  const provider = vi.fn();
+  const provider = jest.fn();
 
   beforeEach(() => {
     provider.mockReset();
-    vi.stubEnv("CADERNO_DB_PATH", ":memory:");
-    vi.stubEnv("NVIDIA_MODEL", "");
-    vi.stubGlobal("fetch", provider);
-    vi.stubEnv("NVIDIA_API_KEY", "teste");
-    vi.mocked(getSession).mockReturnValue({ id: "1", name: "Teste", email: "a@example.com" });
+    stubEnv("CADERNO_DB_PATH", ":memory:");
+    stubEnv("NVIDIA_MODEL", "");
+    stubGlobal("fetch", provider);
+    stubEnv("NVIDIA_API_KEY", "teste");
+    jest.mocked(getSession).mockReturnValue({ id: "1", name: "Teste", email: "a@example.com" });
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
+    unstubAllGlobals();
+    unstubAllEnvs();
   });
 
   it.each([
@@ -53,7 +55,7 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("exige sessão antes de consultar o provedor", async () => {
-    vi.mocked(getSession).mockReturnValue(null);
+    jest.mocked(getSession).mockReturnValue(null);
     expect((await POST(request())).status).toBe(401);
     expect(provider).not.toHaveBeenCalled();
   });
@@ -64,7 +66,7 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("indica modo local sem chave", async () => {
-    vi.stubEnv("NVIDIA_API_KEY", "");
+    stubEnv("NVIDIA_API_KEY", "");
     expect(await (await POST(request())).json()).toEqual({ local: true });
     expect(provider).not.toHaveBeenCalled();
   });
@@ -91,7 +93,7 @@ describe("F11 — integração do Chat", () => {
 
   it("envia apenas o documento escolhido e limita o texto, sem divulgar outros registros", async () => {
     const item = { id: "a", type: "Documento" as const, title: "Apostila", subtitle: "", addedLabel: "", content: "x".repeat(6000) + "EXCEDENTE" };
-    vi.mocked(snapshot).mockReturnValue({ revision: 1, state: {
+    jest.mocked(snapshot).mockReturnValue({ revision: 1, state: {
       user: { name: "Teste", email: "a@example.com", authenticated: true },
       tasks: [{ id: "1", title: "Reunião futura", category: "work", date: "2099-01-01", time: "08:00", completed: false, subtitle: "" }],
       focus: { priorityTitle: "", priorityDescription: "", durationMinutes: 25 },
@@ -114,7 +116,7 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("aceita modelo configurado e resposta JSON em bloco Markdown", async () => {
-    vi.stubEnv("NVIDIA_MODEL", "vendor/model");
+    stubEnv("NVIDIA_MODEL", "vendor/model");
     const content = '```json\n{"content":"Olá","suggestedTask":null}\n```';
     provider.mockResolvedValue(Response.json({ choices: [{ message: { content } }] }));
     expect(await (await POST(request())).json()).toMatchObject({ content: "Olá" });
@@ -317,7 +319,7 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("retorna o guia curado de IA diretamente sem consultar o provedor externo", async () => {
-    vi.stubEnv("NVIDIA_API_KEY", "");
+    stubEnv("NVIDIA_API_KEY", "");
     const res = await POST(request("user", "O que é inteligência artificial?"));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -383,7 +385,7 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("devolve resumos da Crossref formatados mesmo quando o chat está em modo local ou sem chave", async () => {
-    vi.stubEnv("NVIDIA_API_KEY", "");
+    stubEnv("NVIDIA_API_KEY", "");
     provider.mockResolvedValueOnce(
       Response.json({
         message: {

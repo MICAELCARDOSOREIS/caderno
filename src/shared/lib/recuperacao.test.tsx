@@ -1,12 +1,11 @@
 import React from "react";
 import { act, fireEvent, renderHook, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
 import { CadernoProvider, useCaderno } from "./caderno-store";
 import { FocusClock, useFocusTimer } from "./focus-clock";
 
 afterEach(() => {
   sessionStorage.clear();
-  vi.useRealTimers();
+  jest.useRealTimers();
 });
 
 it("desfaz exclusões em sequência sem sobrescrever uma edição posterior", () => {
@@ -30,20 +29,20 @@ it("desfaz exclusões em sequência sem sobrescrever uma edição posterior", ()
 });
 
 it("retoma pelo prazo da conta certa e preserva o término", () => {
-  vi.useFakeTimers();
+  jest.useFakeTimers();
   const mount = (account: string) => renderHook(useFocusTimer, {
     wrapper: ({ children }) => <FocusClock minutes={1} account={account}>{children}</FocusClock>,
   });
   const first = mount("a");
   act(() => first.result.current.start());
   first.unmount();
-  vi.advanceTimersByTime(12000);
+  jest.advanceTimersByTime(12000);
   const other = mount("b");
   expect(other.result.current.status).toBe("idle");
   other.unmount();
   const back = mount("a");
   expect(back.result.current.secondsLeft).toBe(48);
-  act(() => vi.advanceTimersByTime(48000));
+  act(() => jest.advanceTimersByTime(48000));
   back.unmount();
   expect(mount("a").result.current.status).toBe("completed");
 });

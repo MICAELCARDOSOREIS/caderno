@@ -1,16 +1,16 @@
 import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { ConfiguracoesView } from "../ConfiguracoesView";
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/configuracoes",
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
 describe("ConfiguracoesView", () => {
-  const fetchMock = vi.fn();
+  const fetchMock = jest.fn();
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -23,11 +23,11 @@ describe("ConfiguracoesView", () => {
         apiKeyPreview: "••••9999",
       }),
     );
-    vi.stubGlobal("fetch", fetchMock);
+    stubGlobal("fetch", fetchMock);
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
   });
 
   it("alinha o índice de navegação à ordem das seções e não duplica instruções de instalação", async () => {

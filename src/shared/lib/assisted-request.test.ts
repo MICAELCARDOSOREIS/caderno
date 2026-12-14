@@ -1,14 +1,14 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { assistedRequest } from "./assisted-request";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => unstubAllGlobals());
 
 it.each([true,false])("só troca o provedor com autorização explícita (%s)", async allowed => {
-  const fetcher = vi.fn()
+  const fetcher = jest.fn()
     .mockResolvedValueOnce(new Response(null,{status:503, headers:{"X-Caderno-Direct":"available"}}))
     .mockResolvedValueOnce(Response.json({content:"OK"}));
-  vi.stubGlobal("fetch",fetcher);
-  vi.stubGlobal("confirm",() => allowed);
+  stubGlobal("fetch",fetcher);
+  stubGlobal("confirm",() => allowed);
   const response = await assistedRequest({method:"POST",headers:{"X-Caderno-Model":"custom:abc"},body:"[]"},"os títulos");
   expect(response.status).toBe(allowed ? 200 : 503);
   expect(fetcher).toHaveBeenCalledTimes(allowed ? 2 : 1);

@@ -36,7 +36,7 @@ Adotar **Next.js (App Router) + TypeScript (`strict: true`) + React + Tailwind C
 
 - **Positivas:** roteamento limpo com Route Groups `(marketing)`, `(auth)` e `(app)`; tipagem estrita ponta a ponta; base pronta para futura persistência server-side.
 - **Negativas / Trade-offs:** componentes que usam `localStorage`, timers ou eventos de navegador precisam declarar `'use client'` explicitamente.
-- **Verificação / Testes exigidos:** `npm run typecheck`, `npm run lint`, `npm run build` e testes de componentes com Vitest + Testing Library.
+- **Verificação / Testes exigidos:** `npm run typecheck`, `npm run lint`, `npm run build` e testes de componentes com Jest + Testing Library.
 
 ## Related
 

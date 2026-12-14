@@ -1,11 +1,10 @@
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { MetasView } from "../components/MetasView";
 
-vi.mock("next/navigation", () => ({
+jest.mock("next/navigation", () => ({
   usePathname: () => "/metas",
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: jest.fn() }),
 }));
 
 function renderMetas() {

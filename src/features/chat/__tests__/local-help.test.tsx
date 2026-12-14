@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { LocalHelp } from "../LocalHelp";
 
 function send(question: string) {
@@ -8,16 +8,16 @@ function send(question: string) {
   fireEvent.keyDown(input, { key: "Enter" });
 }
 function finish() {
-  act(() => vi.advanceTimersByTime(3000));
+  act(() => jest.advanceTimersByTime(3000));
 }
 describe("Conversa de suporte local", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.stubGlobal("fetch", vi.fn());
+    jest.useFakeTimers();
+    stubGlobal("fetch", jest.fn());
   });
   afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
+    jest.useRealTimers();
+    unstubAllGlobals();
   });
   it("responde na ordem, considera o assunto anterior e cancela perguntas", () => {
     render(<LocalHelp />);

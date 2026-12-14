@@ -26,7 +26,7 @@ Este plano organiza a construção do **Caderno.** em **fatias verticais (featur
 ## Detalhamento e Critérios de Aceite por Feature
 
 ### F0 — Fundação, Design System & Shell do App
-- Inicializar Next.js (App Router) + TypeScript (`strict: true`) + Tailwind CSS + Vitest + Testing Library.
+- Inicializar Next.js (App Router) + TypeScript (`strict: true`) + Tailwind CSS + Jest + Testing Library.
 - Configurar fontes e tokens CSS do `docs/design-system.md` (modo claro, modo escuro e 6 papéis semânticos).
 - Criar primitivos em `src/shared/ui/` (`Button`, `Card`, `Badge`, `Modal`, `Checkbox`, `Input`, `EmptyState`).
 - Implementar `AppShell` (`Sidebar` fixa + `Topbar` com breadcrumb dinâmico + botão contextual) e store/repositório base com seed inicial.

@@ -1,5 +1,4 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 import { grade, Reviews, SaveCards } from "../Reviews";

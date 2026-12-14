@@ -1,4 +1,3 @@
-import { describe, it, expect } from "vitest";
 import { matches, catalog, duplicate } from "../library";
 import { excerpts } from "../Study";
 const doc = {
