@@ -1,5 +1,6 @@
 "use client";
 
+import { FiguraChat } from "./FiguraChat";
 import React, { useState } from "react";
 import styles from "./chat.module.css";
 import Link from "next/link";
@@ -8,6 +9,7 @@ import { Badge, Button } from "@/shared/ui";
 import { getCategoryLabel } from "@/shared/lib/caderno-store";
 import { getActionMeta, type ActionRole } from "@/shared/lib/assistant-actions";
 import type { ChatConversation, ChatMessage } from "@/shared/types/domain";
+import type { StickerStyle } from "@/shared/types/diary";
 import { FormattedMessageContent } from "./FormattedMessageContent";
 
 function ActionIcon({ type }: { type: string }) {
@@ -48,6 +50,7 @@ interface ChatMessageListProps {
   onReusePrompt?: (prompt: string) => void;
   onCreateSlides?: (content: string) => void;
   onCreateDocument?: (content: string) => void;
+  onCreateVariation?: (label: string, style: StickerStyle) => void;
 }
 
 const QUICK_PROMPTS = [
@@ -68,6 +71,7 @@ export function ChatMessageList({
   onReusePrompt,
   onCreateSlides,
   onCreateDocument,
+  onCreateVariation,
 }: ChatMessageListProps) {
   const log = React.useRef<HTMLDivElement>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -171,6 +175,9 @@ export function ChatMessageList({
                   </div>
                 )}
                 <FormattedMessageContent content={message.content} />
+                {!isUser && message.art !== undefined && (
+                  <FiguraChat art={message.art} onCreateVariation={onCreateVariation} />
+                )}
 
                 {message.suggestedTask ? (
                   <div className="mt-3 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-3.5">
@@ -478,7 +485,7 @@ export function ChatMessageList({
                     <span>Reutilizar</span>
                   </button>
                 )}
-                {!isUser && (
+                {!isUser && message.art === undefined && (
                   <>
                     <button
                       type="button"

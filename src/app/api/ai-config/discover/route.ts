@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { getSession, validMutation } from "@/shared/server/session";
 import { consumeRateLimit, tooManyRequestsResponse } from "@/shared/server/rate-limit";
@@ -23,7 +24,7 @@ function toModelsUrl(chatEndpoint: string): string {
   return url.toString();
 }
 
-function parseDiscoveredModels(payload: unknown): CustomAiModel[] {
+function parseDiscoveredModels(payload: unknown, agyOnly: boolean): CustomAiModel[] {
   if (!payload || typeof payload !== "object") return [];
   const obj = payload as { data?: unknown; models?: unknown };
   const rawList = Array.isArray(obj.data)
@@ -42,15 +43,15 @@ function parseDiscoveredModels(payload: unknown): CustomAiModel[] {
       : typeof entry.name === "string"
         ? entry.name.trim()
         : "";
-    if (!modelId || seen.has(modelId)) continue;
+    if (!modelId || seen.has(modelId) || (agyOnly && !modelId.startsWith("agy/"))) continue;
     seen.add(modelId);
     const shortName = modelId.split("/").pop() || modelId;
     result.push({
-      id: `auto-${Buffer.from(modelId).toString("hex").slice(0, 16)}`,
+      id: `auto-${createHash("sha256").update(modelId).digest("hex").slice(0, 16)}`,
       label: shortName.slice(0, 80),
       modelId: modelId.slice(0, 160),
     });
-    if (result.length >= 12) break;
+    if (!agyOnly && result.length >= 12) break;
   }
   return result;
 }
@@ -100,13 +101,21 @@ export async function POST(request: NextRequest) {
     }
 
     const payload = await response.json();
-    const discovered = parseDiscoveredModels(payload);
+    const agyOnly = /^\/api\/v1\/vscode\//i.test(safeEndpoint.pathname);
+    const discovered = parseDiscoveredModels(payload, agyOnly);
+    if (agyOnly) {
+      const priority = (model: CustomAiModel) =>
+        model.modelId === "agy/gemini-4-hydrogen-medium" ? 0
+          : /^agy\/gemini-4-(hydrogen|neon|carbon)-(low|medium|high|xhigh)$/.test(model.modelId) ? 1
+          : 2;
+      discovered.sort((a, b) => priority(a) - priority(b));
+    }
     if (!discovered.length) {
       return Response.json({ error: "Nenhum modelo retornado pelo endpoint." }, { status: 404 });
     }
 
     const existingIds = new Set(current.models.map((m) => m.modelId));
-    const merged = [
+    const merged = agyOnly ? discovered.slice(0, 12) : [
       ...current.models,
       ...discovered.filter((m) => !existingIds.has(m.modelId)),
     ].slice(0, 12);
@@ -117,7 +126,7 @@ export async function POST(request: NextRequest) {
       models: merged,
     });
 
-    return Response.json({ ...saved, discoveredCount: discovered.length });
+    return Response.json({ ...saved, discoveredCount: agyOnly ? merged.length : discovered.length });
   } catch {
     return Response.json(
       { error: "Não foi possível conectar ao endpoint para buscar modelos." },

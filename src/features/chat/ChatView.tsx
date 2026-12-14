@@ -8,10 +8,12 @@ import { useCaderno } from "@/shared/lib/caderno-store";
 import { getActionMeta } from "@/shared/lib/assistant-actions";
 import { getTodayISO } from "@/shared/lib/date";
 import type { ChatMessage } from "@/shared/types/domain";
+import type { StickerStyle } from "@/shared/types/diary";
 import { chatLimit, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
 import styles from "./chat.module.css";
 import { ProjectContext, Listen } from "./Context";
 import { Dictation } from "./Dictation";
+import { isFigureRequest, variationCommandFor } from "./figureIntent";
 import { ChatMessageList } from "./ChatMessageList";
 import { ConversationSidebar } from "./ConversationSidebar";
 import { Memory } from "./Memory";
@@ -27,6 +29,9 @@ import {
 import { downloadConversationPdf } from "@/shared/lib/pdf-generator";
 
 const SLASH_COMMANDS = [
+  { cmd: "/figura", label: "Figurinha retrô (die-cut)", template: "/figura " },
+  { cmd: "/selo", label: "Selo picotado retrô", template: "/selo " },
+  { cmd: "/poster", label: "Pôster retrô para o diário", template: "/poster " },
   { cmd: "/mapa", label: "Mapa mental", template: "Crie um mapa mental mostrando as relações entre os conceitos de " },
   { cmd: "/semana", label: "Organizar estudos", template: "Organize minha semana de estudos nos horários livres. Proponha tarefas com datas e horários para eu aprovar. Matérias e disponibilidade: " },
   { cmd: "/ritmo", label: "Analisar hábitos", template: "Analise os registros dos últimos sete dias por hábito. Considere a frequência de cada um e sugira um ajuste realista." },
@@ -240,7 +245,8 @@ export function ChatView() {
     setLinkOpen(false);
   };
 
-  const sendMessageText = async (rawText: string) => {
+  const sendMessageText = async (rawText: string, styleOverride?: StickerStyle) => {
+    const figure = !research?.trim() && (Boolean(styleOverride) || isFigureRequest(rawText));
     const attachmentBlock = attachments.map((a) => a.content).join("\n");
     const combined = [rawText.trim(), attachmentBlock].filter(Boolean).join("\n\n");
     const content = combined.slice(0, 2000);
@@ -250,7 +256,16 @@ export function ChatView() {
       return;
     }
 
-    if (remoteModel === "nvidia-direct" && !confirm("Enviar à NVIDIA a mensagem, os anexos incluídos, até seis mensagens anteriores e o contexto selecionado?")) return;
+    if (
+      remoteModel === "nvidia-direct" &&
+      !confirm(
+        figure
+          ? "Enviar à NVIDIA o pedido desta figurinha retrô?"
+          : "Enviar à NVIDIA a mensagem, os anexos incluídos, até seis mensagens anteriores e o contexto selecionado?",
+      )
+    ) {
+      return;
+    }
     setDocumentId("");
     setResearch(null); setContext("");
     setFuture(false);
@@ -278,18 +293,28 @@ export function ChatView() {
     }));
     let failure = "Não foi possível conectar à IA. Confira a conexão e tente novamente.";
     try {
+      const requestBody = figure
+        ? [{ role: "user", content }]
+        : memory || context || research?.trim()
+          ? {
+              ...(research?.trim() ? { research: research.trim() } : {}),
+              ...(context ? { context } : {}),
+              memory,
+              messages: [...history, { role: "user", content }],
+            }
+          : [...history, { role: "user", content }];
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Caderno-Model": remoteModel,
-          ...(includeDay ? { "X-Caderno-Context": future ? "agenda" : "today" } : {}),
-          ...(selected ? { "X-Caderno-Document": encodeURIComponent(selected.id) } : {}),
+          ...(figure ? { "X-Caderno-Figura": "1" } : {}),
+          ...(figure && styleOverride ? { "X-Caderno-Figura-Estilo": styleOverride } : {}),
+          ...(!figure && includeDay ? { "X-Caderno-Context": future ? "agenda" : "today" } : {}),
+          ...(!figure && selected ? { "X-Caderno-Document": encodeURIComponent(selected.id) } : {}),
         },
-        body: JSON.stringify(memory || context || research?.trim()
-          ? { ...(research?.trim() ? {research:research.trim()} : {}), ...(context ? {context} : {}), memory, messages: [...history, { role:"user", content }] }
-          : [...history, { role: "user", content }]),
-        signal: AbortSignal.timeout(50000),
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(figure ? 58000 : 50000),
       });
       if (response.status === 429) {
         setWait(Number(response.headers.get("Retry-After")) || 60);
@@ -304,6 +329,12 @@ export function ChatView() {
       if (!response.ok) {
         if (response.status === 401) failure = "Sua sessão expirou. Entre novamente para continuar.";
         else if (response.status === 400) failure = "Confira o modelo e o documento selecionados antes de reenviar.";
+        else if (response.status === 413 && response.headers.get("X-Caderno-Error") === "quota") {
+          failure = "Limite de armazenamento de figurinhas atingido (50 MB). Remova algumas figurinhas antigas no Diário para criar novas.";
+        }
+        else if (response.status === 422 && response.headers.get("X-Caderno-Error") === "filtered") {
+          failure = "O provedor de imagem filtrou essa descrição. Reformule o pedido da figurinha e tente novamente.";
+        }
         else if (response.status === 503) {
           failure = response.headers.get("X-Caderno-Error") === "targets-skipped"
             ? "O provedor pulou todos os destinos do modelo (503). Confira a disponibilidade no provedor."
@@ -317,14 +348,26 @@ export function ChatView() {
       }
       const data = await response.json();
       if (typeof data.remaining === "number") setRemaining(data.remaining);
-      if (data.local) {
+      if (data.local && figure && data.figureNeedsConfig) {
+        addChatMessage(targetId, {
+          sender: "assistant",
+          timestamp: formatNowTime(),
+          content: data.directAvailable
+            ? "Seu provedor personalizado não tem endpoint de imagem configurado. Configure o endpoint de imagem em Configurações ou escolha **NVIDIA direta** no seletor acima para gerar figurinhas retrô."
+            : "Configure um endpoint de imagem em Configurações → Modelos de IA para gerar figurinhas retrô personalizadas.",
+        });
+      } else if (data.local && figure) {
+        const art = /gato|café/i.test(content) ? 2 : /polvo|livro/i.test(content) ? 1 : /noite|lua|montanha/i.test(content) ? 3 : 0;
+        addChatMessage(targetId, {sender:"assistant",timestamp:formatNowTime(),art,
+          content:"Sem provedor de imagem configurado, escolhi uma figurinha da coleção retrô. Configure a chave NVIDIA ou um endpoint de imagem em Configurações para gerar novas figurinhas."});
+      } else if (data.local) {
         addChatMessage(targetId, {
           sender: "assistant", timestamp: formatNowTime(),
           content: "IA indisponível. Confira o provedor em Configurações. Para dúvidas sobre o Caderno, abra Ajuda local no seletor de modelos.",
         });
       } else {
         addChatMessage(targetId, {
-          sender: "assistant", content: data.content,
+          sender: "assistant", content: data.content, art:data.art,
           suggestedTask: data.suggestedTask,
           proposals: data.proposals,
           timestamp: formatNowTime(),
@@ -564,6 +607,9 @@ export function ChatView() {
                   ? rawTitle
                   : "Documento";
               setDocPreview({ title, content });
+            }}
+            onCreateVariation={(label, style) => {
+              void sendMessageText(variationCommandFor(label, style), style);
             }}
           />
 

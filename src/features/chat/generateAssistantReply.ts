@@ -64,6 +64,14 @@ const guides = {
     route: "/habitos",
     label: "Hábitos",
   },
+  diario: {
+    match: /diario|adesivo|figurinha|sticker|\/figura|\/selo|\/poster|folha/,
+    answer:
+      "Em Diário, você pode manter o diário principal e criar outros volumes na estante. Escreva por data, adicione várias folhas e cole figurinhas da coleção ou geradas no Chat IA com /figura (die-cut), /selo (picotado) ou /poster (retrô), todas no estilo risograph com fundo transparente e download em PNG. Os textos do Diário não entram no contexto da IA.",
+    fix: "Confira o volume selecionado na estante e a data escolhida no caderno. Se excluiu uma folha ou diário por engano, use Desfazer no aviso ou recupere uma versão em Configurações.",
+    route: "/diario",
+    label: "Diário",
+  },
   foco: {
     match: /foco|cronometro|pomodoro/,
     answer:
@@ -146,7 +154,7 @@ export function supportReply(prompt: string, previous?: Reply): Reply {
     )
   )
     return {
-      text: "Olá! Sou a Ajuda local do Caderno. Posso explicar como usar qualquer tela (Agenda, Foco, Hábitos, Ideias, Metas, Biblioteca, Espaços ou Conta) e ajudar a resolver erros. Sobre o que você quer saber?",
+      text: "Olá! Sou a Ajuda local do Caderno. Posso explicar como usar qualquer tela (Agenda, Foco, Hábitos, Ideias, Diário, Metas, Biblioteca, Espaços ou Conta) e ajudar a resolver erros. Sobre o que você quer saber?",
     };
   const issue =
     /nao (?:deu|funcion|consigo|aparece|abre|encontrei|salv)|ainda nao|erro|falha|travou|problema|sumiu|nao resolveu|indisponivel/.test(
@@ -168,7 +176,7 @@ export function supportReply(prompt: string, previous?: Reply): Reply {
       )
     )
       return {
-        text: "O Caderno organiza seu dia em um só lugar: use Hoje para ver tarefas, foco e hábitos; Agenda para planejar horários e recorrências; Foco para sessões com cronômetro; Hábitos e Metas para acompanhar rotina e progresso; Ideias e Biblioteca para notas, PDFs e materiais; e Espaços para agrupar tudo por projeto. Para conversar com IA, troque “Ajuda local” por um modelo no seletor acima.",
+        text: "O Caderno organiza seu dia em um só lugar: use Hoje para ver tarefas, foco e hábitos; Agenda para planejar horários e recorrências; Foco para sessões com cronômetro; Hábitos e Metas para acompanhar rotina e progresso; Ideias, Diário e Biblioteca para notas, memórias pessoais, PDFs e materiais; e Espaços para agrupar tudo por projeto. Para conversar com IA, troque “Ajuda local” por um modelo no seletor acima.",
         route: "/hoje",
         label: "Hoje",
       };

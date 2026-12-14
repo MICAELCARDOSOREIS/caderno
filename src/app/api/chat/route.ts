@@ -14,6 +14,20 @@ import {
   rateLimitHeaders,
   type RateLimitResult,
 } from "@/shared/server/rate-limit";
+import {
+  NVIDIA_FLUX_DEV_URL,
+  NVIDIA_FLUX_SCHNELL_URL,
+  StickerProviderError,
+  buildStickerPrompt,
+  detectImageProtocol,
+  generateStickerImageBuffer,
+  parseStickerRequest,
+  parseStickerStyle,
+  processStickerImage,
+  refineStickerSubjectWithLlm,
+  type StickerGenerationTarget,
+} from "@/shared/server/stickers";
+import { StickerQuotaError, saveUserSticker } from "@/shared/server/stickers-store";
 
 function instructions(context: string, linksSummary = "") {
   const now = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date());
@@ -148,14 +162,17 @@ export async function POST(request: NextRequest) {
   if (typeof query !== "string" || query.length > 160 || (query && (library || query.trim().length < 3)))
     return new Response(null,{status:400});
   const question = messages.at(-1).content.trim();
-  const study = !library && !/mapa[s]? menta(l|is)|crie uma tarefa|agend(e|ar)|gere um (pdf|documento)/i.test(question);
+  const figure = !library && !query && request.headers.get("x-caderno-figura") === "1";
+  const study = !library && !figure && !/mapa[s]? menta(l|is)|crie uma tarefa|agend(e|ar)|gere um (pdf|documento)/i.test(question);
   const generalAI = /^(?:me explique |explique |o que (?:é|e) |o que significa |como funciona )?(?:a )?(?:ia|inteligência artificial)(?: \(ia\))?[?!. ]*$/i.test(question);
   if (study && generalAI && !query && !project && !memory && !request.headers.has("x-caderno-document") && !request.headers.has("x-caderno-context"))
     return Response.json({content:aiGuide});
   const requested = request.headers.get("x-caderno-model") ?? "default";
   const direct = requested === "nvidia-direct";
   const choice = direct ? "default" : requested;
-  const userAi = direct ? { apiKey:"", apiBaseUrl:"", models:[] } : getAiCredentials(user.id);
+  const userAi = direct
+    ? { apiKey: "", apiBaseUrl: "", models: [], imageApiUrl: "", imageModel: "" }
+    : getAiCredentials(user.id);
   const customModel = choice.startsWith("custom:")
     ? userAi.models.find((m) => m.id === choice.slice(7))
     : undefined;
@@ -171,6 +188,176 @@ export async function POST(request: NextRequest) {
   const localEndpoint = isLoopbackUrl(endpoint) !== null;
   const key = userAi.apiKey || (localEndpoint || userAi.apiBaseUrl ? "" : process.env.NVIDIA_API_KEY?.trim());
   const unavailable = (!key && !localEndpoint) || choice === "local";
+
+  if (figure) {
+    let stickerTarget: StickerGenerationTarget | null = null;
+    let usingSharedStickerKey = false;
+
+    if (choice === "local") {
+      return Response.json({ local: true });
+    }
+
+    if (userAi.imageApiUrl) {
+      const safeImageUrl = await validateAiEndpoint(userAi.imageApiUrl);
+      if (!safeImageUrl) return new Response(null, { status: 400 });
+      const localImg = isLoopbackUrl(safeImageUrl.toString()) !== null;
+      const imgKey = userAi.apiKey || "";
+      if (!imgKey && !localImg) {
+        return Response.json({
+          local: true,
+          figureNeedsConfig: true,
+          directAvailable: Boolean(process.env.NVIDIA_API_KEY?.trim()),
+        });
+      }
+      stickerTarget = {
+        endpoint: safeImageUrl.toString(),
+        apiKey: imgKey,
+        model: userAi.imageModel || undefined,
+        protocol: detectImageProtocol(safeImageUrl.toString()),
+      };
+    } else if (userAi.apiBaseUrl) {
+      return Response.json({
+        local: true,
+        figureNeedsConfig: true,
+        directAvailable: Boolean(process.env.NVIDIA_API_KEY?.trim()),
+      });
+    } else {
+      const serverImageUrl = !direct ? process.env.CADERNO_IMAGE_API_URL?.trim() : "";
+      if (serverImageUrl) {
+        const safeServerUrl = await validateAiEndpoint(serverImageUrl);
+        if (!safeServerUrl) return new Response(null, { status: 500 });
+        const localServerImg = isLoopbackUrl(safeServerUrl.toString()) !== null;
+        const serverImgKey =
+          process.env.CADERNO_IMAGE_API_KEY?.trim() ||
+          userAi.apiKey ||
+          process.env.NVIDIA_API_KEY?.trim() ||
+          "";
+        if (!serverImgKey && !localServerImg) return Response.json({ local: true });
+        usingSharedStickerKey = !userAi.apiKey && !localServerImg;
+        stickerTarget = {
+          endpoint: safeServerUrl.toString(),
+          apiKey: serverImgKey,
+          model: process.env.CADERNO_IMAGE_MODEL?.trim() || undefined,
+          protocol: detectImageProtocol(safeServerUrl.toString()),
+        };
+      } else {
+        const nvidiaKey = direct
+          ? process.env.NVIDIA_API_KEY?.trim()
+          : userAi.apiKey || process.env.NVIDIA_API_KEY?.trim();
+        if (!nvidiaKey) return Response.json({ local: true });
+        usingSharedStickerKey = !userAi.apiKey;
+        const primary = process.env.NVIDIA_IMAGE_URL?.trim() || NVIDIA_FLUX_DEV_URL;
+        stickerTarget = {
+          endpoint: primary,
+          fallbackEndpoint: /schnell/i.test(primary) ? undefined : NVIDIA_FLUX_SCHNELL_URL,
+          apiKey: nvidiaKey,
+          protocol: detectImageProtocol(primary),
+        };
+      }
+    }
+
+    const figureRateLimit: RateLimitResult = usingSharedStickerKey
+      ? (() => {
+          const quota = reserveChatCall();
+          return {
+            allowed: quota.retry === 0,
+            limit: quota.limit,
+            remaining: quota.remaining,
+            resetAt: quota.resetAt,
+            retryAfterSeconds: quota.retry,
+          };
+        })()
+      : consumeRateLimit({
+          key: `chat-own:${user.id}`,
+          limit: 60,
+          windowMs: 60_000,
+        });
+    if (!figureRateLimit.allowed) {
+      return limited(figureRateLimit.retryAfterSeconds, figureRateLimit);
+    }
+
+    const figureDeadline = AbortSignal.timeout(52_000);
+    const requestedStyle = parseStickerStyle(request.headers.get("x-caderno-figura-estilo"));
+    const parsedRequest = parseStickerRequest(question, requestedStyle);
+    const refineModel = unavailable
+      ? ""
+      : customModel
+        ? customModel.modelId
+        : !userAi.apiBaseUrl
+          ? chatModels.lightning.id
+          : process.env.NVIDIA_MODEL?.trim() || chatModels.lightning.id;
+
+    try {
+      const refined = await refineStickerSubjectWithLlm({
+        parsed: parsedRequest,
+        chatEndpoint: endpoint,
+        apiKey: key || "",
+        model: refineModel,
+        signal: AbortSignal.any([request.signal, figureDeadline]),
+      });
+      const imagePrompt = buildStickerPrompt({
+        subject: refined.subjectEn,
+        style: parsedRequest.style,
+        posterText: refined.posterText,
+      });
+      const rawImage = await generateStickerImageBuffer({
+        target: stickerTarget,
+        prompt: imagePrompt,
+        signal: AbortSignal.any([request.signal, figureDeadline]),
+      });
+      const transparentWebp = await processStickerImage(rawImage);
+      const art = saveUserSticker(user.id, {
+        data: transparentWebp,
+        label: refined.label,
+        style: parsedRequest.style,
+      });
+      return Response.json(
+        { content: art.label, art, remaining: figureRateLimit.remaining },
+        { headers: { ...rateLimitHeaders(figureRateLimit), "Cache-Control": "no-store" } },
+      );
+    } catch (err) {
+      if (err instanceof StickerQuotaError) {
+        return new Response(null, {
+          status: 413,
+          headers: { "X-Caderno-Error": "quota", "Cache-Control": "no-store" },
+        });
+      }
+      if (err instanceof StickerProviderError) {
+        if (err.code === "rate-limit") {
+          const secs = Number(err.retryAfter) || 60;
+          return limited(secs > 0 && Number.isFinite(secs) ? Math.ceil(secs) : 60, figureRateLimit);
+        }
+        if (err.code === "unavailable") {
+          return new Response(null, {
+            status: 503,
+            headers: {
+              ...(userAi.apiBaseUrl && process.env.NVIDIA_API_KEY?.trim()
+                ? { "X-Caderno-Direct": "available" }
+                : {}),
+              "Retry-After": err.retryAfter || "15",
+              "X-Caderno-Error": "unavailable",
+              "Cache-Control": "no-store",
+            },
+          });
+        }
+        if (err.code === "filtered") {
+          return new Response(null, {
+            status: 422,
+            headers: { "X-Caderno-Error": "filtered", "Cache-Control": "no-store" },
+          });
+        }
+      }
+      console.warn(
+        `[/api/chat] Falha ao gerar figurinha: ${err instanceof Error ? err.message : "erro"}`,
+      );
+      const timeout = figureDeadline.aborted || (err instanceof Error && err.name === "TimeoutError");
+      return new Response(null, {
+        status: timeout ? 504 : 502,
+        headers: { "X-Caderno-Error": "provider", "Cache-Control": "no-store" },
+      });
+    }
+  }
+
   if (unavailable && !query) return Response.json({ local: true });
   const model = unavailable
     ? ""
@@ -179,8 +366,8 @@ export async function POST(request: NextRequest) {
       : choice === "default"
         ? process.env.NVIDIA_MODEL?.trim() || chatModels.ultra.id
         : chatModels[choice as keyof typeof chatModels].id;
-  const context = request.headers.get("x-caderno-context");
-  const documentId = library ? null : request.headers.get("x-caderno-document");
+  const context = figure ? null : request.headers.get("x-caderno-context");
+  const documentId = library || figure ? null : request.headers.get("x-caderno-document");
   const withContext = context === "today" || context === "full" || context === "agenda";
   const state = withContext || documentId ? snapshot(user).state : null;
   const document = documentId && state?.library.find(i =>
@@ -222,8 +409,8 @@ export async function POST(request: NextRequest) {
   }
   const material=sources.map((s,i)=>"["+(i+1)+"] "+s.title+" — "+s.evidence).join("\n");
   const allUserText = [...messages].reverse().filter((m) => m.role === "user").map((m) => m.content).join("\n");
-  const linksSummary = library ? "" : await fetchLinksContext(allUserText);
-  const mindMap = !library && /\bmapas?\s+menta(?:l|is)\b/i.test(messages.at(-1).content);
+  const linksSummary = library || figure ? "" : await fetchLinksContext(allUserText);
+  const mindMap = !library && !figure && /\bmapas?\s+menta(?:l|is)\b/i.test(messages.at(-1).content);
   const mapInstructions = mindMap
     ? "\nPara criar o mapa mental, use o assunto da conversa ou peça o tema se necessário. No campo content, " + mapFormat
     : "";

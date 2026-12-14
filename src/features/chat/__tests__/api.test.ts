@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { NextRequest } from "next/server";
+import sharp from "sharp";
 import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { POST } from "@/app/api/chat/route";
 import { POST as DISCOVER_MODELS } from "@/app/api/ai-config/discover/route";
@@ -23,6 +24,22 @@ function request(role = "user", content = "Agendar reunião às 14h30") {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify([{ role, content }]),
+  });
+}
+
+async function mockGeneratedSticker(provider: jest.Mock, label: string, subjectEn: string | null) {
+  const conn = db();
+  conn.prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+  const svg = Buffer.from('<svg width="160" height="160" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="160" fill="#141414"/><circle cx="80" cy="80" r="52" fill="#f5f0e1"/><circle cx="80" cy="80" r="42" fill="#5b8def"/><circle cx="68" cy="72" r="5" fill="#141414"/><circle cx="92" cy="72" r="5" fill="#141414"/><path d="M68 92Q80 104 92 92" fill="none" stroke="#141414" stroke-width="5"/></svg>');
+  const image = await sharp(svg).jpeg().toBuffer();
+  provider.mockImplementation(async (url: string) => {
+    if (String(url).includes("/chat/completions")) {
+      const content = subjectEn
+        ? JSON.stringify({ label, subjectEn })
+        : "A resposta de refinamento não veio em JSON.";
+      return Response.json({ choices: [{ message: { content } }] });
+    }
+    return Response.json({ artifacts: [{ base64: image.toString("base64"), finishReason: "SUCCESS" }] });
   });
 }
 
@@ -69,6 +86,33 @@ describe("F11 — integração do Chat", () => {
     stubEnv("NVIDIA_API_KEY", "");
     expect(await (await POST(request())).json()).toEqual({ local: true });
     expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("gera uma figurinha retrô e a isola pela conta", async () => {
+    await mockGeneratedSticker(provider, "Sol retrô", "A golden smiling sun with short rays");
+    const req = request("user","/figura sol");
+    req.headers.set("X-Caderno-Figura","1");
+    const response = await POST(req);
+    const result = await response.json();
+    expect(result).toMatchObject({ content:"Sol retrô", art:{kind:"image",label:"Sol retrô",style:"die-cut"} });
+    expect(result.art.id).toMatch(/^[0-9a-f]{64}$/);
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(provider.mock.calls[0][1].body).messages[1].content).toContain("sol");
+    expect(provider.mock.calls[1][0]).toContain("flux.1-dev");
+    expect(snapshot).not.toHaveBeenCalled();
+  });
+
+  it("mantém o pedido original se o refinamento do texto falha e ignora contexto da agenda", async () => {
+    await mockGeneratedSticker(provider, "Robô de IA", null);
+    const req = request("user", "/figura um robô de IA");
+    req.headers.set("X-Caderno-Figura", "1");
+    req.headers.set("X-Caderno-Context", "today");
+    const response = await POST(req);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: "Um robô de IA", art:{kind:"image",label:"Um robô de IA"} });
+    expect(snapshot).not.toHaveBeenCalled();
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(provider.mock.calls[0][1].body).messages[1].content).toContain("robô de IA");
   });
 
   it("mantém a sugestão pendente até o usuário confirmar", async () => {
