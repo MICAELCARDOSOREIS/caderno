@@ -16,9 +16,14 @@ export interface PreviewHabit {
 }
 
 export interface FeatureResource {
-  id: string;
+  id: "foco" | "agenda" | "habitos" | "biblioteca";
   title: string;
   description: string;
+}
+
+export interface FaqItem {
+  question: string;
+  answer: string;
 }
 
 export interface ColorRoleDoc {
