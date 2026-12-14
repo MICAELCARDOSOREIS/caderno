@@ -1,6 +1,6 @@
 import { InstallListener } from "@/features/shell";
 import type { Metadata } from "next";
-import { Inter, Kalam } from "next/font/google";
+import { Host_Grotesk, Inter, JetBrains_Mono, Kalam } from "next/font/google";
 import "./globals.css";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 
@@ -18,12 +18,27 @@ const inter = Inter({
   display: "swap",
 });
 
+const hostGrotesk = Host_Grotesk({
+  weight: ["400", "500", "600", "700"],
+  subsets: ["latin"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  weight: ["400", "500", "600"],
+  subsets: ["latin"],
+  variable: "--font-mono",
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: { apple: "/caderno-192.png" },
   title: "Caderno. — Organizador pessoal",
   description:
-    "Um espaço calmo em preto e branco para o seu foco, sua agenda e seus hábitos — onde cada cor tem uma única responsabilidade.",
+    "Organizador pessoal para foco, agenda em linha, hábitos diários, biblioteca e mapas mentais em uma conta gratuita.",
 };
 
 export default function RootLayout({
@@ -32,7 +47,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={`${inter.variable} ${handwriting.variable}`}>
+    <html
+      lang="pt-BR"
+      className={`${inter.variable} ${hostGrotesk.variable} ${jetbrainsMono.variable} ${handwriting.variable}`}
+    >
       <body>
         <CadernoProvider><InstallListener />{children}</CadernoProvider>
       </body>
