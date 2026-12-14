@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+
+export async function quadro(page, snapshot) {
+  const click = name => page.getByRole("button", { name, exact: true }).click();
+  const saved = () => page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().method() === "PUT" && r.ok());
+  const capture = async name => {
+    if (process.env.CADERNO_CAPTURAS)
+      await page.screenshot({path: process.env.CADERNO_CAPTURAS + "/quadro-" + name + ".png"});
+  };
+  await page.goto("/biblioteca");
+  await page.getByRole("heading", {name:"Biblioteca",exact:true}).waitFor();
+  for (const title of ["Projeto pessoal", "Caderno de estudo"]) {
+    await click("Criar página");
+    await page.getByLabel("Título na Biblioteca").fill(title);
+    await Promise.all([saved(), click("Concluir")]);
+  }
+  const enter = title => page.getByRole("link", {name:title,exact:true}).click();
+  await capture("inicio");
+  const actionRow = page.locator("tbody tr").first().locator("td").last();
+  assert.ok(await actionRow.evaluate(cell => cell.clientHeight < 100));
+  await enter("Caderno de estudo");
+  await page.getByRole("region", {name:"Quadro de Caderno de estudo"}).waitFor();
+  await page.goBack();
+  await enter("Caderno de estudo");
+  await click("Nova nota");
+  await page.getByLabel("Título da nota").fill("Roteiro de estudos");
+  await page.getByLabel("Texto da nota").fill("Revisar conceitos e separar as referências.");
+  await Promise.all([saved(), click("Salvar nota")]);
+  await click("Criar mapa mental");
+  await page.getByLabel("Título na Biblioteca").fill("Ideias para o projeto");
+  await Promise.all([saved(), click("Concluir")]);
+  await click("Criar página");
+  await page.getByLabel("Título na Biblioteca").fill("Resumo da semana");
+  await Promise.all([saved(), click("Concluir")]);
+  await click("Conectar materiais");
+  const note = page.getByText("Roteiro de estudos", {exact:true});
+  await note.click();
+  await Promise.all([saved(), page.getByText("Ideias para o projeto",{exact:true}).click()]);
+  await page.locator("path[data-link]").first().waitFor({state:"attached"});
+  const box = await note.boundingBox();
+  await page.mouse.move(box.x + 10, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 80, box.y + 42, {steps:8});
+  await Promise.all([saved(), page.mouse.up()]);
+  assert.equal(await page.getByRole("dialog").count(),0);
+  const position = (await snapshot()).library.find(i=>i.sticky).position;
+  assert.ok(position);
+  await click("Aumentar zoom");
+  await page.getByText("125%",{exact:true}).waitFor();
+  await click("Enquadrar tudo");
+  await capture("materiais");
+  await page.reload();
+  await note.waitFor();
+  assert.deepEqual((await snapshot()).library.find(i=>i.sticky).position, position);
+  await page.locator("path[data-link]").first().waitFor({state:"attached"});
+  await page.setViewportSize({width:375,height:812});
+  await click("Enquadrar tudo");
+  await capture("celular");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", {enabled:true});
+  try {
+    const mobile = await note.boundingBox();
+    const touch = (type, dx) => cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{x:mobile.x + 15 + dx, y:mobile.y + 6}],
+    });
+    await touch("touchStart", 0);
+    for (let i = 1; i <= 6; i++) await touch("touchMove", i * 7);
+    await Promise.all([saved(), touch("touchEnd", 0)]);
+    assert.ok((await snapshot()).library.find(i=>i.sticky).position.x > position.x);
+  } finally {
+    await cdp.send("Emulation.setTouchEmulationEnabled", {enabled:false});
+    await cdp.detach();
+  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole("searchbox", {name:"Buscar no quadro"}).fill("referencias");
+  await note.click();
+  assert.equal(await page.getByLabel("Texto da nota").inputValue(), "Revisar conceitos e separar as referências.");
+  await click("Fechar modal");
+  await click("Catálogo");
+  await page.getByText("Materiais salvos", {exact:true}).waitFor();
+  await capture("catalogo-celular");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await enter("Projeto pessoal");
+  assert.equal(await note.count(), 0);
+  await click("Catálogo");
+  await enter("Caderno de estudo");
+  await note.waitFor();
+  await page.setViewportSize({width:1366,height:850});
+}

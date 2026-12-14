@@ -1,3 +1,5 @@
+import { quadro } from "./quadro.mjs";
+import { diario } from "./diario.mjs";
 import { studio } from "./estudio.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -98,6 +100,10 @@ try {
   await page.setViewportSize({width:1366,height:850});
   await studio(page,button,snapshot);
   await logout();
+  await account("quadro@example.org");
+  await quadro(page, snapshot);
+  await logout();
+  await diario(page, account, logout, snapshot);
   await inspect("", "landing");
   await inspect("entrar");
   await inspect("criar-conta");
@@ -239,9 +245,10 @@ try {
   assert.ok(material.content.includes("Biblioteca"));
   const fileUrl = "/api/library/files?id=" + material.fileId;
   assert.deepEqual(await (await page.request.get(fileUrl)).body(), pdf);
-  const openReader = async name => {
+  const openReader = async (name, title) => {
     const opened = page.waitForEvent("popup");
-    await page.getByRole("link", { name, exact: true }).click();
+    const scope = title ? page.locator("tr").filter({has:page.getByText(title,{exact:true})}) : page;
+    await scope.getByRole("link", { name, exact: true }).click();
     const reader = await opened;
     reader.on("pageerror", error => errors.push(error.message));
     await reader.waitForURL("**/biblioteca/ler/**");
@@ -299,7 +306,7 @@ try {
     const storedRes = await stored;
     assert.ok(storedRes.ok(), `stored ${name} failed with ${storedRes.status()}`);
     assert.ok((await snapshot()).library[0].content.includes("Conteúdo"));
-    const doc = await openReader(name.split(".")[0]);
+    const doc = await openReader("Ler documento", name.split(".")[0]);
     await doc.setViewportSize({ width: 375, height: 812 });
     await doc.getByRole("button", { name: "Visualizar" }).waitFor();
     if (name === "Texto.txt") {
