@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight } from "lucide-react";
 export interface MindMapBranch {
   title: string;
   items: string[];
+  relation?: string;
 }
 
 export interface ParsedMindMap {
@@ -169,11 +170,15 @@ export function MindMapDiagram({
                   </div>
 
                   <div
-                    className={`w-full flex-1 rounded-2xl border-2 p-3.5 ${palette.border} ${palette.bg}`}
+                    className={`w-full flex-1 rounded-2xl border-2 p-4 ${palette.border} ${palette.bg}`}
                   >
                     {branch.items.length === 0 ? (
                       <p className="text-center text-xs text-[var(--text-dark-muted)]">
                         Sem itens ainda
+                      </p>
+                    ) : branch.items.length === 1 ? (
+                      <p className="text-center text-xs leading-relaxed text-[var(--text-dark-primary)]">
+                        {branch.items[0]}
                       </p>
                     ) : (
                       <ul className="space-y-1.5 text-xs leading-relaxed text-[var(--text-dark-primary)]">
@@ -193,8 +198,13 @@ export function MindMapDiagram({
                 {hasNext && (
                   <div
                     aria-hidden="true"
-                    className={`hidden h-28 shrink-0 items-center px-2 md:flex ${palette.arrow}`}
+                    className={`hidden h-28 shrink-0 flex-col items-center justify-center px-2 md:flex ${palette.arrow}`}
                   >
+                    {branch.relation && (
+                      <span className="mb-0.5 text-[11px] font-medium whitespace-nowrap">
+                        {branch.relation}
+                      </span>
+                    )}
                     <ArrowRight className="h-5 w-5" />
                   </div>
                 )}

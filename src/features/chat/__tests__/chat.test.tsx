@@ -185,6 +185,26 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(within(map).getByText("Visão computacional")).toBeVisible();
   });
 
+  it("exibe prévia HTML isolada em sandbox e alterna para código", () => {
+    render(
+      <FormattedMessageContent
+        content={
+          "Aqui está o layout:\n\n```html\n<!DOCTYPE html><html><body><h1>Portfólio</h1></body></html>\n```"
+        }
+      />
+    );
+    expect(screen.getByText("Aqui está o layout:")).toBeInTheDocument();
+    const iframe = screen.getByTitle("Prévia HTML gerada pela IA");
+    expect(iframe).toHaveAttribute("sandbox", "");
+    expect(iframe).toHaveAttribute(
+      "srcdoc",
+      "<!DOCTYPE html><html><body><h1>Portfólio</h1></body></html>"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Código" }));
+    expect(screen.getByText("<!DOCTYPE html><html><body><h1>Portfólio</h1></body></html>")).toBeInTheDocument();
+  });
+
   it("preserva o pedido quando o formato da resposta falha", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, {
       status: 502, headers: { "X-Caderno-Error": "format" },
