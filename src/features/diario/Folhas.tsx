@@ -120,6 +120,7 @@ export function Editor({
   const stickersFull = stickers.length >= MAX_STICKERS_PER_SHEET;
   const sheetsFull = pages.length > MAX_EXTRA_SHEETS_PER_DAY;
   const dirty = !sameSheet(draft, original);
+  const wordCount = draft.text.match(/\S+/g)?.length ?? 0;
 
   // Sincroniza rascunho se o estado externo mudar (ex.: Desfazer exclusão ou Reverter erro de sincronização).
   useEffect(() => {
@@ -310,6 +311,7 @@ export function Editor({
         </button>
         <span aria-live="polite">
           Folha {index + 1}/{pages.length}
+          {wordCount > 0 ? ` · ${wordCount} ${wordCount === 1 ? "palavra" : "palavras"}` : ""}
         </span>
         <button
           type="button"

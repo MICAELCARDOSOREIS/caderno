@@ -18,6 +18,7 @@ import {
 } from "@/shared/types/diary";
 import { FiguraChat } from "@/features/chat/FiguraChat";
 import { DiarioView } from "../DiarioView";
+import { buildDiaryMarkdown } from "../Estante";
 
 jest.mock("next/navigation", () => ({
   usePathname: () => "/diario",
@@ -39,6 +40,16 @@ describe("Contratos e helpers do Diário", () => {
     expect(sheetHasContent({ title: "", text: "", stickers: [{ art: 0, x: 10, y: 10, size: 30, angle: 0 }] })).toBe(true);
     expect(entryHasContent({ title: "", text: "", more: [{ title: "", text: "" }] })).toBe(false);
     expect(entryHasContent({ title: "", text: "", more: [{ title: "Nota", text: "" }] })).toBe(true);
+  });
+
+  it("exporta Markdown com folhas de texto e indicação para folhas só com figurinhas", () => {
+    const md = buildDiaryMarkdown("Viagens", {
+      "2026-11-10": { title: "Chegada", text: "Dia ensolarado." },
+      "2026-11-11": { title: "", text: "", stickers: [{ art: 0, x: 10, y: 10, size: 30, angle: 0 }] },
+    });
+    expect(md).toContain("# Viagens");
+    expect(md).toContain("## 11/11/2026\n\n*(1 figurinha colada)*");
+    expect(md).toContain("## 10/11/2026\n\n**Chegada**\n\nDia ensolarado.");
   });
 
   it("impõe limites de figuras, folhas extras e diários nos schemas", () => {
@@ -84,6 +95,7 @@ describe("Contratos e helpers do Diário", () => {
 
 describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
   beforeEach(() => {
+    window.localStorage.clear();
     window.history.replaceState(null, "", "/diario");
     stubGlobal("confirm", jest.fn(() => true));
     stubGlobal(
@@ -329,6 +341,62 @@ describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
     fireEvent.click(stickerBtn);
     fireEvent.keyDown(stickerBtn, { key: "Delete" });
     expect(screen.queryByRole("button", { name: "Mover Farol" })).not.toBeInTheDocument();
+  });
+
+  it("permite diminuir, aumentar e restaurar o tamanho do diário com persistência, mostra contagem de palavras e botão Ir para hoje", () => {
+    const initial = structuredClone(INITIAL_CADERNO_STATE);
+    const today = getTodayISO();
+    const past = "2026-11-10";
+    initial.diary = {
+      [past]: { title: "Memória antiga", text: "Quatro palavras escritas aqui" },
+    };
+
+    const { unmount } = render(
+      <CadernoProvider initialState={initial}>
+        <DiarioView />
+      </CadernoProvider>,
+    );
+
+    const shrink = () => screen.getByRole("button", { name: "Diminuir tamanho do diário" });
+    const reset = () => screen.getByRole("button", { name: "Restaurar tamanho padrão do diário" });
+    const grow = () => screen.getByRole("button", { name: "Aumentar tamanho do diário" });
+
+    expect(reset()).toHaveTextContent("100%");
+    expect(reset()).toBeDisabled();
+
+    fireEvent.click(grow());
+    expect(reset()).toHaveTextContent("115%");
+    expect(reset()).toBeEnabled();
+    fireEvent.click(grow());
+    expect(reset()).toHaveTextContent("130%");
+    expect(grow()).toBeDisabled();
+    expect(window.localStorage.getItem("caderno-diary-scale")).toBe("1.3");
+
+    // Remonta e confirma que o tamanho escolhido persiste.
+    unmount();
+    render(
+      <CadernoProvider initialState={initial}>
+        <DiarioView />
+      </CadernoProvider>,
+    );
+    expect(reset()).toHaveTextContent("130%");
+
+    fireEvent.click(reset());
+    expect(reset()).toHaveTextContent("100%");
+    fireEvent.click(shrink());
+    expect(reset()).toHaveTextContent("85%");
+    fireEvent.click(shrink());
+    expect(reset()).toHaveTextContent("75%");
+    expect(shrink()).toBeDisabled();
+
+    // Abre data passada pelo índice, confere contador de palavras e volta para hoje.
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: /Memória antiga/ }));
+    expect(screen.getByText(/Folha 1\/1 · 4 palavras/)).toBeInTheDocument();
+    const backToday = screen.getByRole("button", { name: "Ir para hoje" });
+    fireEvent.click(backToday);
+    expect(screen.getByLabelText("Data do diário")).toHaveValue(today);
+    expect(screen.getByRole("button", { name: "Exportar diário em Markdown" })).toBeEnabled();
   });
 });
 

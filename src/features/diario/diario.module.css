@@ -1,20 +1,39 @@
 /* Estante de volumes (topo) */
 .shelf {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   margin-bottom: 14px;
   color: var(--text-dark-primary);
   font-size: 14px;
 }
 
-.shelf > svg,
-.shelf > button {
+.shelfPrimary,
+.shelfTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shelfPrimary {
+  flex: 1 1 220px;
+}
+
+.shelfTools {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+
+.shelfPrimary > svg,
+.shelf button {
   flex: none;
 }
 
-.shelf > select,
-.shelf > button {
+.shelf select,
+.shelf button {
   cursor: pointer;
   background: var(--surface-dark-card);
   border: 1px solid var(--surface-dark-border);
@@ -25,40 +44,62 @@
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.shelf > select {
+.shelf select {
   min-width: 0;
   max-width: 22rem;
   flex: 1;
   text-overflow: ellipsis;
 }
 
-.shelf > button {
+.shelf button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
 }
 
-.shelf > button:last-of-type {
-  margin-left: auto;
+.zoomGroup {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-dark-card);
+  border: 1px solid var(--surface-dark-border);
+  border-radius: 10px;
+  padding: 2px;
+  gap: 2px;
 }
 
-.shelf > button:hover {
+.zoomGroup button {
+  border: 0;
+  background: transparent;
+  min-height: 34px;
+  min-width: 34px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoomGroup button:nth-child(2) {
+  min-width: 48px;
+}
+
+.shelf button:hover:not(:disabled) {
   background: var(--surface-dark-elevated);
 }
 
-.shelf > button.dangerButton:hover {
+.shelf button.dangerButton:hover:not(:disabled) {
   border-color: var(--role-urgent);
   color: var(--role-urgent);
 }
 
-.shelf > button:disabled {
+.shelf button:disabled {
   opacity: 0.48;
   cursor: default;
 }
 
 /* Palco e ambiente de mesa */
 .stage {
+  --book-scale: 1;
   --ink: var(--text-light-primary);
   --paper: var(--surface-light-subtle);
   --rule: color-mix(in srgb, var(--ink) 17%, transparent);
@@ -114,7 +155,6 @@
   inset: -8%;
   pointer-events: none;
   z-index: 15;
-  will-change: transform;
   background:
     radial-gradient(ellipse 9% 14% at 19% 23%, #0000002e 0%, #00000014 48%, transparent 76%),
     radial-gradient(ellipse 6% 12% at 28% 14%, #00000028 0%, #00000010 46%, transparent 76%),
@@ -136,13 +176,13 @@
 /* Livro e folhas 3D */
 .book {
   position: relative;
-  width: min(89cqw, 920px, 98svh);
-  height: clamp(450px, 62cqw, 620px);
+  width: min(92cqw, calc(min(89cqw, 920px, 98svh) * var(--book-scale)));
+  height: clamp(340px, calc(clamp(450px, 62cqw, 620px) * var(--book-scale)), 84svh);
   perspective: 2300px;
-  transition: translate 0.88s ease-in-out, scale 0.55s ease;
+  transition: translate 0.88s ease-in-out, scale 0.55s ease, width 220ms ease, height 220ms ease;
   color: var(--ink);
   color-scheme: light;
-  font: 18px/1.35 Georgia, serif;
+  font: clamp(15px, calc(18px * var(--book-scale)), 21px)/1.35 Georgia, serif;
   user-select: none;
 }
 
@@ -634,6 +674,12 @@
   margin-top: auto;
 }
 
+.dayActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .postcard {
   width: 46%;
   align-self: flex-end;
@@ -699,16 +745,20 @@
 }
 
 .writing textarea {
+  --line-h: clamp(28px, calc(32px * var(--book-scale)), 38px);
   position: absolute;
   inset: 0;
   height: 100%;
   resize: none;
-  line-height: 32px;
+  line-height: var(--line-h);
   padding: 0;
   border: 0;
-  background: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px);
+  background: repeating-linear-gradient(
+    transparent 0 calc(var(--line-h) - 1px),
+    var(--rule) calc(var(--line-h) - 1px) var(--line-h)
+  );
   font-family: var(--font-note), Georgia, serif;
-  font-size: 20px;
+  font-size: clamp(17px, calc(20px * var(--book-scale)), 24px);
 }
 
 .writing textarea:focus-visible {
@@ -844,8 +894,8 @@
 /* Desktop (livro aberto em duas páginas) */
 @container (min-width: 691px) {
   .book {
-    width: min(78cqw, 870px, 96svh);
-    height: clamp(435px, min(55cqw, 63svh), 615px);
+    width: min(92cqw, calc(min(78cqw, 870px, 96svh) * var(--book-scale)));
+    height: clamp(340px, calc(clamp(435px, min(55cqw, 63svh), 615px) * var(--book-scale)), 84svh);
   }
 
   .book[data-open="true"] {
@@ -887,28 +937,28 @@
   .editor,
   .cover,
   .flap {
-    padding: clamp(22px, 3cqw, 36px);
-    gap: clamp(12px, 1.5cqw, 20px);
+    padding: clamp(16px, calc(clamp(22px, 3cqw, 36px) * var(--book-scale)), 42px);
+    gap: clamp(8px, calc(clamp(12px, 1.5cqw, 20px) * var(--book-scale)), 24px);
   }
 
   .paper {
-    padding-block: 24px;
+    padding-block: clamp(16px, calc(24px * var(--book-scale)), 30px);
   }
 
   .day {
-    gap: 6px;
+    gap: clamp(4px, calc(6px * var(--book-scale)), 10px);
   }
 
   .day .postcard {
-    max-width: min(125px, 16svh);
+    max-width: clamp(76px, calc(min(125px, 16svh) * var(--book-scale)), 150px);
   }
 
   .day .number {
-    font-size: clamp(80px, 11cqw, 125px);
+    font-size: clamp(54px, calc(clamp(80px, 11cqw, 125px) * var(--book-scale)), 142px);
   }
 
   .day h2 {
-    font-size: clamp(24px, 3.5cqw, 40px);
+    font-size: clamp(19px, calc(clamp(24px, 3.5cqw, 40px) * var(--book-scale)), 44px);
   }
 
   .controls {
@@ -922,6 +972,7 @@
 
   .controls button {
     pointer-events: auto;
+    box-shadow: 0 4px 14px #0005;
   }
 
   .controls span {
@@ -946,6 +997,7 @@
   }
 
   .front > .paper::after,
+  .front > .editor::after,
   .back > .paper::after {
     content: "";
     position: absolute;
@@ -956,9 +1008,11 @@
     opacity: 0;
     transition: opacity 0.25s;
     background: linear-gradient(to left, #0002, transparent);
+    pointer-events: none;
   }
 
-  .front > .paper::after {
+  .front > .paper::after,
+  .front > .editor::after {
     right: 0;
   }
 
@@ -967,7 +1021,8 @@
     transform: scaleX(-1);
   }
 
-  .paper:hover::after {
+  .paper:hover::after,
+  .editor:hover::after {
     opacity: 1;
   }
 }
@@ -979,7 +1034,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    width: min(90cqw, 440px);
+    width: min(96cqw, calc(min(90cqw, 440px) * var(--book-scale)));
     height: auto;
     translate: none;
     perspective: none;
@@ -1001,7 +1056,7 @@
     position: relative;
     transform: none;
     border-radius: 14px;
-    height: 435px;
+    height: clamp(320px, calc(435px * var(--book-scale)), 76svh);
     animation: abrir 0.5s ease-out;
     transform-origin: left center;
   }
@@ -1019,6 +1074,10 @@
     grid-template-columns: auto 1fr;
     align-items: center;
     gap: 8px;
+  }
+
+  .book[data-writing="true"] .dayActions {
+    grid-column: 1 / -1;
   }
 
   .book[data-writing="true"] small,
@@ -1079,17 +1138,22 @@
 }
 
 @media (max-width: 440px) {
-  .shelf > svg {
+  .shelfPrimary > svg,
+  .exportLabel {
     display: none;
   }
 
   .shelf {
     font-size: 13px;
-    gap: 5px;
+    gap: 6px;
   }
 
-  .shelf > button {
+  .shelf button {
     padding: 8px;
+  }
+
+  .zoomGroup button {
+    padding: 4px 6px;
   }
 }
 

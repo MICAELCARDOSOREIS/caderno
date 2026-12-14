@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, Feather, PenLine, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarCheck, Feather, PenLine, X } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
@@ -15,6 +15,19 @@ import s from "./diario.module.css";
 
 const sections = ["Capa", "Perfil e índice", "Minha escrita"];
 const firstSheet = sections.length;
+const SCALE_STORAGE_KEY = "caderno-diary-scale";
+const DIARY_SCALES = [0.75, 0.85, 1, 1.15, 1.3] as const;
+
+function readSavedScale(): number {
+  if (typeof window === "undefined") return 1;
+  try {
+    const parsed = Number(window.localStorage.getItem(SCALE_STORAGE_KEY));
+    if (DIARY_SCALES.includes(parsed as (typeof DIARY_SCALES)[number])) return parsed;
+  } catch {
+    // Armazenamento indisponível
+  }
+  return 1;
+}
 const PROMPTS = [
   "O que você quer levar para a próxima semana?",
   "O que valeu a pena começar?",
@@ -44,7 +57,21 @@ export function DiarioView() {
   const { state } = useCaderno();
   const [active, select] = useState("principal");
   const [deepLink, setDeepLink] = useState<{ date: string; sheet: number } | null>(null);
+  const [scale, setScale] = useState<number>(1);
   const appliedDeepLink = useRef(false);
+
+  useEffect(() => {
+    setScale(readSavedScale());
+  }, []);
+
+  const updateScale = useCallback((next: number) => {
+    setScale(next);
+    try {
+      window.localStorage.setItem(SCALE_STORAGE_KEY, String(next));
+    } catch {
+      // Armazenamento indisponível
+    }
+  }, []);
 
   useEffect(() => {
     if (appliedDeepLink.current) return;
@@ -86,6 +113,8 @@ export function DiarioView() {
       }}
       initialDate={deepLink?.date}
       initialSheet={deepLink?.sheet}
+      scale={scale}
+      onScaleChange={updateScale}
     />
   );
 }
@@ -95,11 +124,15 @@ function Volume({
   select,
   initialDate,
   initialSheet = 0,
+  scale,
+  onScaleChange,
 }: {
   active: string;
   select: (id: string) => void;
   initialDate?: string;
   initialSheet?: number;
+  scale: number;
+  onScaleChange: (next: number) => void;
 }) {
   const { state } = useCaderno();
   const today = getTodayISO();
@@ -240,6 +273,8 @@ function Volume({
     .join("")
     .toUpperCase();
   const volumeTitle = journal?.name ?? "Meu diário";
+  const scaleIndex = DIARY_SCALES.indexOf(scale as (typeof DIARY_SCALES)[number]);
+  const safeScaleIndex = scaleIndex === -1 ? 2 : scaleIndex;
 
   function write(key: string, i = 0) {
     setDate(key);
@@ -294,9 +329,16 @@ function Volume({
             }
           }}
         />
-        <button type="button" className={s.action} onClick={() => turn(1)}>
-          <BookOpen size={16} aria-hidden="true" /> Minhas páginas
-        </button>
+        <div className={s.dayActions}>
+          {date !== today && (
+            <button type="button" className={s.action} onClick={() => write(today)}>
+              <CalendarCheck size={16} aria-hidden="true" /> Ir para hoje
+            </button>
+          )}
+          <button type="button" className={s.action} onClick={() => turn(1)}>
+            <BookOpen size={16} aria-hidden="true" /> Minhas páginas
+          </button>
+        </div>
       </div>
     );
   }
@@ -328,8 +370,19 @@ function Volume({
   return (
     <AppShell breadcrumb="Diário" primaryAction={headerWriteButton}>
       <h1 className="sr-only">Diário pessoal — {volumeTitle}</h1>
-      <Estante active={active} select={select} />
-      <div className={s.stage}>
+      <Estante
+        active={active}
+        select={select}
+        volumeTitle={volumeTitle}
+        entries={diary}
+        scale={scale}
+        canShrink={safeScaleIndex > 0}
+        canGrow={safeScaleIndex < DIARY_SCALES.length - 1}
+        onShrink={() => onScaleChange(DIARY_SCALES[Math.max(0, safeScaleIndex - 1)])}
+        onGrow={() => onScaleChange(DIARY_SCALES[Math.min(DIARY_SCALES.length - 1, safeScaleIndex + 1)])}
+        onResetScale={() => onScaleChange(1)}
+      />
+      <div className={s.stage} style={{ "--book-scale": String(scale) } as CSSProperties}>
         <div className={s.leaves} aria-hidden="true" />
         <div
           ref={book}
