@@ -268,15 +268,20 @@ export async function POST(request: NextRequest) {
     }
   };
 
+  const canUseFallback = !request.signal.aborted && !deadline.aborted &&
+    (choice === "default" || (choice === "ultra" && !userAi.apiBaseUrl)) &&
+    model !== chatModels.lightning.id;
+
   try {
     let outcome;
     try {
       outcome = await runModel(model);
+      if (outcome.limitedSeconds && canUseFallback) {
+        console.warn(`[/api/chat] Fallback para ${chatModels.lightning.id} após limite (429) em ${model}`);
+        outcome = await runModel(chatModels.lightning.id);
+      }
     } catch (primaryErr) {
-      const canFallback = !request.signal.aborted && !deadline.aborted &&
-        (choice === "default" || (choice === "ultra" && !userAi.apiBaseUrl)) &&
-        model !== chatModels.lightning.id && (!(primaryErr instanceof SyntaxError) || mindMap);
-      if (!canFallback) throw primaryErr;
+      if (!canUseFallback || (primaryErr instanceof SyntaxError && !mindMap)) throw primaryErr;
       console.warn(`[/api/chat] Fallback para ${chatModels.lightning.id} após falha em ${model}`);
       outcome = await runModel(chatModels.lightning.id);
     }

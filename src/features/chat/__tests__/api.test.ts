@@ -274,4 +274,23 @@ describe("F11 — integração do Chat", () => {
     expect(data.models.map((m: { modelId: string }) => m.modelId)).toContain("llama3.1:latest");
     expect(provider.mock.calls[0][0]).toBe("http://localhost:11434/v1/models");
   });
+
+  it("usa Lightning quando o modelo principal retorna 429 do provedor", async () => {
+    provider
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "30" } }))
+      .mockResolvedValueOnce(
+        Response.json({ choices: [{ message: { content: '{"content":"Respondido via Lightning após 429.","actions":[]}' } }] })
+      );
+
+    const req = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([{ role: "user", content: "cria um mapa mental" }]),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ content: "Respondido via Lightning após 429." });
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(provider.mock.calls[1][1].body).model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
+  });
 });
