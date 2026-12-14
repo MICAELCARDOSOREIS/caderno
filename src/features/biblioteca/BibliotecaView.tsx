@@ -1,4 +1,6 @@
 "use client";
+import { Knowledge } from "./Knowledge";
+import { CreateStudio, Studio } from "@/shared/ui/studio/Studio";
 import { Vault } from "./Vault";
 
 import React, { useEffect, useState } from "react";
@@ -64,7 +66,9 @@ export function BibliotecaView() {
   const [selecting, setSelecting] = useState(false);
   const [study, setStudy] = useState(false);
   const [undo, setUndo] = useState("");
+  const [editing,setEditing]=useState("");
   const all = state.library;
+  const studio=all.find(i=>i.id===editing && i.studio && !i.trashed);
   const readerUrl = useReaderLinks();
   const options = all.find(item => item.id === optionsId);
   const active = all.filter((i) => !i.archived && !i.trashed);
@@ -158,7 +162,9 @@ export function BibliotecaView() {
             Encontre suas leituras, documentos e referências salvas.
           </p>
         </header>
-        <Vault />
+        <CreateStudio />
+        {studio && <Studio item={studio} onClose={()=>setEditing("")}/>}
+        <div className="flex flex-wrap gap-2"><Knowledge /><Vault /></div>
 
         {clear && reading.length > 0 && (
           <section>
@@ -196,9 +202,9 @@ export function BibliotecaView() {
             </div>
           </section>
         )}
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[200px_minmax(0,1fr)]">
+        <div className={all.length ? "grid grid-cols-1 items-start gap-4 xl:grid-cols-[200px_minmax(0,1fr)]" : ""}>
           {/* Painel esquerdo: Tipos de material */}
-          <div className="min-w-0 lg:pt-2">
+          <div hidden={!all.length} className="min-w-0 lg:pt-2">
             <h2 className="mb-3 hidden xl:block px-2 text-sm font-medium text-[var(--text-dark-primary)]">
               Tipos de material
             </h2>
@@ -245,7 +251,7 @@ export function BibliotecaView() {
 
           {/* Área principal: Busca + Materiais salvos */}
           <div className="min-w-0 space-y-4">
-            <div className="flex items-center gap-2">
+            {all.length > 0 && <div className="flex items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search
                 aria-hidden="true"
@@ -270,8 +276,8 @@ export function BibliotecaView() {
               >
                 <SlidersHorizontal size={16} aria-hidden="true" /> Filtros
               </button>
-            </div>
-            <div id="library-filters" hidden={!filtersOpen}>
+            </div>}
+            <div id="library-filters" hidden={!filtersOpen || !all.length}>
               <div className={styles.fields}>
               <label>
                 Exibir
@@ -456,7 +462,7 @@ export function BibliotecaView() {
                                 }}
                               />
                             )}
-                            {readerLabel(item) && !trash ? (
+                            {item.studio && !trash ? <button className="text-left font-medium underline" onClick={()=>setEditing(item.id)}>{item.title}</button> : readerLabel(item) && !trash ? (
                               <a
                                 href={readerUrl(item)}
                                 target="_blank"
@@ -522,7 +528,7 @@ export function BibliotecaView() {
                                   >
                                     <Star size={16} fill={item.favorite ? "currentColor" : "none"} />
                                   </button>
-                                  {readerLabel(item) ? (
+                                  {item.studio ? <Button size="sm" onClick={()=>setEditing(item.id)}>{item.studio.kind==="map"?"Editar mapa":"Editar página"}</Button> : readerLabel(item) ? (
                                     <a
                                       href={readerUrl(item)}
                                       target="_blank"

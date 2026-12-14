@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Studio } from "@/shared/ui/studio/Studio";
 import Link from "next/link";
 import {
   Bold,
@@ -68,6 +69,7 @@ export function LibraryReader({ id }: { id: string }) {
         </Link>
       </main>
     );
+  if(item.studio) return <Studio key={item.id} item={item} onClose={()=>location.assign("/biblioteca")}/>;
   return <Reader key={JSON.stringify([item.id, item.fileId])} item={item} />;
 }
 

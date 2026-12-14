@@ -1,3 +1,4 @@
+import { diagramSchema, pageSchema } from "@/shared/lib/studio";
 import { z } from "zod";
 import { readingStates, type LibraryItem } from "@/shared/types/domain";
 
@@ -41,6 +42,7 @@ export const catalog = z
   .array(
     z.object({
       title: z.string().trim().min(1),
+      studio:z.union([diagramSchema,pageSchema]).optional(),
       subtitle: z.string(),
       type: z.enum(["Livro", "Documento", "Link"]),
       url: z

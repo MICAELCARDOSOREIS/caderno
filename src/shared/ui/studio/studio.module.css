@@ -1,0 +1,16 @@
+.work { display:grid; gap:1rem; font-size:.875rem; min-width:0 }
+.work :is(input:not([type="checkbox"]),textarea,select) { min-width:0; max-width:100%; border:1px solid var(--surface-dark-border); background:var(--surface-dark-bg); color:var(--text-dark-primary); padding:.58rem .7rem; border-radius:.5rem }
+.work label { display:grid; min-width:0; gap:.3rem; color:var(--text-dark-secondary); font-size:.8rem }
+.work label:has(input[type="checkbox"]) { display:flex; align-items:center; gap:.5rem }
+.work button { min-height:2.5rem; border:1px solid var(--surface-dark-border); border-radius:.6rem; padding:.4rem .75rem; font-weight:500 }
+.work button:hover:not(:disabled), .work button[aria-pressed="true"] {background:var(--surface-dark-elevated)}
+.work button:disabled {opacity:.45}
+.tools {display:flex; align-items:center; flex-wrap:wrap; gap:.45rem}
+.split {display:grid; grid-template-columns:minmax(0,1fr) 16rem; gap:1rem}
+.board {display:block; width:100%; height:clamp(330px,58vh,680px); background:#fcfaf5; border-radius:.8rem; touch-action:none; cursor:grab; user-select:none}
+.work .board input { width:100%; font-size:16px; text-align:center }
+.paper {display:grid; gap:1rem; min-width:0; align-items:start}
+.block {min-width:0; display:grid; gap:.6rem; border-bottom:1px solid var(--surface-dark-border);padding-bottom:1rem}
+.block textarea {width:100%;resize:vertical}
+@media(min-width:760px){.columns {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.split{grid-template-columns:minmax(0,1fr)} .board {height:42vh}}

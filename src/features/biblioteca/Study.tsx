@@ -1,3 +1,4 @@
+import { mapFormat } from "@/shared/lib/map-format";
 import { useState } from "react";
 import { MindMapDiagram, Modal, parseMindMap, RichTextContent } from "@/shared/ui";
 import { useCaderno } from "@/shared/lib/caderno-store";
@@ -13,8 +14,7 @@ const modes = {
   Flashcards:
     "Escreva cartões de revisão, uma linha por cartão, no formato pergunta | resposta [fonte].",
   Tarefas: "Extraia ações concretas, uma por linha, sem introdução.",
-  "Mapa mental":
-    "Comece com ## Mapa mental: Tema, seguido de 3 a 5 ramos com ### Nome do ramo e tópicos iniciados por -.",
+  "Mapa mental": mapFormat,
   Comparar: "Compare as fontes, identificando diferenças e pontos em comum.",
   Buscar:
     "Classifique as fontes por proximidade conceitual da consulta, mesmo sem termos iguais. Liste apenas fontes relevantes, explicando o motivo e citando seus números.",

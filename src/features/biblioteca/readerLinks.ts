@@ -4,6 +4,7 @@ import type { LibraryItem } from "@/shared/types/domain";
 
 export function readerLabel(item: LibraryItem) {
   if (item.trashed) return;
+  if (item.studio) return item.studio.kind==="map"?"Editar mapa":"Editar página";
   if (item.fileId && /\.pdf$/i.test(item.fileName || "")) return "Ler PDF";
   if (item.fileId || item.content?.trim()) return "Ler documento";
 }

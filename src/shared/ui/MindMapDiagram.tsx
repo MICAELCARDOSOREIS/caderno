@@ -1,10 +1,16 @@
-import React from "react";
-import { ArrowDown, ArrowRight } from "lucide-react";
+"use client";
+import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { newDiagram } from "../lib/studio";
+import { drawMap } from "./drawMap";
+
+const Studio = dynamic(()=>import("./studio/Studio").then(m=>m.Studio),{ssr:false});
 
 export interface MindMapBranch {
   title: string;
   items: string[];
   relation?: string;
+  reverse?: string;
 }
 
 export interface ParsedMindMap {
@@ -12,38 +18,10 @@ export interface ParsedMindMap {
   branches: MindMapBranch[];
 }
 
-const ROLE_STYLES = [
-  {
-    border: "border-[var(--role-focus)]",
-    bg: "bg-[var(--role-focus-bg)]",
-    text: "text-[var(--role-focus)]",
-    arrow: "text-[var(--role-focus)]",
-  },
-  {
-    border: "border-[var(--role-work)]",
-    bg: "bg-[var(--role-work-bg)]",
-    text: "text-[var(--role-work)]",
-    arrow: "text-[var(--role-work)]",
-  },
-  {
-    border: "border-[var(--role-habit)]",
-    bg: "bg-[var(--role-habit-bg)]",
-    text: "text-[var(--role-habit)]",
-    arrow: "text-[var(--role-habit)]",
-  },
-  {
-    border: "border-[var(--role-urgent)]",
-    bg: "bg-[var(--role-urgent-bg)]",
-    text: "text-[var(--role-urgent)]",
-    arrow: "text-[var(--role-urgent)]",
-  },
-  {
-    border: "border-[var(--role-personal)]",
-    bg: "bg-[var(--role-personal-bg)]",
-    text: "text-[var(--role-personal)]",
-    arrow: "text-[var(--role-personal)]",
-  },
-];
+function branchHeading(raw: string) {
+  const [name, relation, reverse] = cleanLabel(raw).split("|").map(part => part.trim());
+  return { title: name, relation, reverse };
+}
 
 function cleanLabel(raw: string): string {
   return raw
@@ -78,7 +56,7 @@ export function parseMindMap(content: string): ParsedMindMap | null {
       const items = lines
         .map((line) => line.trim().replace(/^[-*]\s+/, "").trim())
         .filter(Boolean);
-      return { title: cleanLabel(name), items };
+      return { ...branchHeading(name), items };
     });
     return { title, branches };
   }
@@ -101,7 +79,7 @@ export function parseMindMap(content: string): ParsedMindMap | null {
     const sectionMatch = line.match(/^(?:\*\*)?(?:###\s+|(\d+)[.)]\s+)(.+?)(?:\*\*)?$/);
     if (sectionMatch) {
       if (current && current.items.length > 0) branches.push(current);
-      current = { title: cleanLabel(sectionMatch[2]), items: [] };
+      current = { ...branchHeading(sectionMatch[2]), items: [] };
       continue;
     }
     if (current) {
@@ -121,98 +99,58 @@ interface MindMapDiagramProps {
   ariaLabel?: string;
 }
 
-/**
- * Renderiza um mapa mental visual com nós circulares no topo conectados por setas
- * horizontais e cartões arredondados abaixo ligados por setas verticais.
- */
-export function MindMapDiagram({
-  title,
-  branches,
-  ariaLabel = "Mapa mental",
-}: MindMapDiagramProps) {
-  if (branches.length === 0) return null;
+export function MindMapDiagram({ title, branches, ariaLabel = "Mapa mental" }: MindMapDiagramProps) {
+  const [editor,openEditor]=useState<ReturnType<typeof newDiagram>>();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [zoom, setZoom] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const content = JSON.stringify(branches);
+  useEffect(() => {
+    const target = canvas.current;
+    if (!target || !document.fonts) return;
+    let active = true;
+    setReady(false);
+    setFailed(false);
+    drawMap(target,JSON.parse(content)).then(() => {
+      if (active) setReady(true);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  },[content]);
 
-  return (
-    <section aria-label={ariaLabel} className="space-y-4 py-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="inline-flex items-center rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] px-3.5 py-1.5 text-sm font-semibold text-[var(--text-dark-primary)]">
-          {title}
-        </h3>
-        <span className="text-xs text-[var(--text-dark-muted)]">
-          {branches.length} {branches.length === 1 ? "eixo" : "eixos"}
-        </span>
-      </div>
-
-      <div className="overflow-x-auto pb-2">
-        <div className="flex min-w-0 flex-col gap-4 md:min-w-max md:flex-row md:items-stretch md:gap-0">
-          {branches.map((branch, index) => {
-            const palette = ROLE_STYLES[index % ROLE_STYLES.length];
-            const hasNext = index < branches.length - 1;
-            return (
-              <div
-                key={`${branch.title}-${index}`}
-                className="flex flex-col items-center md:flex-row md:items-start"
-              >
-                <div className="flex w-full flex-col items-center md:w-52">
-                  <div
-                    className={`flex h-28 w-28 shrink-0 items-center justify-center rounded-full border-2 px-3 text-center ${palette.border} ${palette.bg}`}
-                  >
-                    <span className={`text-sm font-semibold leading-tight ${palette.text}`}>
-                      {branch.title}
-                    </span>
-                  </div>
-
-                  <div
-                    aria-hidden="true"
-                    className={`my-1.5 flex items-center justify-center ${palette.arrow}`}
-                  >
-                    <ArrowDown className="h-5 w-5" />
-                  </div>
-
-                  <div
-                    className={`w-full flex-1 rounded-2xl border-2 p-4 ${palette.border} ${palette.bg}`}
-                  >
-                    {branch.items.length === 0 ? (
-                      <p className="text-center text-xs text-[var(--text-dark-muted)]">
-                        Sem itens ainda
-                      </p>
-                    ) : branch.items.length === 1 ? (
-                      <p className="text-center text-xs leading-relaxed text-[var(--text-dark-primary)]">
-                        {branch.items[0]}
-                      </p>
-                    ) : (
-                      <ul className="space-y-1.5 text-xs leading-relaxed text-[var(--text-dark-primary)]">
-                        {branch.items.map((item, itemIndex) => (
-                          <li key={itemIndex} className="flex items-start gap-1.5">
-                            <span aria-hidden="true" className={`mt-0.5 shrink-0 ${palette.text}`}>
-                              •
-                            </span>
-                            <span className="break-words">{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-
-                {hasNext && (
-                  <div
-                    aria-hidden="true"
-                    className={`hidden h-28 shrink-0 flex-col items-center justify-center px-2 md:flex ${palette.arrow}`}
-                  >
-                    {branch.relation && (
-                      <span className="mb-0.5 text-[11px] font-medium whitespace-nowrap">
-                        {branch.relation}
-                      </span>
-                    )}
-                    <ArrowRight className="h-5 w-5" />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
+  function download() {
+    canvas.current?.toBlob(blob => {
+      if (!blob) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = title.replace(/[^\p{L}\d -]/gu,"").slice(0,80)+".png";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href),1000);
+    });
+  }
+  if (!branches.length) return null;
+  return <section aria-label={ariaLabel} className="min-w-0 max-w-full space-y-3 py-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="break-words font-semibold">{title}</h3>
+      <button type="button" className="min-h-10 text-xs underline" onClick={()=>openEditor(newDiagram(branches))}>Editar cópia na Biblioteca</button>
+      {editor && <Studio initial={{title,data:editor}} onClose={()=>openEditor(undefined)}/>}
+      {ready && <div className="flex flex-wrap items-center gap-4 text-xs">
+        <button type="button" className="min-h-10 underline" onClick={() => setZoom(!zoom)}>{zoom ? "Ajustar à tela" : "Ampliar mapa"}</button>
+        <button type="button" className="min-h-10 underline" onClick={download}>Baixar PNG</button>
+      </div>}
+    </div>
+    <div className="max-w-full overflow-x-auto" role="group" aria-label="Diagrama" tabIndex={ready ? 0 : -1}>
+      <canvas ref={canvas} aria-hidden="true" hidden={!ready}
+        style={{width:zoom ? 270*branches.length-12 : "100%",maxWidth:270*branches.length-12,height:"auto",marginInline:"auto"}} />
+    </div>
+    {failed && <p role="status">Mapa disponível em texto.</p>}
+    <ol className={ready ? "sr-only" : "space-y-3"}>
+      {branches.map((branch,index) => <li key={index}>
+        <strong>{branch.title}</strong>
+        {branch.items.map((item,n) => <p key={n}>{item}</p>)}
+        {branch.relation && <p>{branch.title} → {branches[index+1]?.title} · {branch.relation}</p>}
+        {branch.reverse && <p>{branches[index+1]?.title} → {branch.title} · {branch.reverse}</p>}
+      </li>)}
+    </ol>
+  </section>;
 }

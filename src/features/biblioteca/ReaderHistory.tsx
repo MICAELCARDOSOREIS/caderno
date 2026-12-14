@@ -54,7 +54,8 @@ export function ReaderHistory({ item, title, draft, restore }: {
 }
 
 export function PdfBookmarks({ item, page, go }: { item: LibraryItem; page: number; go: (n: number) => void }) {
-  const { updateLibraryItem } = useCaderno();
+  const { updateLibraryItem, refreshBookmark } = useCaderno();
+  const [pending, setPending] = useState(false);
   const [marks, setMarks] = useState(item.bookmarks ?? []);
   const [warning, setWarning] = useState("");
   const marked = marks.includes(page);
@@ -67,22 +68,27 @@ export function PdfBookmarks({ item, page, go }: { item: LibraryItem; page: numb
       setMarks(bookmarks);
       return;
     }
+    setPending(true);
     const connection = new BroadcastChannel(channel);
     const token = crypto.randomUUID();
     const timer = window.setTimeout(() => {
       connection.close();
-      setWarning("Reabra o PDF pela Biblioteca para salvar marcações.");
-    }, 3000);
+      void refreshBookmark(item.id, page, !marked).then(setMarks)
+        .catch(() => setWarning("Não foi possível marcar a página. Confira a conexão e tente novamente."))
+        .finally(() => setPending(false));
+    }, 1500);
     connection.onmessage = ({ data }) => {
       if (data.received !== token) return;
       clearTimeout(timer);
       connection.close();
+      setPending(false);
       setMarks(bookmarks);
     };
     connection.postMessage({ id: item.id, bookmarks, token });
   }
   return <>
-    <button type="button" aria-label={marked ? "Desmarcar página" : "Marcar página"} aria-pressed={marked} onClick={toggle}>
+    {pending && <span role="status">Salvando marcação…</span>}
+    <button type="button" disabled={pending} aria-label={marked ? "Desmarcar página" : "Marcar página"} aria-pressed={marked} onClick={toggle}>
       <Bookmark size={17} fill={marked ? "currentColor" : "none"} aria-hidden />
     </button>
     {marks.length > 0 && <select className="min-h-10 rounded-lg bg-[var(--surface-dark-card)] px-2 text-xs" aria-label="Páginas marcadas" value="" onChange={e => go(Number(e.target.value))}>
