@@ -115,6 +115,47 @@ describe("F11 — integração do Chat", () => {
     expect(JSON.parse(provider.mock.calls[0][1].body).messages[1].content).toContain("robô de IA");
   });
 
+  it("gera figurinha usando o mesmo provedor e chave do Chat com fallback para /v1/images/generations", async () => {
+    const conn = db();
+    conn.prepare("INSERT OR IGNORE INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', X'00', '{}', 0)").run();
+    await saveAiConfig("1", {
+      apiBaseUrl: "http://127.0.0.1:20128/api/v1/vscode/sk-omni-shared/chat/completions",
+      imageModel: "openai/gpt-image-1",
+    });
+    const svg = Buffer.from('<svg width="160" height="160" xmlns="http://www.w3.org/2000/svg"><rect width="160" height="160" fill="#141414"/><circle cx="80" cy="80" r="52" fill="#f5f0e1"/><circle cx="80" cy="80" r="42" fill="#5b8def"/></svg>');
+    const image = await sharp(svg).jpeg().toBuffer();
+    provider.mockImplementation(async (url: string) => {
+      if (String(url).includes("/chat/completions")) {
+        return Response.json({ choices: [{ message: { content: JSON.stringify({ label: "Gato retrô", subjectEn: "A retro cat" }) } }] });
+      }
+      if (String(url).endsWith("/api/v1/images/generations")) {
+        return new Response(null, { status: 404 });
+      }
+      return Response.json({ data: [{ b64_json: image.toString("base64") }] });
+    });
+
+    const req = request("user", "/figura gato");
+    req.headers.set("X-Caderno-Figura", "1");
+    const response = await POST(req);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: "Gato retrô", art: { kind: "image", label: "Gato retrô" } });
+    expect(provider.mock.calls[1][0]).toBe("http://127.0.0.1:20128/api/v1/images/generations");
+    expect(provider.mock.calls[2][0]).toBe("http://127.0.0.1:20128/v1/images/generations");
+    expect(provider.mock.calls[2][1].headers.Authorization).toBe("Bearer sk-omni-shared");
+    expect(JSON.parse(provider.mock.calls[2][1].body).model).toBe("openai/gpt-image-1");
+
+    // Sem modelo informado, o OmniRoute local usa o Nano Banana por padrão.
+    provider.mockClear();
+    await saveAiConfig("1", { imageModel: "" });
+    const again = request("user", "/figura gato");
+    again.headers.set("X-Caderno-Figura", "1");
+    expect((await POST(again)).status).toBe(200);
+    const imageCall = provider.mock.calls.find(([url]) => String(url).includes("/images/generations"))!;
+    expect(JSON.parse(imageCall[1].body).model).toBe("antigravity/gemini-nano-banana-3");
+
+    await saveAiConfig("1", { apiBaseUrl: "", apiKey: "", imageModel: "" });
+  });
+
   it("mantém a sugestão pendente até o usuário confirmar", async () => {
     const reply = {
       content: "Que tal esse horário?",

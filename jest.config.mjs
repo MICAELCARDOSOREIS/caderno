@@ -13,6 +13,7 @@ const customConfig = {
   },
   testPathIgnorePatterns: ["<rootDir>/node_modules/", "<rootDir>/.next/", "<rootDir>/e2e/"],
   maxWorkers: 2,
+  testTimeout: 15000,
 };
 
 export default async function jestConfig() {

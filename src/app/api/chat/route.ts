@@ -7,6 +7,7 @@ import { reserveChatCall } from "@/shared/server/chat-quota";
 import { getTodayISO } from "@/shared/lib/date";
 import { contextSummary } from "@/shared/server/assistant-context";
 import { getAiCredentials, isLoopbackUrl, validateAiEndpoint } from "@/shared/server/ai-config";
+import { imageEndpointFromChat } from "@/shared/lib/chat-endpoint";
 import { fetchLinksContext } from "@/shared/server/fetch-link-preview";
 import { planSchema } from "@/shared/lib/assistant-actions";
 import {
@@ -171,7 +172,7 @@ export async function POST(request: NextRequest) {
   const direct = requested === "nvidia-direct";
   const choice = direct ? "default" : requested;
   const userAi = direct
-    ? { apiKey: "", apiBaseUrl: "", models: [], imageApiUrl: "", imageApiKey: "", imageModel: "" }
+    ? { apiKey: "", apiBaseUrl: "", models: [], imageModel: "" }
     : getAiCredentials(user.id);
   const customModel = choice.startsWith("custom:")
     ? providerModels(userAi).find((m) => m.id === choice.slice(7))
@@ -197,30 +198,28 @@ export async function POST(request: NextRequest) {
       return Response.json({ local: true });
     }
 
-    if (userAi.imageApiUrl) {
-      const safeImageUrl = await validateAiEndpoint(userAi.imageApiUrl);
-      if (!safeImageUrl) return new Response(null, { status: 400 });
-      const localImg = isLoopbackUrl(safeImageUrl.toString()) !== null;
-      const imgKey = userAi.imageApiKey || "";
-      if (!imgKey && !localImg) {
-        return Response.json({
-          local: true,
-          figureNeedsConfig: true,
-          directAvailable: Boolean(process.env.NVIDIA_API_KEY?.trim()),
-        });
+    if (userAi.apiBaseUrl) {
+      if (!key && !localEndpoint) {
+        return Response.json({ local: true });
       }
-      stickerTarget = {
-        endpoint: safeImageUrl.toString(),
-        apiKey: imgKey,
-        model: userAi.imageModel || undefined,
-        protocol: detectImageProtocol(safeImageUrl.toString()),
-      };
-    } else if (userAi.apiBaseUrl) {
-      return Response.json({
-        local: true,
-        figureNeedsConfig: true,
-        directAvailable: Boolean(process.env.NVIDIA_API_KEY?.trim()),
-      });
+      if (new URL(endpoint).hostname.toLowerCase() === "integrate.api.nvidia.com") {
+        const primary = process.env.NVIDIA_IMAGE_URL?.trim() || NVIDIA_FLUX_DEV_URL;
+        stickerTarget = {
+          endpoint: primary,
+          fallbackEndpoint: /schnell/i.test(primary) ? undefined : NVIDIA_FLUX_SCHNELL_URL,
+          apiKey: key || "",
+          protocol: detectImageProtocol(primary),
+        };
+      } else {
+        const derived = imageEndpointFromChat(endpoint);
+        stickerTarget = {
+          endpoint: derived.endpoint,
+          fallbackEndpoint: derived.fallbackEndpoint,
+          apiKey: key || "",
+          model: userAi.imageModel || (/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(new URL(endpoint).hostname) && new URL(endpoint).port === "20128" ? "antigravity/gemini-nano-banana-3" : undefined),
+          protocol: detectImageProtocol(derived.endpoint),
+        };
+      }
     } else {
       const serverImageUrl = !direct ? process.env.CADERNO_IMAGE_API_URL?.trim() : "";
       if (serverImageUrl) {
@@ -237,9 +236,11 @@ export async function POST(request: NextRequest) {
           protocol: detectImageProtocol(safeServerUrl.toString()),
         };
       } else {
-        const nvidiaKey = process.env.NVIDIA_API_KEY?.trim();
+        const nvidiaKey = direct
+          ? process.env.NVIDIA_API_KEY?.trim()
+          : userAi.apiKey || process.env.NVIDIA_API_KEY?.trim();
         if (!nvidiaKey) return Response.json({ local: true });
-        usingSharedStickerKey = true;
+        usingSharedStickerKey = direct || !userAi.apiKey;
         const primary = process.env.NVIDIA_IMAGE_URL?.trim() || NVIDIA_FLUX_DEV_URL;
         stickerTarget = {
           endpoint: primary,
@@ -535,7 +536,11 @@ export async function POST(request: NextRequest) {
       } });
     }
     if (!(err instanceof SyntaxError)) {
-      console.warn(`[/api/chat] Falha ao consultar modelo (model=${model}): ${err instanceof Error ? err.name : "erro"}`);
+      const causeCode = err instanceof Error ? (err.cause as { code?: unknown } | undefined)?.code : undefined;
+      const detail = err instanceof Error
+        ? (typeof causeCode === "string" ? `${err.name} (${causeCode})` : err.name)
+        : "erro";
+      console.warn(`[/api/chat] Falha ao consultar modelo (model=${model}): ${detail}`);
     }
     const timeout = deadline.aborted || (err instanceof Error && err.name === "TimeoutError");
     return new Response(null, {

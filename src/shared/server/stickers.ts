@@ -614,6 +614,24 @@ export function detectImageProtocol(endpoint: string): "nvidia-nim" | "openai-im
   return "openai-images";
 }
 
+const DATA_URI_BASE64_PREFIX = /^data:image\/[a-z0-9.+-]+;base64,/i;
+const MAX_BASE64_CHARS = Math.ceil((MAX_RAW_IMAGE_BYTES * 4) / 3) + 256;
+
+function decodeBase64Image(raw: string, requireDataUri: boolean): Buffer {
+  if (requireDataUri && !DATA_URI_BASE64_PREFIX.test(raw)) {
+    throw new StickerProviderError(502, "provider");
+  }
+  const cleanB64 = raw.replace(DATA_URI_BASE64_PREFIX, "");
+  if (cleanB64.length === 0 || cleanB64.length > MAX_BASE64_CHARS) {
+    throw new StickerProviderError(502, "provider");
+  }
+  const decoded = Buffer.from(cleanB64, "base64");
+  if (decoded.length === 0 || decoded.length > MAX_RAW_IMAGE_BYTES || !isValidImageMagic(decoded)) {
+    throw new StickerProviderError(502, "provider");
+  }
+  return decoded;
+}
+
 async function callSingleImageEndpoint(options: {
   endpoint: string;
   apiKey: string;
@@ -679,15 +697,13 @@ async function callSingleImageEndpoint(options: {
     null;
 
   if (b64) {
-    const cleanB64 = b64.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, "");
-    const decoded = Buffer.from(cleanB64, "base64");
-    if (decoded.length === 0 || decoded.length > MAX_RAW_IMAGE_BYTES || !isValidImageMagic(decoded)) {
-      throw new StickerProviderError(502, "provider");
-    }
-    return decoded;
+    return decodeBase64Image(b64, false);
   }
 
   const remoteUrl = typeof payload.data?.[0]?.url === "string" ? payload.data[0].url : null;
+  if (remoteUrl?.startsWith("data:image/")) {
+    return decodeBase64Image(remoteUrl, true);
+  }
   if (remoteUrl) {
     const safeUrl = await validateAiEndpoint(remoteUrl);
     if (!safeUrl) throw new StickerProviderError(502, "provider");

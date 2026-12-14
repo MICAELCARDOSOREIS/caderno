@@ -252,4 +252,44 @@ describe("Motor de figurinhas retrô risograph", () => {
     expect((await deleteStickerRoute(sameOrigin, { params: Promise.resolve({ id: saved.id }) })).status).toBe(204);
     expect(getUserSticker("u-csrf", saved.id)).toBeNull();
   });
+
+  it("aceita data URI base64 válida em data[0].url e rejeita data URI SVG sem base64", async () => {
+    const sampleJpg = await makeSyntheticStickerJpg();
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          data: [{ url: `data:image/jpeg;base64,${sampleJpg.toString("base64")}` }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          data: [{ url: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>" }],
+        }),
+      );
+    stubGlobal("fetch", fetchMock);
+
+    const ok = await generateStickerImageBuffer({
+      target: {
+        endpoint: "http://127.0.0.1:20128/v1/images/generations",
+        apiKey: "sk-test",
+        protocol: "openai-images",
+      },
+      prompt: "retro cat",
+      signal: AbortSignal.timeout(10_000),
+    });
+    expect(isValidImageMagic(ok)).toBe(true);
+
+    await expect(
+      generateStickerImageBuffer({
+        target: {
+          endpoint: "http://127.0.0.1:20128/v1/images/generations",
+          apiKey: "sk-test",
+          protocol: "openai-images",
+        },
+        prompt: "svg injection",
+        signal: AbortSignal.timeout(10_000),
+      }),
+    ).rejects.toThrow();
+  });
 });

@@ -17,6 +17,27 @@ export function chatEndpoint(raw: string) {
   return { url: url.toString(), token: vscode?.[1] ?? "" };
 }
 
+export function imageEndpointFromChat(chatUrl: string): {
+  endpoint: string;
+  fallbackEndpoint?: string;
+} {
+  const url = new URL(chatUrl);
+  if (/\/chat\/completions\/?$/i.test(url.pathname)) {
+    url.pathname = url.pathname.replace(/\/chat\/completions\/?$/i, "/images/generations");
+  } else if (/\/v1\/?$/i.test(url.pathname)) {
+    url.pathname = url.pathname.replace(/\/?$/, "/images/generations");
+  } else if (!/\/images\/generations\/?$/i.test(url.pathname)) {
+    url.pathname = "/v1/images/generations";
+  }
+  const primary = url.toString();
+  if (url.pathname !== "/v1/images/generations") {
+    const fallback = new URL(primary);
+    fallback.pathname = "/v1/images/generations";
+    return { endpoint: primary, fallbackEndpoint: fallback.toString() };
+  }
+  return { endpoint: primary };
+}
+
 export function resolveChatConfig(input: { apiBaseUrl?: string; apiKey?: string }, current: { apiBaseUrl: string; apiKey: string }) {
   const { url, token } = chatEndpoint(input.apiBaseUrl ?? current.apiBaseUrl);
   const same = url === current.apiBaseUrl || (!!url && !!current.apiBaseUrl && new URL(url).origin === new URL(current.apiBaseUrl).origin);

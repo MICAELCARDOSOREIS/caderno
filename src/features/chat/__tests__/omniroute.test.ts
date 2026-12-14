@@ -1,5 +1,7 @@
 /** @jest-environment node */
 import { NextRequest } from "next/server";
+import { imageEndpointFromChat } from "@/shared/lib/chat-endpoint";
+import { isFigureRequest } from "../figureIntent";
 import { POST as discover } from "@/app/api/ai-config/discover/route";
 import { POST as testModel } from "@/app/api/ai-config/test/route";
 import { db, getSession } from "@/shared/server/session";
@@ -68,33 +70,43 @@ it("permite testar Hydrogen direto mesmo com as 12 vagas ocupadas", async () => 
   expect(getAiConfig("demo").models).toHaveLength(12);
 });
 
-it("cifra as duas chaves ao salvar e mantém os provedores independentes", async () => {
+it("cifra a chave única ao salvar, preserva imageModel e deriva o endpoint de imagem do mesmo provedor", async () => {
   const previous = process.env.CADERNO_DATA_KEY;
   process.env.CADERNO_DATA_KEY = "teste-local";
   try {
     const config = await saveAiConfig("demo", {
       apiKey: "chat-teste-1234",
-      imageApiUrl: "http://localhost:1234/v1/images/generations",
-      imageApiKey: "imagem-teste-6789",
+      imageModel: "openai/gpt-image-1",
     });
     expect(config.apiKeyPreview).toBe("••••1234");
-    expect(config.imageApiKeyPreview).toBe("••••6789");
+    expect(config.imageModel).toBe("openai/gpt-image-1");
     expect(JSON.stringify(config)).not.toContain("-teste-");
-    const row = db().prepare("SELECT api_key, image_api_key FROM user_ai_config WHERE user_id = ?").get("demo");
+    const row = db().prepare("SELECT api_key FROM user_ai_config WHERE user_id = ?").get("demo");
     expect(JSON.stringify(row)).not.toContain("-teste-");
-    expect(getAiCredentials("demo").imageApiKey).toBe("imagem-teste-6789");
-    const changed = await saveAiConfig("demo", { imageApiUrl: "http://localhost:2345/images" });
-    expect(changed.hasImageApiKey).toBe(false);
     expect(getAiCredentials("demo").apiKey).toBe("chat-teste-1234");
     expect((await saveAiConfig("demo", { apiKey: "" })).hasApiKey).toBe(false);
   } finally {
     if (previous === undefined) delete process.env.CADERNO_DATA_KEY;
     else process.env.CADERNO_DATA_KEY = previous;
   }
+
+  expect(imageEndpointFromChat("http://127.0.0.1:20128/api/v1/chat/completions")).toEqual({
+    endpoint: "http://127.0.0.1:20128/api/v1/images/generations",
+    fallbackEndpoint: "http://127.0.0.1:20128/v1/images/generations",
+  });
+  expect(imageEndpointFromChat("http://127.0.0.1:20128/v1/chat/completions")).toEqual({
+    endpoint: "http://127.0.0.1:20128/v1/images/generations",
+  });
 });
 
 it("recusa credenciais em parâmetros do endereço", async () => {
   await expect(saveAiConfig("demo", {apiBaseUrl:"http://localhost:20128/v1?api_key=fake"})).rejects.toThrow("chave secreta");
-  await expect(saveAiConfig("demo", {imageApiUrl:"http://localhost:1234/images?token=fake"})).rejects.toThrow("chave secreta");
-  await expect(saveAiConfig("demo", {imageApiUrl:"nao-e-url"})).rejects.toThrow("HTTPS público ou local");
+  await expect(saveAiConfig("demo", {apiBaseUrl:"nao-e-url"})).rejects.toThrow("Endereço de API inválido");
+});
+
+it("detecta pedidos naturais de imagem e ilustração ignorando perguntas explicativas", () => {
+  expect(isFigureRequest("Crie uma imagem de um gato retrô")).toBe(true);
+  expect(isFigureRequest("Desenhe uma ilustração de uma xícara de café")).toBe(true);
+  expect(isFigureRequest("Como criar uma imagem no Photoshop?")).toBe(false);
+  expect(isFigureRequest("Me dê ideias de ilustração para estudar")).toBe(false);
 });

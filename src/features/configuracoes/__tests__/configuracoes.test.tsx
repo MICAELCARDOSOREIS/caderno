@@ -63,6 +63,7 @@ describe("ConfiguracoesView", () => {
     );
 
     fireEvent.click(screen.getByRole("link", {name:"API e chaves"}));
+    expect(screen.queryByRole("heading", { name: "Geração de imagens" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Editar conexão" }));
 
     const keyInput = screen.getByLabelText(/Nova chave secreta/);
@@ -89,7 +90,7 @@ describe("ConfiguracoesView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Usar padrão" }));
     fireEvent.click(screen.getByRole("button", { name: "Restaurar padrão" }));
     await waitFor(() => {
-      expect(screen.getByText("API do Chat restaurada para o padrão.")).toBeInTheDocument();
+      expect(screen.getByText("API de IA restaurada para o padrão.")).toBeInTheDocument();
     });
     expect(screen.queryByRole("button", { name: "Usar padrão" })).not.toBeInTheDocument();
   });

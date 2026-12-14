@@ -352,18 +352,10 @@ export function ChatView() {
       }
       const data = await response.json();
       if (typeof data.remaining === "number") setRemaining(data.remaining);
-      if (data.local && figure && data.figureNeedsConfig) {
-        addChatMessage(targetId, {
-          sender: "assistant",
-          timestamp: formatNowTime(),
-          content: data.directAvailable
-            ? "Seu provedor personalizado não tem endpoint de imagem configurado. Configure o endpoint de imagem em Configurações ou escolha **NVIDIA direta** no seletor acima para gerar figurinhas retrô."
-            : "Configure um endpoint de imagem em Configurações → API e chaves para gerar figurinhas retrô personalizadas.",
-        });
-      } else if (data.local && figure) {
+      if (data.local && figure) {
         const art = /gato|café/i.test(content) ? 2 : /polvo|livro/i.test(content) ? 1 : /noite|lua|montanha/i.test(content) ? 3 : 0;
         addChatMessage(targetId, {sender:"assistant",timestamp:formatNowTime(),art,
-          content:"Sem provedor de imagem configurado, escolhi uma figurinha da coleção retrô. Configure a chave NVIDIA ou um endpoint de imagem em Configurações para gerar novas figurinhas."});
+          content:"Sem provedor de IA configurado, escolhi uma figurinha da coleção retrô. Configure sua API em Configurações → API e chaves para gerar novas figurinhas."});
       } else if (data.local) {
         addChatMessage(targetId, {
           sender: "assistant", timestamp: formatNowTime(),

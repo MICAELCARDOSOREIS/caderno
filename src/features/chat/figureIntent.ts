@@ -4,7 +4,7 @@ const NON_GENERATION_QUESTION =
   /^(?:como\b|o que\b|qual\b|quais\b|por que\b|explique\b|me explique\b)|\b(?:ideias? de|lista de|exemplos? de|tutorial|passo a passo|no illustrator|no photoshop|no figma|no canva|para vender)\b/i;
 
 const NATURAL_FIGURE_REQUEST =
-  /\b(cri\w*|fa[çz]\w*|desenh\w*|ger\w*|ilustr\w*)\b.{0,45}\b(adesivo|figurinha|sticker|selo(?:\s+picotad[oa])?|p[oô]ster(?:\s+retr[oô])?|figura para (?:o\s+meu|o|meu)\s+di[aá]rio)\b/i;
+  /\b(cri\w*|fa[çz]\w*|desenh\w*|ger\w*|ilustr\w*)\b.{0,45}\b(adesivo|figurinha|sticker|imagem|ilustra[çc][ãa]o|selo(?:\s+picotad[oa])?|p[oô]ster(?:\s+retr[oô])?|figura para (?:o\s+meu|o|meu)\s+di[aá]rio)\b/i;
 
 export function isFigureRequest(rawText: string): boolean {
   const trimmed = rawText.trim();
