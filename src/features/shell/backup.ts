@@ -1,3 +1,4 @@
+import { diarySchema, journalsSchema, artSchema } from "@/shared/types/diary";
 import { diagramSchema, pageSchema, graphLink } from "@/shared/lib/studio";
 import { z } from "zod";
 import { actionSchema } from "@/shared/lib/assistant-actions";
@@ -16,6 +17,8 @@ const link = text.regex(/^https?:\/\//i);
 
 export const backupSchema = z.object({
   version: z.literal(1),
+  diary: diarySchema,
+  journals: journalsSchema,
   links:z.array(graphLink).optional(),
   tasks: z.array(z.object({
     ...task, subtitle: text, category, date: z.iso.date(), time, goalId, spaceId,
@@ -54,6 +57,7 @@ export const backupSchema = z.object({
   })),
   conversations: z.array(z.object({
     id, title: text, dateLabel: text, messages: z.array(z.object({
+      art: artSchema.optional(),
       id, sender: z.enum(["user", "assistant"]), content: text, timestamp: text, source: text.optional(),
       proposals: z.array(z.object({ action: actionSchema, status: z.enum(["applied","dismissed"]).optional(), error: text.optional() })).optional(),
       suggestedTask: z.object({ title: text, subtitle: text, category, time, applied: flag.optional() }).optional(),

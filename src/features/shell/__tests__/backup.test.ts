@@ -11,6 +11,30 @@ const backup = {
 };
 
 describe("Importação do backup", () => {
+  it("mantém as páginas do diário e rejeita datas inválidas", () => {
+    const entry = { title: "Viagem", text: "Dia de sol" };
+    const diary = { "2026-12-01": entry };
+    expect(backupSchema.parse({ ...backup, diary }).diary).toEqual(diary);
+    expect(backupSchema.safeParse({ ...backup, diary: { "2026-02-30": entry } }).success).toBe(false);
+  });
+  it("preserva diários separados e impede identificadores duplicados", () => {
+    const book = { id: crypto.randomUUID(), name:"Viagem", entries:{"2026-12-01":{title:"Chegada", text:"Lisboa"}} };
+    expect(backupSchema.parse({...backup, journals:[book]}).journals).toEqual([book]);
+    expect(backupSchema.safeParse({...backup, journals:[book,book]}).success).toBe(false);
+  });
+  it("mantém textos do diário fora do resumo enviado à IA", async () => {
+    const { contextSummary } = await import("@/shared/server/assistant-context");
+    const parsed = backupSchema.parse(backup);
+    const summary = contextSummary({
+      ...parsed,
+      user: { name: "Teste", email: "t@example.com", authenticated: true },
+      diary: { "2026-12-14": { title: "Segredo", text: "Texto íntimo confidencial" } },
+      journals: [{ id: crypto.randomUUID(), name: "Privado", entries: { "2026-12-14": { title: "Outro", text: "Diário secreto" } } }],
+    }, true);
+    expect(summary).not.toContain("Segredo");
+    expect(summary).not.toContain("confidencial");
+    expect(summary).not.toContain("Diário secreto");
+  });
   it("preserva sessões, vínculo com meta, versões, marcadores e notas sem trocar a identidade", () => {
     expect(backupSchema.parse({ ...backup, user: { authenticated: true } })).toEqual(backup);
   });

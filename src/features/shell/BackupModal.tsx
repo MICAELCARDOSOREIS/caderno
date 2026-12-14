@@ -23,6 +23,8 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
       tasks: state.tasks,
       habits: state.habits,
       ideas: state.ideas,
+      diary: state.diary,
+      journals: state.journals,
       goals: state.goals,
       library: state.library,
       spaces: state.spaces,
@@ -96,7 +98,13 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
         setError("Arquivo inválido. Selecione um backup JSON gerado pelo Caderno.");
         return;
       }
-      if (new Blob([JSON.stringify({ ...parsed.data, user: state.user })]).size > 4999900) {
+      const merged = {
+        ...parsed.data,
+        diary: parsed.data.diary ?? state.diary,
+        journals: parsed.data.journals ?? state.journals,
+        user: state.user,
+      };
+      if (new Blob([JSON.stringify(merged)]).size > 4999900) {
         setError("Os dados excedem o limite de 5 MB da conta.");
         return;
       }
@@ -112,7 +120,7 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
     <Modal open title="Backup do Caderno" onClose={onClose}>
       <div className="space-y-4">
         <p className="text-sm text-[var(--text-dark-secondary)]">
-          Exporte seus registros em JSON para guardar uma cópia local ou importe um arquivo anterior para restaurar seus dados. O JSON não inclui os arquivos originais da Biblioteca nem as chaves de IA.
+          Exporte seus registros em JSON para guardar uma cópia local ou importe um arquivo anterior para restaurar seus dados. O arquivo inclui os textos dos diários. Guarde-o em local privado. O JSON não inclui os arquivos originais da Biblioteca nem as chaves de IA.
         </p>
 
         <div className="flex flex-wrap gap-2">
@@ -141,7 +149,7 @@ export function BackupModal({ onClose }: { onClose: () => void }) {
 
         {pending && (
           <div className="space-y-3 rounded-xl border border-[var(--surface-dark-border)] p-4 text-sm">
-            <p>Este backup contém {pending.tasks.length} tarefas, {pending.library.length} materiais e {pending.conversations.length} conversas. A restauração substitui todos os registros atuais da conta.</p>
+            <p>Este backup contém {pending.tasks.length} tarefas, {pending.library.length} materiais e {pending.conversations.length} conversas. A restauração substitui os registros atuais da conta. {pending.diary ? "O diário principal será substituído por " + Object.keys(pending.diary).length + " página(s)." : "O diário principal será mantido."} {pending.journals ? "Diários adicionais no backup: " + pending.journals.length + ". Eles substituirão os adicionais atuais." : "Os diários adicionais serão mantidos."}</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={() => setPending(null)}>Cancelar</Button>
               <Button onClick={() => {

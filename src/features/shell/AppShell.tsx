@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
+  BookHeart,
   Calendar,
   CheckSquare,
   Clock,
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: "/foco", label: "Foco do Dia", Icon: Clock },
   { href: "/habitos", label: "Hábitos", Icon: CheckSquare },
   { href: "/ideias", label: "Ideias", Icon: Lightbulb },
+  { href: "/diario", label: "Diário", Icon: BookHeart },
   { href: "/metas", label: "Metas", Icon: Target },
   { href: "/biblioteca", label: "Biblioteca", Icon: BookOpen },
 ];

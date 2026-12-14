@@ -55,7 +55,7 @@ export function History() {
     void run(async () => {
       const query = "revision" in row ? { revision: String(row.revision) } : { kind: row.kind, item: row.item };
       const { data } = await read("?" + new URLSearchParams(Object.entries(query)));
-      if ("revision" in row) importBackup(data);
+      if ("revision" in row) importBackup(data, { replaceAll: true });
       else if (data.id === row.item && !state[row.kind].some((i) => i.id === row.item)) {
         importBackup({ ...state, [row.kind]: [...state[row.kind], data] });
       }

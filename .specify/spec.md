@@ -104,3 +104,12 @@ Conforme brain/Regras de Engenharia.md do cofre, preservar dados anteriores e ve
 Conforme brain/Regras de Engenharia.md, validar no navegador e por testes. Oferecer busca por modelos sem opção de padrão do servidor. A Ajuda local só explica recursos e suporte do Caderno, sem propostas, envio à IA ou gravação da dúvida no histórico.
 
 A Ajuda local mantém a conversa em memória enquanto a página do Chat estiver aberta. Aceitar perguntas durante a resposta, atender em ordem, permitir cancelar itens, parar a resposta e limpar a sessão. Usar a última resposta concluída como contexto para dúvidas de acompanhamento. Verificar sem chamadas ao provedor, conforme brain/Regras de Engenharia.md.
+
+## Diário pessoal
+Em /diario, a pessoa abre o caderno, vê seu perfil, consulta a frequência de escrita e escreve uma ou mais folhas por data. Pode reler, editar e excluir com confirmação. O backup JSON inclui o diário. Sem compartilhamento público. Validar persistência por conta, celular e movimento reduzido. Referências do cofre — brain/Regras de Engenharia.md e a nota sobre aba lateral e virada de folha do AI Studio.
+
+### Organização e gesto de folhear
+A folha acompanha o arrasto do mouse e volta ao lugar se o movimento for curto. Campos de escrita continuam selecionáveis. Cada conta pode criar diários com nome próprio e escrever na mesma data em vários deles. Preservar o diário principal de contas e backups antigos. Referência do cofre — O diário usa datas como chaves e não entra no contexto do assistente.
+
+### Folhas e figuras
+Cada folha da data ocupa uma posição no livro. Nova folha acrescenta uma folha em branco ao fim da data e vira até ela. Setas, teclado e gestos percorrem as folhas antes da contracapa. Cada uma guarda texto, título e figuras posicionáveis. A primeira continua compatível com o backup anterior. O Chat IA cria figuras por /figura, exibe uma prévia e espera a escolha do destino antes de colar. Usar apenas dados vetoriais validados e preservar o isolamento descrito na nota do cofre sobre diary e journals.

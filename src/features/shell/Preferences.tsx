@@ -92,9 +92,19 @@ export function Preferences() {
             value={value.first}
             onChange={(e) => save({ first: e.target.value })}
           >
-            {["Hoje", "Chat", "Agenda", "Foco", "Hábitos", "Ideias", "Metas", "Biblioteca"].map((name) => (
-              <option key={name} value={"/" + name.toLowerCase().replace("á", "a")}>
-                {name}
+            {[
+              { label: "Hoje", href: "/hoje" },
+              { label: "Chat", href: "/chat" },
+              { label: "Agenda", href: "/agenda" },
+              { label: "Foco", href: "/foco" },
+              { label: "Hábitos", href: "/habitos" },
+              { label: "Ideias", href: "/ideias" },
+              { label: "Diário", href: "/diario" },
+              { label: "Metas", href: "/metas" },
+              { label: "Biblioteca", href: "/biblioteca" },
+            ].map(({ label, href }) => (
+              <option key={href} value={href}>
+                {label}
               </option>
             ))}
           </select>

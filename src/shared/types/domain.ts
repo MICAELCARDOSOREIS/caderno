@@ -161,6 +161,7 @@ export interface CustomSpace {
 }
 
 export interface ChatMessage {
+  art?: import("./diary").Art;
   proposals?: import("../lib/assistant-actions").Proposal[];
   source?: string;
   id: string;
@@ -190,6 +191,8 @@ export interface CadernoState {
   focus: FocusSessionState;
   habits: HabitItem[];
   ideas: IdeaItem[];
+  diary?: Record<string, import("./diary").DiaryEntry>;
+  journals?: import("./diary").Journal[];
   goals: GoalItem[];
   library: LibraryItem[];
   spaces: CustomSpace[];

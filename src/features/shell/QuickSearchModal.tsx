@@ -24,6 +24,7 @@ const SCREEN_RESULTS: SearchResult[] = [
   { id: "nav-foco", title: "Foco do Dia", subtitle: "Cronômetro Pomodoro", section: "Telas", href: "/foco" },
   { id: "nav-habitos", title: "Hábitos", subtitle: "Rotina e constância", section: "Telas", href: "/habitos" },
   { id: "nav-ideias", title: "Ideias", subtitle: "Notas e rascunhos", section: "Telas", href: "/ideias" },
+  { id: "nav-diario", title: "Diário", subtitle: "Caderno pessoal e registros por data", section: "Telas", href: "/diario" },
   { id: "nav-metas", title: "Metas", subtitle: "Objetivos e progresso", section: "Telas", href: "/metas" },
   { id: "nav-biblioteca", title: "Biblioteca", subtitle: "Livros, documentos e links", section: "Telas", href: "/biblioteca" },
 ];

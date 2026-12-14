@@ -67,4 +67,46 @@ describe("Sessão e persistência SQLite", () => {
     const login = await POST(request("POST", { email, password }));
     expect((await login.json()).state.spaces).toEqual(payload.state.spaces);
   });
+
+  it("coalesce auto-saves incrementais do diário sem estourar o histórico de versões e registra exclusões", async () => {
+    const { GET: getHistory } = await import("@/app/api/history/route");
+    const created = await POST(request("POST", { ...account, email: "diario-hist@example.com" }));
+    const cookie = created.headers.get("set-cookie")!.split(";")[0];
+    let payload = await created.json();
+
+    // Primeira gravação de tarefa para popular o banco e ter versão inicial.
+    payload.state.tasks.push({
+      id: "t1", title: "Estudar", subtitle: "", category: "work",
+      date: "2026-12-14", time: "10:00", completed: false,
+    });
+    let res = await PUT(request("PUT", payload, cookie));
+    expect(res.status).toBe(200);
+    payload.revision = (await res.json()).revision;
+
+    // Cinco edições incrementais rápidas no diário devem gerar no máximo 1 snapshot novo.
+    for (let i = 1; i <= 5; i++) {
+      payload = {
+        ...payload,
+        state: {
+          ...payload.state,
+          diary: { "2026-12-14": { title: "Hoje", text: `Parágrafo ${i}` } },
+        },
+      };
+      res = await PUT(request("PUT", payload, cookie));
+      expect(res.status).toBe(200);
+      payload.revision = (await res.json()).revision;
+    }
+
+    const histReq = new NextRequest("https://example.com/api/history", { headers: { cookie } });
+    const afterTyping = await (await getHistory(histReq)).json();
+    // 1 versão antes do 1º auto-save (não 5 versões de digitação!).
+    expect(afterTyping.versions.length).toBeLessThanOrEqual(2);
+
+    // Excluir a página do diário deve sempre gravar uma nova versão imediata.
+    payload = { ...payload, state: { ...payload.state, diary: {} } };
+    res = await PUT(request("PUT", payload, cookie));
+    expect(res.status).toBe(200);
+    const afterDelete = await (await getHistory(histReq)).json();
+    expect(afterDelete.versions.length).toBe(afterTyping.versions.length + 1);
+  });
 });

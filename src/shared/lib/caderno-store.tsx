@@ -1,5 +1,6 @@
 "use client";
 
+import type { DiaryEntry, Journal } from "@/shared/types/diary";
 import { FocusClock } from "./focus-clock";
 
 import React, {
@@ -66,6 +67,10 @@ export interface CadernoContextValue {
   clearActionCue: () => void;
   login: (email: string, password: string, name?: string) => Promise<void>;
   changeSpaceIcon: (slug: string, icon: SpaceIconName) => void;
+  updateJournals: (update: (items: Journal[]) => Journal[]) => void;
+  deleteJournal: (journalId: string) => void;
+  writeDiary: (journalId: string, date: string, entry: DiaryEntry | null) => void;
+  deleteDiarySheet: (journalId: string, date: string, sheetIndex: number) => void;
   updateNotes: (slug: string, update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => void;
   logout: () => void;
   toggleTask: (taskId: string) => void;
@@ -97,7 +102,7 @@ export interface CadernoContextValue {
   deleteLibraryItem: (itemId: string) => void;
   addSpace: (name: string, icon: SpaceIconName) => CustomSpace;
   deleteSpace: (slug: string) => void;
-  importBackup: (backup: Omit<CadernoState, "user">) => void;
+  importBackup: (backup: Omit<CadernoState, "user">, options?: { replaceAll?: boolean }) => void;
   addChatMessage: (
     conversationId: string,
     message: Omit<ChatMessage, "id">
@@ -301,6 +306,72 @@ export function CadernoProvider({ children, initialState }: {
   const changeSpaceIcon = useCallback((slug: string, icon: SpaceIconName) => {
     setState(prev => ({ ...prev, spaces: prev.spaces.map(s => s.slug === slug ? { ...s, icon } : s) }));
   }, []);
+
+  const updateJournals = useCallback((update: (items: Journal[]) => Journal[]) => {
+    setState(prev => ({ ...prev, journals: update(prev.journals ?? []) }));
+  }, []);
+
+  const writeDiary = useCallback((journalId: string, date: string, entry: DiaryEntry | null) => {
+    function change(pages: Record<string, DiaryEntry> = {}) {
+      const next = { ...pages };
+      if (entry) next[date] = entry;
+      else delete next[date];
+      return next;
+    }
+    if (journalId === "principal") {
+      setState(prev => ({ ...prev, diary: change(prev.diary) }));
+    } else {
+      updateJournals(items => items.map(item => item.id === journalId
+        ? { ...item, entries: change(item.entries) } : item));
+    }
+  }, [updateJournals]);
+
+  const deleteJournal = useCallback((journalId: string) => {
+    const list = state.journals ?? [];
+    const index = list.findIndex(item => item.id === journalId);
+    const item = list[index];
+    if (!item) return;
+    setRemoved(stack => [...stack, {
+      label: `Diário "${item.name}" excluído`,
+      undo: prev => ({ ...prev, journals: reinsert(prev.journals ?? [], item, index) }),
+    }]);
+    setState(prev => ({
+      ...prev,
+      journals: (prev.journals ?? []).filter(entry => entry.id !== journalId),
+    }));
+  }, [state.journals]);
+
+  const deleteDiarySheet = useCallback((journalId: string, date: string, sheetIndex: number) => {
+    const source = journalId === "principal"
+      ? state.diary
+      : state.journals?.find(item => item.id === journalId)?.entries;
+    const previous = source?.[date];
+    const currentPages = previous
+      ? (() => {
+          const { more = [], ...first } = previous;
+          return [first, ...more];
+        })()
+      : [];
+    const nextPages = currentPages.filter((_, i) => i !== sheetIndex);
+    const nextEntry: DiaryEntry | null = nextPages.length
+      ? (nextPages.length > 1 ? { ...nextPages[0], more: nextPages.slice(1) } : nextPages[0])
+      : null;
+
+    if (previous) {
+      const restore = (pages: Record<string, DiaryEntry> = {}) => ({ ...pages, [date]: previous });
+      setRemoved(stack => [...stack, {
+        label: nextEntry ? "Folha excluída" : "Página do diário excluída",
+        undo: prev => journalId === "principal"
+          ? { ...prev, diary: restore(prev.diary) }
+          : {
+              ...prev,
+              journals: (prev.journals ?? []).map(item => item.id === journalId
+                ? { ...item, entries: restore(item.entries) } : item),
+            },
+      }]);
+    }
+    writeDiary(journalId, date, nextEntry);
+  }, [state.diary, state.journals, writeDiary]);
 
   const updateNotes = useCallback((slug: string, update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => {
     setState(prev => ({
@@ -670,7 +741,7 @@ export function CadernoProvider({ children, initialState }: {
     }));
   }, []);
 
-  const importBackup = useCallback((backup: Omit<CadernoState, "user">) => {
+  const importBackup = useCallback((backup: Omit<CadernoState, "user">, options?: { replaceAll?: boolean }) => {
     setRemoved([]);
     setState((prev) => ({
       ...prev,
@@ -678,6 +749,8 @@ export function CadernoProvider({ children, initialState }: {
       tasks: backup.tasks,
       habits: backup.habits,
       ideas: backup.ideas,
+      diary: options?.replaceAll ? backup.diary : (backup.diary ?? prev.diary),
+      journals: options?.replaceAll ? backup.journals : (backup.journals ?? prev.journals),
       goals: backup.goals,
       library: backup.library,
       spaces: backup.spaces,
@@ -864,6 +937,10 @@ export function CadernoProvider({ children, initialState }: {
       clearActionCue,
       login,
       changeSpaceIcon,
+      updateJournals,
+      deleteJournal,
+      writeDiary,
+      deleteDiarySheet,
       updateNotes,
       logout,
       toggleTask,
@@ -915,6 +992,10 @@ export function CadernoProvider({ children, initialState }: {
       clearActionCue,
       login,
       changeSpaceIcon,
+      updateJournals,
+      deleteJournal,
+      writeDiary,
+      deleteDiarySheet,
       updateNotes,
       logout,
       toggleTask,
