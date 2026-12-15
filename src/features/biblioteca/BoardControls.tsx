@@ -1,4 +1,4 @@
-import { Check, Copy, Focus, Frame, Group, LayoutGrid, Lock, Map as MapIcon, Maximize, MousePointer2, Presentation, Redo2, Settings2, Trash2, Undo2, Ungroup, Unlock, X } from "lucide-react";
+import { Check, Copy, Focus, Frame, Group, LayoutGrid, Lock, Map as MapIcon, Maximize, MousePointer2, Presentation, Redo2, Settings2, ThumbsUp, Timer, Trash2, Undo2, Ungroup, Unlock, X } from "lucide-react";
 import type { Point } from "./mapGeometry";
 import type { BoardLayout } from "@/shared/lib/studio";
 import { enclosing, type BoardObject, type Camera } from "./boardLayout";
@@ -34,16 +34,20 @@ export function BoardActions({ selected, rootId, run, menu, close, searching }: 
   </div>;
 }
 
-export function BoardControls({ layout, patch, run, history, settings, toggle, searching }: {
+export function BoardControls({ layout, patch, run, history, settings, toggle, searching, timerOpen, onToggleTimer, voting, onToggleVoting }: {
   layout: BoardLayout; patch: (patch: BoardLayout) => void; run: (action: BoardCommand) => void;
   history: { canUndo: boolean; canRedo: boolean; restore: (action: "undo" | "redo") => void };
   settings: boolean; toggle: () => void; searching: boolean;
+  timerOpen?: boolean; onToggleTimer?: () => void;
+  voting?: boolean; onToggleVoting?: () => void;
 }) {
   return <div className={s.boardTools} data-board-controls="">
     <button type="button" title="Desfazer no quadro (Ctrl+Z)" aria-label="Desfazer no quadro" disabled={!history.canUndo} onClick={() => history.restore("undo")}><Undo2 size={17}/></button>
     <button type="button" title="Refazer no quadro (Ctrl+Shift+Z)" aria-label="Refazer no quadro" disabled={!history.canRedo} onClick={() => history.restore("redo")}><Redo2 size={17}/></button>
     <button type="button" title="Organizar quadro" aria-label="Organizar quadro" disabled={searching} onClick={() => run("arrange")}><LayoutGrid size={17}/><span>Organizar</span></button>
     <button type="button" title="Grade e alinhamento" aria-label="Grade e alinhamento" aria-expanded={settings} onClick={toggle}><Settings2 size={17}/></button>
+    {onToggleTimer && <button type="button" title="Timer de foco na grade" aria-label="Timer da grade" aria-pressed={timerOpen} onClick={onToggleTimer}><Timer size={17}/></button>}
+    {onToggleVoting && <button type="button" title="Votar e priorizar itens" aria-label="Votar e priorizar" aria-pressed={voting} onClick={onToggleVoting}><ThumbsUp size={17}/></button>}
     <button type="button" title="Apresentar" aria-label="Apresentar" onClick={() => run("present")}><Presentation size={17}/></button>
     {settings && <section className={s.preferences} aria-label="Preferências do quadro">
       <strong>Fundo do quadro</strong>

@@ -14,37 +14,18 @@ import {
   ArrowUpRight,
   Award,
   BookOpen,
-  BoxSelect,
-  CalendarRange,
   Ellipsis,
-  FilePlus2,
   FileText,
-  Frame,
-  GitBranch,
   GripHorizontal,
-  Hand,
-  Highlighter,
-  Kanban,
-  LayoutTemplate,
   Link2,
   List,
   Lock,
   Maximize,
   Minus,
-  MousePointer2,
-  Network,
-  Paperclip,
-  PenTool,
   Plus,
   Search,
-  Shapes,
-  Sparkles,
   StickyNote,
-  Table2,
   ThumbsUp,
-  Timer,
-  Type,
-  Workflow,
   X,
 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
@@ -81,6 +62,7 @@ import { BoardTable, isTableItem, tableSize } from "./BoardTable";
 import { BoardTemplatesModal } from "./BoardTemplatesModal";
 import { BoardTimeline, isTimelineItem, timelineSize } from "./BoardTimeline";
 import { BoardTimer } from "./BoardTimer";
+import { BoardToolRail } from "./BoardToolRail";
 import { buildTemplateItems, type TemplateId } from "./boardTemplates";
 import { DEFAULT_MERMAID_CODE } from "./mermaidParser";
 import {
@@ -162,12 +144,6 @@ type DragState =
 
 const width = 256;
 const height = 186;
-const tools = [
-  ["select", MousePointer2, "Selecionar"],
-  ["marquee", BoxSelect, "Selecionar área"],
-  ["pan", Hand, "Mover quadro"],
-  ["link", Link2, "Conectar materiais"],
-] as const;
 
 function isMapItem(item: LibraryItem): item is MapLibraryItem {
   return item.studio?.kind === "map";
@@ -2312,218 +2288,58 @@ export function LibraryBoard({
                     setSettingsOpen(open => !open);
                   }}
                   searching={searching}
+                  timerOpen={timerOpen}
+                  onToggleTimer={() => setTimerOpen(open => !open)}
+                  voting={voting}
+                  onToggleVoting={() => setVoting(open => !open)}
                 />
 
-                <div
-                  className={s.bar}
-                  role="group"
-                  aria-label="Ferramentas do quadro"
-                  onClick={() => setSelectedNode(null)}
-                >
-                  {tools.map(([key, Icon, label]) => (
-                    <button
-                      type="button"
-                      key={key}
-                      aria-pressed={tool === key}
-                      title={label}
-                      aria-label={label}
-                      onClick={() => choose(key)}
-                    >
-                      <Icon />
-                    </button>
-                  ))}
-                  <i />
-                  <button
-                    type="button"
-                    aria-label="Nova moldura"
-                    title={
-                      selectedObjects.length
-                        ? "Envolver seleção em moldura"
-                        : "Nova moldura (Frame)"
-                    }
-                    onClick={() => createFrame(selectedObjects.length > 0)}
-                  >
-                    <Frame />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Caneta"
-                    title="Desenho livre (Caneta)"
-                    aria-pressed={tool === "pen"}
-                    onClick={() => choose(tool === "pen" ? "select" : "pen")}
-                  >
-                    <PenTool />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Marca-texto"
-                    title="Marca-texto"
-                    aria-pressed={tool === "highlighter"}
-                    onClick={() => choose(tool === "highlighter" ? "select" : "highlighter")}
-                  >
-                    <Highlighter />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Adicionar texto"
-                    title="Adicionar texto"
-                    onClick={() => write({ id: "", title: "", mark: { kind: "texto", tone: "done" } })}
-                  >
-                    <Type />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Formas"
-                    title="Formas"
-                    onClick={() => write({ id: "", title: "", mark: { kind: "retângulo", tone: "work" } })}
-                  >
-                    <Shapes />
-                  </button>
-                  <button
-                    type="button"
-                    title="Nova nota"
-                    aria-label="Nova nota"
-                    onClick={() => write({ id: "", title: "", content: "" })}
-                  >
-                    <StickyNote />
-                  </button>
-                  <button
-                    type="button"
-                    title="Nova folha de texto"
-                    aria-label="Nova folha de texto"
-                    onClick={() => {
-                      const id = addLibraryItem({
-                        title: "Novo documento",
-                        type: "Documento",
-                        subtitle: "Folha de texto",
-                        content: "",
-                        boardId: documentItem.id,
-                      });
-                      choose("select");
-                      search("");
-                      selectSheet(id);
-                    }}
-                  >
-                    <FileText />
-                  </button>
-                  <button
-                    type="button"
-                    title="Criar página"
-                    aria-label="Criar página"
-                    onClick={() => {
-                      const studio = newSheet();
-                      const id = addLibraryItem({
-                        title: "Nova página",
-                        studio,
-                        content: studioText(studio),
-                        type: "Documento",
-                        subtitle: "Página em blocos",
-                        boardId: documentItem.id,
-                      });
-                      search("");
-                      choose("select");
-                      read(id);
-                    }}
-                  >
-                    <FilePlus2 />
-                  </button>
-                  <button
-                    type="button"
-                    title="Criar mapa mental"
-                    aria-label="Criar mapa mental"
-                    onClick={() => createMap(false)}
-                  >
-                    <Network />
-                  </button>
-                  <button
-                    type="button"
-                    title="Criar mapa em cartões"
-                    aria-label="Criar mapa em cartões"
-                    onClick={() => createMap(true)}
-                  >
-                    <Workflow />
-                  </button>
-                  <button
-                    type="button"
-                    title="Novo diagrama Mermaid"
-                    aria-label="Novo diagrama Mermaid"
-                    onClick={createMermaid}
-                  >
-                    <GitBranch />
-                  </button>
-                  <button
-                    type="button"
-                    title={
-                      selectedObjects.some(o => o.item.sticky && !isBoardFrame(o.item))
-                        ? "Criar tabela a partir das notas selecionadas"
-                        : "Nova tabela"
-                    }
-                    aria-label="Nova tabela"
-                    onClick={createTableFromSelection}
-                  >
-                    <Table2 />
-                  </button>
-                  <button
-                    type="button"
-                    title={
-                      selectedObjects.some(o => o.item.sticky && !isBoardFrame(o.item))
-                        ? "Criar Kanban a partir das notas selecionadas"
-                        : "Novo Kanban"
-                    }
-                    aria-label="Novo Kanban"
-                    onClick={createKanbanFromSelection}
-                  >
-                    <Kanban />
-                  </button>
-                  <button
-                    type="button"
-                    title="Nova linha do tempo (Roadmap)"
-                    aria-label="Nova linha do tempo"
-                    onClick={createTimeline}
-                  >
-                    <CalendarRange />
-                  </button>
-                  <button
-                    type="button"
-                    title="Templates prontos"
-                    aria-label="Templates"
-                    onClick={() => setTemplatesOpen(true)}
-                  >
-                    <LayoutTemplate />
-                  </button>
-                  <i />
-                  <button
-                    type="button"
-                    title="IA na grade"
-                    aria-label="IA na grade"
-                    aria-pressed={aiOpen}
-                    onClick={() => setAiOpen(open => !open)}
-                  >
-                    <Sparkles />
-                  </button>
-                  <button
-                    type="button"
-                    title="Timer de foco na grade"
-                    aria-label="Timer da grade"
-                    aria-pressed={timerOpen}
-                    onClick={() => setTimerOpen(open => !open)}
-                  >
-                    <Timer />
-                  </button>
-                  <button
-                    type="button"
-                    title="Votar e priorizar itens"
-                    aria-label="Votar e priorizar"
-                    aria-pressed={voting}
-                    onClick={() => setVoting(open => !open)}
-                  >
-                    <ThumbsUp />
-                  </button>
-                  <i />
-                  <button type="button" title="Adicionar material" aria-label="Adicionar material" onClick={add}>
-                    <Paperclip />
-                  </button>
-                </div>
+                <BoardToolRail
+                  tool={tool}
+                  aiOpen={aiOpen}
+                  hasSelection={selectedObjects.length > 0}
+                  hasStickySelection={selectedObjects.some(o => o.item.sticky && !isBoardFrame(o.item))}
+                  onChooseTool={choose}
+                  onCreateFrame={() => createFrame(selectedObjects.length > 0)}
+                  onCreateText={() => write({ id: "", title: "", mark: { kind: "texto", tone: "done" } })}
+                  onCreateShape={() => write({ id: "", title: "", mark: { kind: "retângulo", tone: "work" } })}
+                  onCreateNote={() => write({ id: "", title: "", content: "" })}
+                  onCreateSheet={() => {
+                    const id = addLibraryItem({
+                      title: "Novo documento",
+                      type: "Documento",
+                      subtitle: "Folha de texto",
+                      content: "",
+                      boardId: documentItem.id,
+                    });
+                    choose("select");
+                    search("");
+                    selectSheet(id);
+                  }}
+                  onCreatePage={() => {
+                    const studio = newSheet();
+                    const id = addLibraryItem({
+                      title: "Nova página",
+                      studio,
+                      content: studioText(studio),
+                      type: "Documento",
+                      subtitle: "Página em blocos",
+                      boardId: documentItem.id,
+                    });
+                    search("");
+                    choose("select");
+                    read(id);
+                  }}
+                  onCreateMap={createMap}
+                  onCreateMermaid={createMermaid}
+                  onCreateTable={createTableFromSelection}
+                  onCreateKanban={createKanbanFromSelection}
+                  onCreateTimeline={createTimeline}
+                  onOpenTemplates={() => setTemplatesOpen(true)}
+                  onAttachMaterial={add}
+                  onToggleAi={() => setAiOpen(open => !open)}
+                  onClearNode={() => setSelectedNode(null)}
+                />
 
                 <button type="button" className={s.catalog} onClick={catalog}>
                   <List size={17} /> Catálogo
