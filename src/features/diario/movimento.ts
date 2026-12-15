@@ -31,8 +31,12 @@ function trajetorias(width: number, count: number, reverse: boolean) {
 }
 
 // A posição salva no celular pode ultrapassar metade da figura na folha dupla.
-export function pageLeft(x: number, size: number) {
-  return x < 50 ? Math.max(-size / 2, x * 2) : Math.min(100 - size / 2, x * 2 - 100);
+export function pageLeft(
+  x: number,
+  size: number,
+  side: "left" | "right" = x < 50 ? "left" : "right",
+) {
+  return side === "left" ? Math.max(-size / 2, x * 2) : Math.min(100 - size / 2, x * 2 - 100);
 }
 
 function cloneStickersInto(
@@ -43,14 +47,18 @@ function cloneStickersInto(
   stickerLayer.querySelectorAll<HTMLElement>("." + s.sticker).forEach((item) => {
     const leftPct = parseFloat(item.style.left);
     if (!Number.isFinite(leftPct)) return;
-    if (side === "left" ? leftPct >= 50 : leftPct < 50) return;
+    const size = Number(item.style.getPropertyValue("--sticker-size"));
+    const widthPct = Number.isFinite(size) ? size / 2 : 0;
+    const rot = Number(item.style.getPropertyValue("--rotation-factor")) || 1;
+    const extra = (widthPct * Math.max(0, rot - 1)) / 2;
+    const touchesSide = side === "left" ? leftPct - extra < 50 : leftPct + widthPct + extra > 50;
+    if (!touchesSide) return;
     const cloned = item.cloneNode(true) as HTMLElement;
     cloned.removeAttribute("aria-label");
     cloned.removeAttribute("aria-pressed");
     cloned.removeAttribute("aria-keyshortcuts");
     cloned.removeAttribute("title");
-    const size = Number(item.style.getPropertyValue("--sticker-size"));
-    cloned.style.left = pageLeft(leftPct, size) + "%";
+    cloned.style.left = pageLeft(leftPct, size, side) + "%";
     cloned.style.width = size + "%";
     container.append(cloned);
   });
@@ -197,8 +205,8 @@ function animateTurn(root: HTMLDivElement, from: number, page: number) {
     for (const face of [front, back]) {
       const slot = document.createElement("div");
       const isFront = face === front;
-      // A primeira faixa leva a parte da figura que ultrapassa a lombada.
-      const inner = i === 0 ? -width + "px" : "0px";
+      // A dobra da lombada nunca vaza para o lado oposto; só as bordas livres podem sobrar.
+      const inner = "0px";
       const outer = i === count - 1 ? -width + "px" : "0px";
       slot.style.overflow = "visible";
       slot.style.clipPath = isFront

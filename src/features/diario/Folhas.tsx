@@ -32,10 +32,10 @@ function stickerVariables(item: Sticker): CSSProperties {
   } as CSSProperties;
 }
 
-export function stickerStyle(item: Sticker): CSSProperties {
+export function stickerStyle(item: Sticker, side?: "left" | "right"): CSSProperties {
   return {
     ...stickerVariables(item),
-    left: pageLeft(item.x, item.size) + "%",
+    left: pageLeft(item.x, item.size, side) + "%",
     width: item.size + "%",
   };
 }
@@ -110,13 +110,13 @@ export function SheetPreview({ sheet }: { sheet: Sheet }) {
         <textarea readOnly value={sheet.text} placeholder="O que você quer lembrar de hoje?" />
       </div>
       {sheet.stickers
-        ?.filter((item) => item.x >= 50)
+        ?.filter((item) => item.x + item.size / 2 > 50)
         .map((item, i) => (
           <div
             key={i}
             className={s.sticker}
             aria-hidden="true"
-            style={stickerStyle(item)}
+            style={stickerStyle(item, "right")}
           >
             <span style={{ transform: `rotate(${item.angle}deg)` }}>
               <Figura art={item.art} />

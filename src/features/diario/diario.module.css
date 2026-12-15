@@ -1392,9 +1392,11 @@
   pointer-events: none;
 }
 
-.book[data-turn-dir="next"] .stickerLayer .sticker[data-side="right"],
-.book[data-turn-dir="prev"] .stickerLayer .sticker[data-side="left"] {
-  opacity: 0;
+@container (max-width: 690px) {
+  .book[data-turn-dir="next"] .stickerLayer .sticker[data-side="right"],
+  .book[data-turn-dir="prev"] .stickerLayer .sticker[data-side="left"] {
+    opacity: 0;
+  }
 }
 
 /* Espelha a face oposta e mostra apenas o que passa das três bordas livres. */
@@ -1570,6 +1572,24 @@
 
 /* Desktop (livro aberto em duas páginas) */
 @container (min-width: 691px) {
+  /* Na virada em folha dupla, a camada parada fica recortada exatamente na lombada
+     para que figuras coladas perto do centro não atravessem nem flutuem sobre a folha em 3D. */
+  .book[data-turn-dir="next"] > .stickerLayer {
+    clip-path: inset(-100% 50% -100% -100%);
+  }
+
+  .book[data-turn-dir="prev"] > .stickerLayer {
+    clip-path: inset(-100% -100% -100% 50%);
+  }
+
+  .front[data-revealing="true"] > .editor {
+    clip-path: inset(-100% -100% -100% 0);
+  }
+
+  .back[data-revealing="true"] > .day {
+    clip-path: inset(-100% 0 -100% -100%);
+  }
+
   /* Só as bordas livres das folhas empilhadas podem aparecer além da capa. */
   .leaf[data-flipped="false"]:not([data-turning]) > .front[data-visible="false"]:not([data-revealing]) > .editor {
     clip-path: polygon(0 -100%, 200% -100%, 200% 200%, 0 200%, 0 100%, 100% 100%, 100% 0, 0 0);

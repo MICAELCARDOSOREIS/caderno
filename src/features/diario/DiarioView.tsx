@@ -407,7 +407,9 @@ function Volume({
   }
 
   function overhangBack(stickers: Sheet["stickers"], side: "left" | "right") {
-    const items = stickers?.filter((item) => (item.x < 50) === (side === "left"));
+    const items = stickers?.filter((item) =>
+      side === "left" ? item.x < 50 : item.x + item.size / 2 > 50,
+    );
     if (!items?.length) return null;
     return (
       <div className={s.overhangBack} aria-hidden="true">
@@ -415,7 +417,7 @@ function Volume({
           <div
             key={i}
             className={s.sticker}
-            style={stickerStyle(item)}
+            style={stickerStyle(item, side)}
           >
             <span style={{ transform: `rotate(${item.angle}deg)` }}>
               <Figura art={item.art} />
@@ -452,7 +454,7 @@ function Volume({
                 key={i}
                 className={s.sticker}
                 aria-hidden="true"
-                style={stickerStyle(item)}
+                style={stickerStyle(item, "left")}
               >
                 <span style={{ transform: `rotate(${item.angle}deg)` }}>
                   <Figura art={item.art} />

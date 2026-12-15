@@ -423,6 +423,9 @@ describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
     expect(pageLeft(99, 55)).toBe(72.5);
     expect(pageLeft(43, 45)).toBe(86);
     expect(pageLeft(50, 45)).toBe(0);
+    // Figura atravessando a lombada: metade esquerda e metade direita alinhadas à dobra
+    expect(pageLeft(43, 30, "left")).toBe(86);
+    expect(pageLeft(43, 30, "right")).toBe(-14);
   });
 
   it("distingue toque duplo, gesto cancelado e virada sobre uma figura", () => {
