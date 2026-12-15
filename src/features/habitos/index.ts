@@ -1,3 +1,3 @@
-export { HabitosView } from "./components/HabitosView";
-export { calculateHabitsProgress } from "./utils/progress";
-export type { HabitsProgressSummary } from "./utils/progress";
+export { HabitosView } from "./view/HabitosView";
+export { calculateHabitsProgress } from "./usecase/HabitsUseCases";
+export type { HabitsProgressSummary } from "./model/HabitTypes";

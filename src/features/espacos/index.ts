@@ -1,1 +1,1 @@
-export { EspacoView } from "./EspacoView";
+export { EspacoView } from "./view/EspacoView";

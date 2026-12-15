@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
-import { MetasView } from "../components/MetasView";
+import { MetasView } from "../view/MetasView";
 
 jest.mock("next/navigation", () => ({
   usePathname: () => "/metas",

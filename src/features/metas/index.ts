@@ -1,3 +1,3 @@
-export { MetasView } from "./components/MetasView";
-export { GoalCard } from "./components/GoalCard";
-export { NewGoalModal } from "./components/NewGoalModal";
+export { MetasView } from "./view/MetasView";
+export { GoalCard } from "./view/GoalCard";
+export { NewGoalModal } from "./view/NewGoalModal";

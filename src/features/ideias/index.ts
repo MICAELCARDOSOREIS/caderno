@@ -1,2 +1,2 @@
-export { IdeiasView } from "./components/IdeiasView";
-export type { IdeaFilter } from "./types";
+export { IdeiasView } from "./view/IdeiasView";
+export type { IdeaFilter } from "./model/IdeaTypes";

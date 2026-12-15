@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
-import { IdeiasView } from "../components/IdeiasView";
+import { IdeiasView } from "../view/IdeiasView";
 
 jest.mock("next/navigation", () => ({
   usePathname: () => "/ideias",

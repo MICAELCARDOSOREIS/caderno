@@ -1,8 +1,14 @@
-export { FocoView } from "./components/FocoView";
-export { FocusTimerCard } from "./components/FocusTimerCard";
-export { ChangePriorityModal } from "./components/ChangePriorityModal";
+export { FocoView } from "./view/FocoView";
+export { FocusTimerCard } from "./view/FocusTimerCard";
+export { ChangePriorityModal } from "./view/ChangePriorityModal";
 export {
   useFocusTimer,
   formatTimerSeconds,
   type FocusTimerStatus,
-} from "./hooks/useFocusTimer";
+} from "./viewmodel/useFocusTimer";
+export {
+  useFocoViewModel,
+  type FocoTimerViewState,
+  type FocoViewModelActions,
+  type FocoViewModelState,
+} from "./viewmodel/useFocoViewModel";
