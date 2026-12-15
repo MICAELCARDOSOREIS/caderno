@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 export async function diario(page, account, logout, snapshot) {
   const button = name => page.getByRole("button", {name, exact:true});
   const text = page.getByLabel("Texto do diário");
+  const checkSheetLayout = async () => {
+    const title = await page.getByLabel("Título do dia").boundingBox();
+    const writing = await text.boundingBox();
+    const navigation = await page.getByRole("navigation", { name: "Navegação das folhas" }).boundingBox();
+    const lines = await text.evaluate(field => field.clientHeight / parseFloat(getComputedStyle(field).lineHeight));
+    assert.equal(Math.round(lines), 15);
+    assert.ok(title.y < writing.y && navigation.y + navigation.height <= title.y);
+  };
   const saved = () => page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().method() === "PUT" && r.ok());
   const capture = async name => {
     if (!process.env.DIARIO_CAPTURAS) return;
@@ -32,7 +40,7 @@ export async function diario(page, account, logout, snapshot) {
   await drag("right", .55, 2);
   await drag("left", .55, 1);
   await capture("perfil");
-  await button("Inspiração").click();
+  await button("Abrir mural anual").click();
   await capture("inspiracao");
   await button("Fechar inspiração").click();
   await button("Próxima página").click();
@@ -46,6 +54,7 @@ export async function diario(page, account, logout, snapshot) {
   }
   await button("Próxima página").click();
   await Promise.all([saved(), text.fill("Minha primeira lembrança")]);
+  await checkSheetLayout();
   await capture("escrita");
   const book = page.locator("[data-page]");
   const baseWidth = (await book.boundingBox()).width;
@@ -84,15 +93,46 @@ export async function diario(page, account, logout, snapshot) {
   await capture("colecao");
   await Promise.all([saved(),button("Colar Farol").click()]);
   const art = button("Mover Farol");
+  await art.click();
+  assert.equal(await art.getAttribute("aria-pressed"), "false");
+  await art.dblclick();
+  assert.equal(await art.getAttribute("aria-pressed"), "true");
   const boxArt = await art.boundingBox();
   await page.mouse.move(boxArt.x+12,boxArt.y+12);
   await page.mouse.down();
   await page.mouse.move(boxArt.x-32,boxArt.y+75,{steps:8});
   await page.mouse.up();
   await Promise.all([saved(),button("Girar figura").click()]);
-  await button("Pronto").click();
+  const handle = await button("Redimensionar figura").boundingBox();
+  await page.mouse.move(handle.x + 14, handle.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 32, handle.y + 32, { steps: 4 });
+  await page.mouse.up();
+  assert.ok((await art.boundingBox()).width > boxArt.width);
+  const tools = page.getByRole("group", { name: "Ajustar figura" });
+  const paper = await tools.boundingBox();
+  const resized = await art.boundingBox();
+  await page.mouse.move(resized.x + resized.width / 2, resized.y + resized.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(paper.x, paper.y + paper.height, { steps: 8 });
+  await page.mouse.up();
+  assert.ok((await art.boundingBox()).x < paper.x);
+  for (const control of await tools.getByRole("button").all()) {
+    const box = await control.boundingBox();
+    assert.ok(box.x >= paper.x && box.y >= paper.y);
+    assert.ok(box.x + box.width <= paper.x + paper.width);
+    assert.ok(box.y + box.height <= paper.y + paper.height);
+  }
+  await text.click({ position: { x: 5, y: 5 } });
+  assert.equal(await button("Redimensionar figura").count(), 0);
   await capture("colagem");
-  await button("Folha anterior").click();
+  const corner = await art.boundingBox();
+  await page.mouse.move(corner.x + corner.width * .75, corner.y + corner.height * .25);
+  await page.mouse.down();
+  await page.mouse.move(paper.x + paper.width * .45, corner.y + corner.height * .25, { steps: 12 });
+  assert.equal(await page.locator("[data-dragging=true]").count(), 1);
+  await page.mouse.up();
+  await page.locator('[data-page="3"]').waitFor();
   assert.equal(await text.inputValue(),"Passeio de trem");
   await page.goto("/chat");
   const prompt = page.getByLabel("Mensagem",{exact:true});
@@ -128,9 +168,10 @@ export async function diario(page, account, logout, snapshot) {
   await page.getByRole("banner").getByText("Escrever hoje").click();
   assert.equal(await text.inputValue(),"Minha primeira lembrança");
   await capture("celular");
+  await checkSheetLayout();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),375);
   await Promise.all([saved(),text.fill("Registro editado")]);
-  await button("Minhas páginas").click();
+  await button("Índice").click();
   await page.getByLabel("Buscar nas páginas").fill("editado");
   await page.getByRole("button", { name: /Registro editado/ }).click();
   assert.equal(await text.inputValue(),"Registro editado");

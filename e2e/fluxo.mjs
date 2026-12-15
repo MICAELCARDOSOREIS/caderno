@@ -14,7 +14,15 @@ import { chromium } from "playwright";
 const dir = await mkdtemp(join(tmpdir(), "caderno-"));
 const baseURL = "http://127.0.0.1:3417";
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3417"], {
-  env: { ...process.env, CADERNO_DB_PATH: join(dir, "test.sqlite"), NVIDIA_API_KEY: "" },
+  env: {
+    ...process.env,
+    CADERNO_DB_PATH: join(dir, "test.sqlite"),
+    DATABASE_URL: "",
+    SUPABASE_URL: "",
+    NEXT_PUBLIC_SUPABASE_URL: "",
+    SUPABASE_SECRET_KEY: "",
+    SUPABASE_SERVICE_ROLE_KEY: "",
+  },
   stdio: "inherit",
 });
 let browser;
@@ -38,6 +46,19 @@ try {
     await page.locator("form button[type=submit]").click();
     await page.waitForURL("**/hoje");
     await button("Abrir menu").or(button("Sair")).first().waitFor();
+  };
+  const configureModels = async () => {
+    const response = await page.request.put("/api/ai-config", {
+      headers: { Origin: baseURL },
+      data: {
+        models: [
+          { id: "proprio", label: "Meu modelo", modelId: "vendor/proprio" },
+          { id: "rapido", label: "Meu modelo rápido", modelId: "vendor/rapido" },
+          { id: "compacto", label: "Meu modelo compacto", modelId: "vendor/compacto" },
+        ],
+      },
+    });
+    assert.ok(response.ok());
   };
   const snapshot = async () => (await (await page.request.get("/api/session")).json()).state;
   const logout = async () => {
@@ -73,6 +94,19 @@ try {
   }
   await account("mapa@example.org");
   await page.goto("/chat");
+  const firstModel = page.getByRole("button", { name: "Modelo do Chat" });
+  await firstModel.getByText("Ajuda local").waitFor();
+  await firstModel.click();
+  assert.equal(await page.getByText(/Nemotron|NVIDIA/).count(), 0);
+  await page.getByRole("link", { name: "Configurar meus modelos" }).click();
+  await page.getByRole("heading", { name: "API e chaves" }).waitFor();
+  await page.getByRole("link", { name: "Cadastrar ou importar meus modelos" }).click();
+  await page.getByLabel("Nome do modelo").fill("Modelo do mapa");
+  await page.getByLabel("ID do modelo").fill("vendor/mapa");
+  await button("Adicionar modelo").click();
+  await page.getByText("vendor/mapa", { exact: true }).waitFor();
+  await page.goto("/chat");
+  await firstModel.getByText("Modelo do mapa").waitFor();
   await page.context().route("**/api/chat", route => route.fulfill({ json: { content: [
     "## Mapa mental: Catálogo",
     "### View | ação | estado", "- Mostra a tela e recebe toques.",
@@ -114,6 +148,7 @@ try {
   await page.goto("/agenda");
   await page.waitForURL("**/entrar");
   await account("primeira@example.org");
+  await configureModels();
   assert.ok((await page.request.get("/api/health")).ok());
   assert.equal((await (await page.request.get("/api/push")).json()).key.length,87);
   await button("Recolher menu").click();
@@ -151,11 +186,11 @@ try {
   await button("Histórico").click();
   const model = page.getByLabel("Modelo do Chat");
   await model.click();
-  await button("Nemotron 3.5 Lightning").click();
+  await button("Meu modelo rápido").click();
   await page.getByLabel("Usar meu dia").check();
   await model.click();
-  await page.getByLabel("Buscar modelo").fill("bolt");
-  await button("Nemotron 3.5 Bolt").click();
+  await page.getByLabel("Buscar modelo").fill("compacto");
+  await button("Meu modelo compacto").click();
   assert.equal(await page.getByLabel("Usar meu dia").isChecked(), false);
   await model.click();
   await page.getByRole("button", { name: /Ajuda local/ }).click();
@@ -176,7 +211,7 @@ try {
   assert.equal((await snapshot()).tasks.length, 0);
   assert.equal((await snapshot()).conversations.length, 0);
   await model.click();
-  await button("Nemotron 3 Ultra").click();
+  await button("Meu modelo").click();
   await page.context().route("**/api/chat", route => route.fulfill({ json: {
     content: "Agendar reunião?", suggestedTask: {
       title: "Reunião", subtitle: "Hoje", time: "14:30", category: "work",
@@ -249,16 +284,22 @@ try {
   assert.ok(material.content.includes("Biblioteca"));
   const fileUrl = "/api/library/files?id=" + material.fileId;
   assert.deepEqual(await (await page.request.get(fileUrl)).body(), pdf);
-  const openReader = async (name, title) => {
-    const opened = page.waitForEvent("popup");
-    const scope = title ? page.locator("tr").filter({has:page.getByText(title,{exact:true})}) : page;
-    await scope.getByRole("link", { name, exact: true }).click();
-    const reader = await opened;
-    reader.on("pageerror", error => errors.push(error.message));
-    await reader.waitForURL("**/biblioteca/ler/**");
-    return reader;
+  const openReader = async title => {
+    const row = page.locator("tr").filter({has:page.getByText(title,{exact:true})});
+    assert.equal(await row.getByRole("link", { name: /^Ler / }).count(), 0);
+    await row.getByRole("button", { name: "Abrir quadro de " + title }).click();
+    if (title !== "Apostila") {
+      await page.getByLabel("Editor visual estilo Word").waitFor();
+      assert.equal(await button("Voltar ao quadro").count(), 0);
+      return page;
+    }
+    const card = page.locator('[data-main="true"]');
+    assert.equal(await card.getByRole("link").getAttribute("target"), null);
+    await card.getByRole("link").click();
+    await page.waitForURL(url => url.searchParams.has("quadro") && url.searchParams.has("ler"));
+    return page;
   };
-  const reader = await openReader("Ler PDF");
+  const reader = await openReader("Apostila");
   await reader.locator("canvas[width]").waitFor();
   await reader.getByLabel("Aumentar zoom").click();
   await reader.getByText("125%").waitFor();
@@ -278,12 +319,14 @@ try {
   await reader.getByLabel("Páginas marcadas").selectOption("2");
   assert.ok((await jump).ok());
   await reader.getByLabel("PDF, página 2").waitFor();
-  await page.goto("/hoje");
-  const independent = reader.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.library[0].bookmarks.length === 0);
+  await reader.getByRole("button", {name:"Voltar ao quadro"}).click();
+  await page.getByRole("region", {name:"Quadro de Apostila"}).waitFor();
+  await page.getByRole("button", {name:"Catálogo"}).click();
+  await openReader("Apostila");
+  const unmarked = reader.waitForResponse(r => r.url().endsWith("/api/data") && r.request().postDataJSON().state.library[0].bookmarks.length === 0);
   await reader.getByLabel("Desmarcar página", { exact: true }).click();
-  assert.ok((await independent).ok());
+  assert.ok((await unmarked).ok());
   await page.goto("/biblioteca");
-  await reader.close();
   await button("Mais opções de Apostila").click();
   await button("Detalhes e anotações").click();
   assert.equal(await page.locator("dialog canvas").count(), 0);
@@ -310,7 +353,7 @@ try {
     const storedRes = await stored;
     assert.ok(storedRes.ok(), `stored ${name} failed with ${storedRes.status()}`);
     assert.ok((await snapshot()).library[0].content.includes("Conteúdo"));
-    const doc = await openReader("Ler documento", name.split(".")[0]);
+    const doc = await openReader(name.split(".")[0]);
     await doc.setViewportSize({ width: 375, height: 812 });
     await doc.getByRole("button", { name: "Visualizar" }).waitFor();
     if (name === "Texto.txt") {
@@ -370,10 +413,11 @@ try {
       await editor.waitFor();
       await doc.getByRole("button", { name: "Assistente IA" }).click();
       const readerModel = doc.getByLabel("Modelo de IA");
-      assert.equal(await readerModel.inputValue(), "ultra");
-      await readerModel.selectOption("lightning");
+      await readerModel.getByRole("option", { name: "Meu modelo", exact: true }).waitFor({ state: "attached" });
+      assert.equal(await readerModel.inputValue(), "custom:proprio");
+      await readerModel.selectOption("custom:rapido");
       await doc.route("**/api/chat", async (route) => {
-        assert.equal(route.request().headers()["x-caderno-model"], "lightning");
+        assert.equal(route.request().headers()["x-caderno-model"], "custom:rapido");
         await route.fulfill({ json: { content: "## Resumo gerado pela IA\n\n- Ponto 1" } });
       }, { times: 1 });
       await doc.getByRole("button", { name: "Resumir" }).click();
@@ -393,21 +437,22 @@ try {
       assert.equal((await snapshot()).library[0].related.length,1);
     }
     await doc.getByRole("button", { name: "Visualizar" }).click();
-    await doc.locator("article").waitFor();
-    const text = await doc.locator("article").innerText();
+    await doc.locator("[data-editor] article").waitFor();
+    const text = await doc.locator("[data-editor] article").innerText();
     assert.ok(text.includes(name.endsWith(".txt") ? "Fim do texto" : "Conteúdo"));
     assert.ok(await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await doc.close();
-    if (name !== "Anexo.docx") await page.reload();
+    await page.getByRole("button", {name:"Catálogo"}).click();
+    await page.setViewportSize({ width: 1366, height: 850 });
   }
   await page.goto("/chat");
-  await page.getByRole("button", { name: "Modelo do Chat" }).getByText("Nemotron 3.5 Lightning").waitFor();
+  await page.getByRole("button", { name: "Modelo do Chat" }).getByText("Meu modelo rápido").waitFor();
   await page.goto("/biblioteca");
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.setViewportSize({ width: 1366, height: 850 });
   await logout();
   await account("segunda@example.org");
+  assert.deepEqual((await (await page.request.get("/api/ai-config")).json()).models, []);
   assert.equal((await page.request.get("/api/history?revision=1")).status(),404);
   assert.equal((await (await page.request.get("/api/history")).json()).trash.length,0);
   assert.equal((await page.request.get(fileUrl)).status(), 404);

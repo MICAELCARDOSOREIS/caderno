@@ -13,6 +13,7 @@ export async function quadro(page, snapshot) {
     await click("Criar página");
     await page.getByLabel("Título na Biblioteca").fill(title);
     await Promise.all([saved(), click("Concluir")]);
+    await click("Catálogo");
   }
   const enter = title => page.getByRole("link", {name:title,exact:true}).click();
   await capture("inicio");
@@ -35,6 +36,7 @@ export async function quadro(page, snapshot) {
   await page.getByLabel("Título do mapa", { exact: true }).fill("Ideias para o projeto");
   await titleUpdated;
   await click("Adicionar conceito");
+  await click("Conexões");
   await page.getByLabel("Conectar ao conceito", { exact: true }).selectOption({ index: 1 });
   await page.getByLabel("Rótulo da conexão", { exact: true }).fill("origina");
   const edgeSaved = page.waitForResponse(
