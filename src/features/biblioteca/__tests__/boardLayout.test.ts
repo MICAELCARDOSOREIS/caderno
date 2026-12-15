@@ -1,4 +1,4 @@
-import { alignDrag, arrange, expandSelection, gridStep, intersects, type BoardObject } from "../boardLayout";
+import { alignDrag, arrange, expandSelection, gridStep, intersects, layoutCards, type BoardObject } from "../usecase/boardLayout";
 import type { BoardLayout } from "@/shared/lib/studio";
 
 function obj(id: string, x: number, y: number, layout?: BoardLayout): BoardObject {
@@ -26,4 +26,25 @@ it("organiza grupos e molduras sem mover bloqueados nem separar o conteúdo", ()
   expect(result.get("e")!.x-result.get("d")!.x).toBe(80);
   const boxes = objects.slice(0,4).map(o => ({ ...o.box, ...result.get(o.item.id) }));
   boxes.forEach((box,i) => boxes.slice(i+1).forEach(other => expect(intersects(box,other,48)).toBe(false)));
+});
+
+it("posiciona 500 cartões sem sobreposição em tempo limitado", () => {
+  const items = Array.from({ length: 500 }, (_, index) => ({
+    id: `item-${index}`,
+    title: `Item ${index}`,
+    addedLabel: "",
+    subtitle: "",
+    type: "Documento" as const,
+  }));
+  const sizes = new Map(items.map(item => [item.id, { w: 150, h: 130 }]));
+  const started = performance.now();
+  const positions = layoutCards(items, 4, false, [], sizes);
+  const elapsed = performance.now() - started;
+
+  expect(positions.size).toBe(items.length);
+  expect(elapsed).toBeLessThan(1500);
+  const boxes = items.map(item => ({ ...positions.get(item.id)!, ...sizes.get(item.id)! }));
+  boxes.forEach((box, index) => boxes.slice(index + 1).forEach(other => {
+    expect(intersects(box, other, 24)).toBe(false);
+  }));
 });

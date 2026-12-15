@@ -1,4 +1,4 @@
-import { DEFAULT_MERMAID_CODE, parseMermaid } from "../mermaidParser";
+import { DEFAULT_MERMAID_CODE, parseMermaid } from "../usecase/mermaidParser";
 
 describe("mermaidParser", () => {
   it("interpreta flowchart com formas, setas e rótulos", () => {

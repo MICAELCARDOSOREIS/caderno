@@ -332,6 +332,7 @@
 
 .book[data-closed="true"] {
   translate: 25%;
+  scale: 1;
 }
 
 .book :is(input, textarea) {
@@ -434,6 +435,18 @@
   position: relative;
   overflow: visible;
   gap: 10px;
+}
+
+.surfaceEditor {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.surfaceEditor :global(.sticker),
+.surfaceEditor :is(.sticker, .sticker *) {
+  pointer-events: auto;
 }
 
 .book small,
@@ -1618,7 +1631,7 @@
 
   .book[data-open="true"] {
     translate: -17%;
-    scale: 0.83;
+    scale: 1;
   }
 
   /* Com o livro aberto, a dobra e a textura cobrem também as figuras coladas. */

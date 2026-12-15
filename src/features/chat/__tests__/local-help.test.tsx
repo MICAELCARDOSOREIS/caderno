@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
-import { LocalHelp } from "../LocalHelp";
+import { LocalHelp } from "../view/LocalHelp";
 
 function send(question: string) {
   const input = screen.getByLabelText("Pergunta de suporte");

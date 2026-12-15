@@ -1,1 +1,1 @@
-export { ChatView } from "./ChatView";
+export { ChatView } from "./view/ChatView";

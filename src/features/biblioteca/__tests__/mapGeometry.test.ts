@@ -1,4 +1,4 @@
-import { MAP_NODE_MIN_HEIGHT, MAP_NODE_WIDTH, getMapBounds, nextConceptPosition, routeMapEdge, toggleMapCards } from "../mapGeometry";
+import { MAP_NODE_MIN_HEIGHT, MAP_NODE_WIDTH, getMapBounds, nextConceptPosition, routeMapEdge, toggleMapCards } from "../usecase/mapGeometry";
 import { newDiagram } from "@/shared/lib/studio";
 
 describe("mapGeometry", () => {

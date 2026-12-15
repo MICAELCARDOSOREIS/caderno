@@ -3,8 +3,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { CadernoProvider, useCaderno } from "@/shared/lib/caderno-store";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
-import { FormattedMessageContent } from "../FormattedMessageContent";
-import { ChatView } from "../ChatView";
+import { FormattedMessageContent } from "../view/FormattedMessageContent";
+import { ChatView } from "../view/ChatView";
 
 jest.mock("next/navigation", () => ({
   usePathname: () => "/chat",

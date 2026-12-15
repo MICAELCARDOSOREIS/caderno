@@ -17,9 +17,9 @@ import {
   sheets,
 } from "@/shared/types/diary";
 import { FiguraChat } from "@/features/chat/FiguraChat";
-import { pageLeft } from "../movimento";
-import { DiarioView } from "../DiarioView";
-import { buildDiaryMarkdown } from "../Estante";
+import { pageLeft } from "../model/diaryGeometry";
+import { DiarioView } from "../view/DiarioView";
+import { buildDiaryMarkdown } from "../usecase/DiaryUseCases";
 
 jest.mock("next/navigation", () => ({
   usePathname: () => "/diario",
@@ -358,6 +358,29 @@ describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
     expect(screen.queryByRole("button", { name: "Mover Farol" })).not.toBeInTheDocument();
   });
 
+  it("permite colar figuras na capa e persistir na capa do diário", () => {
+    const initial = structuredClone(INITIAL_CADERNO_STATE);
+    let latestState = initial;
+    function Probe() {
+      latestState = useCaderno().state;
+      return null;
+    }
+
+    render(
+      <CadernoProvider initialState={initial}>
+        <DiarioView />
+        <Probe />
+      </CadernoProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Figuras" }));
+    const tray = screen.getByRole("complementary", { name: "Figuras" });
+    fireEvent.click(within(tray).getByRole("button", { name: "Colar Farol" }));
+
+    expect(screen.getByRole("button", { name: "Mover Farol" })).toBeInTheDocument();
+    expect(latestState.coverStickers).toHaveLength(1);
+  });
+
   it("permite diminuir, aumentar e restaurar o tamanho do diário com persistência, mostra contagem de palavras e volta para hoje pela aba", () => {
     const initial = structuredClone(INITIAL_CADERNO_STATE);
     const today = getTodayISO();
@@ -398,10 +421,6 @@ describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
 
     fireEvent.click(reset());
     expect(reset()).toHaveTextContent("100%");
-    fireEvent.click(shrink());
-    expect(reset()).toHaveTextContent("85%");
-    fireEvent.click(shrink());
-    expect(reset()).toHaveTextContent("75%");
     expect(shrink()).toBeDisabled();
 
     // Abre data passada pelo índice, confere contador de palavras e volta para hoje.

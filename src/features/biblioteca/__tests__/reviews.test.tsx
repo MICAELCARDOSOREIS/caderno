@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
-import { grade, Reviews, SaveCards } from "../Reviews";
+import { Reviews, SaveCards } from "../view/Reviews";
+import { grade } from "../usecase/libraryCatalog";
 
 it("salva pares únicos e aplica autoavaliação ao questionário", () => {
   render(<CadernoProvider><SaveCards item={INITIAL_CADERNO_STATE.library[0]} text={"Título\nCor? | Verde\nCor? | Verde"}/><Reviews /></CadernoProvider>);

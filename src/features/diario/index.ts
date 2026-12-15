@@ -1,1 +1,1 @@
-export { DiarioView } from "./DiarioView";
+export { DiarioView } from "./view/DiarioView";

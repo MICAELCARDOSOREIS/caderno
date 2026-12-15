@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { NextRequest } from "next/server";
 import { imageEndpointFromChat } from "@/shared/lib/chat-endpoint";
-import { isFigureRequest } from "../figureIntent";
+import { isFigureRequest } from "../usecase/figureIntent";
 import { POST as discover } from "@/app/api/ai-config/discover/route";
 import { POST as testModel } from "@/app/api/ai-config/test/route";
 import { getDb, getSession } from "@/shared/server/session";

@@ -1,5 +1,4 @@
-import { matches, catalog, duplicate } from "../library";
-import { excerpts } from "../Study";
+import { matches, catalog, duplicate, excerpts } from "../usecase/libraryCatalog";
 const doc = {
   title: "Gestão",
   subtitle: "Livro",

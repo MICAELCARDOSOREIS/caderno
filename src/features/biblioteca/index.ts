@@ -1,2 +1,2 @@
-export { BibliotecaView } from "./BibliotecaView";
-export { LibraryReader } from "./LibraryReader";
+export { BibliotecaView } from "./view/BibliotecaView";
+export { LibraryReader } from "./view/LibraryReader";

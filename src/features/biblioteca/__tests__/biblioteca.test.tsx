@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { CadernoProvider } from "@/shared/lib/caderno-store";
-import { BibliotecaView } from "../BibliotecaView";
+import { BibliotecaView } from "../view/BibliotecaView";
 
 jest.mock("next/navigation", () => ({
   usePathname: () => "/biblioteca",
@@ -415,6 +415,28 @@ describe("BibliotecaView (F9)", () => {
     expect(location.search).not.toContain("ler=");
   });
 
+  it("move uma seleção com clique no destino, sem exigir arraste", () => {
+    renderBiblioteca();
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Abrir quadro de Planilha Q4");
+    click("Nova nota");
+    fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Mover sem arrastar" } });
+    click("Salvar nota");
+
+    const note = screen.getByText("Mover sem arrastar").closest<HTMLElement>("[data-card]")!;
+    fireEvent.click(screen.getByText("Mover sem arrastar"), { shiftKey: true });
+    expect(note).toHaveAttribute("data-selected", "true");
+    const before = { left: note.style.left, top: note.style.top };
+    click("Mover seleção por clique");
+    expect(screen.getByText("Modo mover: clique no destino. Escape cancela.")).toBeInTheDocument();
+    const board = screen.getByRole("region", { name: "Quadro de Planilha Q4" });
+    fireEvent.click(board, { clientX: 900, clientY: 600 });
+
+    const movedNote = screen.getByText("Mover sem arrastar").closest<HTMLElement>("[data-card]")!;
+    expect(movedNote.style.left !== before.left || movedNote.style.top !== before.top).toBe(true);
+    expect(screen.queryByText("Modo mover: clique no destino. Escape cancela.")).not.toBeInTheDocument();
+  });
+
   it("exibe e edita mapa mental diretamente fora no quadro, sem precisar entrar em cartão", () => {
     renderBiblioteca();
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -678,7 +700,10 @@ describe("BibliotecaView (F9)", () => {
 });
 
 describe("Biblioteca pessoal", () => {
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState(null, "", "/biblioteca");
+  });
 
   it("mostra filtros e seleção de estudo somente quando solicitados", () => {
     renderBiblioteca();
@@ -706,6 +731,92 @@ describe("Biblioteca pessoal", () => {
     });
     expect(screen.getByText("Planilha Q4")).toBeInTheDocument();
     expect(screen.getByText("1 item")).toBeInTheDocument();
+  });
+
+  it("oculta os filhos ao arquivar o quadro e os revela ao desarquivá-lo", () => {
+    renderBiblioteca();
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Abrir quadro de Planilha Q4");
+    click("Nova nota");
+    fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Filho recuperável" } });
+    click("Salvar nota");
+    click("Catálogo");
+    click("Mais opções de Planilha Q4");
+    click("Arquivar");
+    expect(screen.queryByText("Filho recuperável")).not.toBeInTheDocument();
+
+    click("Filtros");
+    fireEvent.change(screen.getByLabelText("Exibir"), { target: { value: "Arquivados" } });
+    expect(screen.getByText(/1 item no quadro; desarquive para abrir/)).toBeInTheDocument();
+    click("Desarquivar quadro");
+    fireEvent.change(screen.getByLabelText("Exibir"), { target: { value: "Ativos" } });
+    click("Abrir quadro de Planilha Q4");
+    expect(screen.getByText("Filho recuperável")).toBeInTheDocument();
+  });
+
+  it("revela os itens-filhos ao restaurar a raiz da lixeira", async () => {
+    stubGlobal("fetch", jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ usedBytes: 0, fileCount: 0, reclaimableBytes: 0, quotaBytes: 150 * 1024 ** 2 }),
+    }));
+    renderBiblioteca();
+    try {
+      const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+      click("Abrir quadro de Planilha Q4");
+      click("Nova nota");
+      fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Filho restaurável" } });
+      click("Salvar nota");
+      click("Catálogo");
+      click("Mais opções de Planilha Q4");
+      click("Mover para a lixeira");
+      click("Filtros");
+      fireEvent.change(screen.getByLabelText("Exibir"), { target: { value: "Lixeira" } });
+
+      expect(await screen.findByText(/1 item oculto no quadro; restaure a raiz para recuperar o acesso/)).toBeInTheDocument();
+      expect(screen.queryByText("Filho restaurável")).not.toBeInTheDocument();
+      click("Restaurar");
+      fireEvent.change(screen.getByLabelText("Exibir"), { target: { value: "Ativos" } });
+      click("Abrir quadro de Planilha Q4");
+      expect(screen.getByText("Filho restaurável")).toBeInTheDocument();
+    } finally {
+      unstubAllGlobals();
+    }
+  });
+
+  it("esvazia a lixeira da raiz junto com os filhos ocultos", async () => {
+    const request = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ usedBytes: 0, fileCount: 0, reclaimableBytes: 0, quotaBytes: 150 * 1024 ** 2 }),
+    });
+    stubGlobal("fetch", request);
+    renderBiblioteca();
+    try {
+      const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+      click("Abrir quadro de Planilha Q4");
+      click("Nova nota");
+      fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Filho da lixeira" } });
+      click("Salvar nota");
+      click("Catálogo");
+      click("Mais opções de Planilha Q4");
+      click("Mover para a lixeira");
+      click("Filtros");
+      fireEvent.change(screen.getByLabelText("Exibir"), { target: { value: "Lixeira" } });
+
+      expect(await screen.findByText(/Anexos: 0.0 de 150 MB/)).toBeInTheDocument();
+      expect(screen.getByText(/1 item oculto no quadro; restaure a raiz para recuperar o acesso/)).toBeInTheDocument();
+      expect(screen.queryByText("Filho da lixeira")).not.toBeInTheDocument();
+      const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+      try {
+        click("Esvaziar lixeira");
+        await screen.findByText("Lixeira esvaziada. Os quadros e itens vinculados foram removidos.");
+      } finally {
+        confirm.mockRestore();
+      }
+      expect(screen.getByText("Lixeira esvaziada. Os quadros e itens vinculados foram removidos.")).toBeInTheDocument();
+      expect(screen.queryByText("Planilha Q4")).not.toBeInTheDocument();
+    } finally {
+      unstubAllGlobals();
+    }
   });
 
   it("retoma a leitura e pesquisa notas sem acentos", () => {

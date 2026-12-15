@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { blocksOf } from "../Organize";
-import { WordEditor } from "../WordEditor";
+import { blocksOf } from "../usecase/libraryCatalog";
+import { WordEditor } from "../view/WordEditor";
 
 it("mantém trechos de código com linhas vazias no mesmo bloco", () => {
   expect(blocksOf("Antes\n\n~~~\nA\n\nB\n~~~\n\nDepois")).toEqual(["Antes","~~~\nA\n\nB\n~~~","Depois"]);

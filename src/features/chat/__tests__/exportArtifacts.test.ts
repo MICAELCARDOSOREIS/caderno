@@ -3,7 +3,7 @@ import {
   buildDocumentHtml,
   buildSlidesHtml,
   parseContentToSlides,
-} from "../exportArtifacts";
+} from "../usecase/exportArtifacts";
 
 describe("exportArtifacts (Slides & PDF)", () => {
   it("converte resposta estruturada em slides individuais", () => {

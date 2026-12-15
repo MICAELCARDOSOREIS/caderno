@@ -2030,7 +2030,8 @@
   font-size: 12.5px;
   font-weight: 600;
 }
-.aiRunBtn:disabled {
+.aiRunBtn:disabled,
+.aiApplyBtn:disabled {
   opacity: 0.4;
   cursor: default;
   pointer-events: none;
@@ -2057,6 +2058,15 @@
 .aiPreview p {
   margin: 0;
   color: var(--ink);
+}
+.historyNotice {
+  max-width: 22rem;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--surface-light-subtle);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 /* ---------------- Barra Lateral Unificada (Sem Scrollbar) + Flyouts ---------------- */

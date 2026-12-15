@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import type { LibraryItem } from "@/shared/types/domain";
-import { LibraryReader } from "../LibraryReader";
+import { LibraryReader } from "../view/LibraryReader";
 
 const mockUpdateLibraryItem = jest.fn();
 
