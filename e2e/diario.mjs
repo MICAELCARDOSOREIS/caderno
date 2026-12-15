@@ -62,11 +62,9 @@ export async function diario(page, account, logout, snapshot) {
   await page.getByText("115%", { exact: true }).waitFor();
   await page.waitForFunction((w) => document.querySelector("[data-page]").getBoundingClientRect().width > w + 20, baseWidth);
   await button("Diminuir tamanho do diário").click();
-  await button("Diminuir tamanho do diário").click();
-  await page.getByText("85%", { exact: true }).waitFor();
-  await page.waitForFunction((w) => document.querySelector("[data-page]").getBoundingClientRect().width < w - 20, baseWidth);
-  await button("Restaurar tamanho padrão do diário").click();
   await page.getByText("100%", { exact: true }).waitFor();
+  assert.equal(await button("Diminuir tamanho do diário").isDisabled(), true);
+  await page.waitForFunction((w) => Math.abs(document.querySelector("[data-page]").getBoundingClientRect().width - w) < 20, baseWidth);
   const mdDownload = page.waitForEvent("download");
   await button("Exportar diário em Markdown").click();
   assert.match((await mdDownload).suggestedFilename(), /^meu-diario-.*\.md$/);
@@ -126,6 +124,7 @@ export async function diario(page, account, logout, snapshot) {
   await text.click({ position: { x: 5, y: 5 } });
   assert.equal(await button("Redimensionar figura").count(), 0);
   await capture("colagem");
+  await art.scrollIntoViewIfNeeded();
   const corner = await art.boundingBox();
   await page.mouse.move(corner.x + corner.width * .75, corner.y + corner.height * .25);
   await page.mouse.down();
@@ -134,6 +133,12 @@ export async function diario(page, account, logout, snapshot) {
   await page.mouse.up();
   await page.locator('[data-page="3"]').waitFor();
   assert.equal(await text.inputValue(),"Passeio de trem");
+  await page.getByText("Salvando alterações…", { exact: true }).waitFor({ state: "hidden" });
+  const modelConfigured = await page.request.put("/api/ai-config", {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { models: [{ id: "proprio", label: "Meu modelo", modelId: "vendor/proprio" }] },
+  });
+  assert.ok(modelConfigured.ok());
   await page.goto("/chat");
   const prompt = page.getByLabel("Mensagem",{exact:true});
   await prompt.fill("/figura um sol");

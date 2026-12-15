@@ -2235,14 +2235,8 @@
     padding: 0 11px;
     gap: 0;
   }
-  .boardTools {
-    gap: 0;
-    padding: 3px;
-  }
-  .boardTools > button {
-    min-width: 32px;
-    padding: 0 6px;
-  }
+  .boardTools { position: static; transform: none; min-width: 0; overflow-x: auto; scrollbar-width: none; gap: 0; padding: 3px; }
+  .boardTools > button { flex: none; min-width: 32px; padding: 0 6px; }
 }
 
 .desk[data-present="true"] {

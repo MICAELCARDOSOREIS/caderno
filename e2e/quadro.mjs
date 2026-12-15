@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 
 export async function quadro(page, snapshot) {
   const click = name => page.getByRole("button", { name, exact: true }).click();
+  const pickMenu = async (menuName, itemPattern) => {
+    await click(menuName);
+    await page.getByRole("menuitem", { name: itemPattern }).click();
+  };
   const saved = () => page.waitForResponse(r => r.url().endsWith("/api/data") && r.request().method() === "PUT" && r.ok());
   const capture = async name => {
     if (process.env.CADERNO_CAPTURAS)
@@ -27,7 +31,7 @@ export async function quadro(page, snapshot) {
   await page.getByLabel("Título da nota").fill("Roteiro de estudos");
   await page.getByLabel("Texto da nota").fill("Revisar conceitos e separar as referências.");
   await Promise.all([saved(), click("Salvar nota")]);
-  await Promise.all([saved(), click("Criar mapa mental")]);
+  await Promise.all([saved(), pickMenu("Mapas e documentos", /Criar mapa mental/i)]);
   await page.getByRole("group", { name: /Mapa mental:/ }).waitFor();
   const titleUpdated = page.waitForResponse(
     r => r.url().endsWith("/api/data") && r.request().method() === "PUT" && r.ok() &&
@@ -47,7 +51,7 @@ export async function quadro(page, snapshot) {
   await edgeSaved;
   await page.locator("svg text", { hasText: "origina" }).waitFor();
   await click("Fechar painel de conexões");
-  await click("Criar página");
+  await pickMenu("Mapas e documentos", /Criar página/i);
   await page.getByLabel("Título na Biblioteca").fill("Resumo da semana");
   await Promise.all([saved(), click("Concluir")]);
   await click("Conectar materiais");
@@ -63,8 +67,10 @@ export async function quadro(page, snapshot) {
   assert.equal(await page.getByRole("dialog").count(),0);
   const position = (await snapshot()).library.find(i=>i.sticky).position;
   assert.ok(position);
+  const zoomReadout = page.getByTitle("Restaurar visualização");
+  const beforeZoom = Number.parseInt(await zoomReadout.innerText(), 10);
   await click("Aumentar zoom");
-  await page.getByText("125%",{exact:true}).waitFor();
+  await page.getByText(`${Math.round(beforeZoom * 1.25)}%`, { exact: true }).waitFor();
   await click("Enquadrar tudo");
   await capture("materiais");
   await page.reload();
@@ -91,7 +97,9 @@ export async function quadro(page, snapshot) {
     await cdp.detach();
   }
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
-  await page.getByRole("searchbox", {name:"Buscar no quadro"}).fill("referencias");
+  const boardSearch = page.getByRole("searchbox", { name: "Buscar no quadro" });
+  await boardSearch.locator("..").click();
+  await boardSearch.fill("referencias");
   await note.click();
   assert.equal(await page.getByLabel("Texto da nota").inputValue(), "Revisar conceitos e separar as referências.");
   await click("Fechar modal");

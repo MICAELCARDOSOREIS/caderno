@@ -186,11 +186,11 @@ try {
   await button("Histórico").click();
   const model = page.getByLabel("Modelo do Chat");
   await model.click();
-  await button("Meu modelo rápido").click();
+  await page.getByRole("button", { name: /^Meu modelo rápido\b/ }).click();
   await page.getByLabel("Usar meu dia").check();
   await model.click();
   await page.getByLabel("Buscar modelo").fill("compacto");
-  await button("Meu modelo compacto").click();
+  await page.getByRole("button", { name: /^Meu modelo compacto\b/ }).click();
   assert.equal(await page.getByLabel("Usar meu dia").isChecked(), false);
   await model.click();
   await page.getByRole("button", { name: /Ajuda local/ }).click();
@@ -211,7 +211,7 @@ try {
   assert.equal((await snapshot()).tasks.length, 0);
   assert.equal((await snapshot()).conversations.length, 0);
   await model.click();
-  await button("Meu modelo").click();
+  await page.getByRole("button", { name: /^Meu modelo\s+vendor\/proprio$/ }).click();
   await page.context().route("**/api/chat", route => route.fulfill({ json: {
     content: "Agendar reunião?", suggestedTask: {
       title: "Reunião", subtitle: "Hoje", time: "14:30", category: "work",
