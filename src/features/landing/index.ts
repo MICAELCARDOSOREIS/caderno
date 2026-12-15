@@ -1,2 +1,2 @@
-export { LandingPage } from "./components/LandingPage";
-export { InteractivePreview } from "./components/InteractivePreview";
+export { LandingPage } from "./view/LandingPage";
+export { InteractivePreview } from "./view/InteractivePreview";

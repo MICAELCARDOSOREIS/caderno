@@ -1,5 +1,5 @@
 import { within, act, fireEvent, render, screen } from "@testing-library/react";
-import { LandingPage } from "../components/LandingPage";
+import { LandingPage } from "../view/LandingPage";
 
 const mockPush = jest.fn();
 

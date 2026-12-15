@@ -1,2 +1,2 @@
-export { AgendaView } from "./AgendaView";
-export { NewTaskModal } from "./NewTaskModal";
+export { AgendaView } from "./view/AgendaView";
+export { NewTaskModal } from "./view/NewTaskModal";

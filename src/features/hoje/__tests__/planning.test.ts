@@ -1,4 +1,4 @@
-import { propose, reorderPlan, weekPlan } from "../planning";
+import { propose, reorderPlan, weekPlan } from "../usecase/TodayUseCases";
 
 const task = { id: "a", title: "Revisar", date: "2026-12-11", time: "08:00", category: "work" as const, subtitle: "", completed: false };
 it("prioriza uma pendência urgente e reserva distância de horários ocupados", () => {

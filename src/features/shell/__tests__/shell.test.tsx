@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 import { CadernoProvider, useCaderno } from "@/shared/lib/caderno-store";
 import { ConfiguracoesView } from "@/features/configuracoes";
-import { AppShell } from "../AppShell";
+import { AppShell } from "../view/AppShell";
 
 const mockPush = jest.fn();
 

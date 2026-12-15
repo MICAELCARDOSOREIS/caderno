@@ -1,1 +1,1 @@
-export { ConfiguracoesView } from "./ConfiguracoesView";
+export { ConfiguracoesView } from "./view/ConfiguracoesView";
