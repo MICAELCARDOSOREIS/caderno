@@ -139,6 +139,13 @@ export function LoginForm() {
           >
             Criar conta
           </Link>
+          {" · "}
+          <Link
+            href="/ajuda"
+            className="text-[var(--text-light-primary)] underline underline-offset-4 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+          >
+            Ajuda
+          </Link>
         </p>
       </div>
     </AuthSplitLayout>

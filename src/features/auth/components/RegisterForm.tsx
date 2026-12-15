@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { AuthSplitLayout } from "@/features/auth/components/AuthSplitLayout";
 import { PasswordField } from "@/features/auth/components/PasswordField";
@@ -22,6 +22,13 @@ export function RegisterForm() {
   );
 
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("email")?.trim();
+    if (param) {
+      setEmail((prev) => prev || param);
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -139,7 +146,25 @@ export function RegisterForm() {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-[var(--text-light-secondary)]">
+        <p className="mt-4 text-center text-[11px] leading-relaxed text-[var(--text-light-secondary)]">
+          Ao criar sua conta, você concorda com os{" "}
+          <Link
+            href="/termos"
+            className="text-[var(--text-light-primary)] underline underline-offset-4 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+          >
+            Termos de Uso
+          </Link>{" "}
+          e a{" "}
+          <Link
+            href="/privacidade"
+            className="text-[var(--text-light-primary)] underline underline-offset-4 hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+          >
+            Política de Privacidade
+          </Link>
+          .
+        </p>
+
+        <p className="mt-4 text-center text-xs text-[var(--text-light-secondary)]">
           Já tem conta?{" "}
           <Link
             href="/entrar"

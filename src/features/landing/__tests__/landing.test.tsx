@@ -1,36 +1,61 @@
 import { within, act, fireEvent, render, screen } from "@testing-library/react";
 import { LandingPage } from "../components/LandingPage";
 
+const mockPush = jest.fn();
+
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: jest.fn(),
+    prefetch: jest.fn(),
+  }),
+}));
+
 describe("LandingPage (Feature F1)", () => {
+  beforeEach(() => {
+    mockPush.mockClear();
+  });
+
   afterEach(() => {
     jest.useRealTimers();
   });
 
-  it("renderiza cabeçalho, hero triptych, 4 recursos, sistema de cores, FAQ aberto e rodapé", () => {
+  it("renderiza link de pular conteúdo, cabeçalho claro, hero com mapa mental, pilares, prévia, recursos, cores, FAQ e rodapé", () => {
     render(<LandingPage />);
+
+    expect(
+      screen.getByRole("link", { name: "Pular para o conteúdo" })
+    ).toHaveAttribute("href", "#conteudo-principal");
 
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "Foco, agenda e estudos no mesmo caderno",
+        name: "Foco, agenda e estudos conectados no mesmo caderno",
       })
     ).toBeInTheDocument();
 
     expect(screen.getByText("CADERNO.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Criar conta" })).toHaveAttribute(
-      "href",
-      "/criar-conta"
-    );
     expect(
-      screen.getByRole("link", { name: "Criar meu caderno" })
+      screen.getByRole("link", { name: /Comece gratuitamente/i })
     ).toHaveAttribute("href", "/criar-conta");
     expect(
       screen.getByRole("link", { name: "Testar sem conta" })
     ).toHaveAttribute("href", "#previa");
 
-    // Seção Recursos (grade 2x2)
+    // Índice de 4 pilares reais
+    const proofRegion = screen.getByRole("region", {
+      name: "Principais recursos do Caderno",
+    });
+    const proofList = within(proofRegion).getByRole("list");
+    expect(within(proofList).getByText("Foco e Agenda 24h")).toBeInTheDocument();
+    expect(within(proofList).getByText("Dados sob seu controle")).toBeInTheDocument();
+
+    // Seção Recursos (moldura arquitetural unificada)
     expect(
       screen.getByRole("heading", { name: /Recursos\./i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Diário em caderno" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Foco do Dia" })
@@ -44,6 +69,9 @@ describe("LandingPage (Feature F1)", () => {
     expect(
       screen.getByRole("heading", { name: "Biblioteca e mapas" })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Chat IA e figurinhas" })
+    ).toBeInTheDocument();
 
     // Seção Sistema de cores (6 papéis semânticos)
     expect(screen.getByText("Âmbar — Foco do Dia")).toBeInTheDocument();
@@ -53,35 +81,113 @@ describe("LandingPage (Feature F1)", () => {
     expect(screen.getByText("Grafite — Concluído")).toBeInTheDocument();
     expect(screen.getByText("Carmesim — Urgente")).toBeInTheDocument();
 
-    // FAQ aberto e rodapé integrado
+    // FAQ organizado e rodapé institucional completo
     expect(screen.getByText("Preciso de conta para testar?")).toBeInTheDocument();
     expect(screen.getByText("Consigo exportar minhas anotações?")).toBeInTheDocument();
     expect(
+      screen.getByText("A IA lê meu caderno automaticamente?")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Abrir Central de Ajuda" })
+    ).toHaveAttribute("href", "/ajuda");
+    expect(
       screen.getByRole("link", { name: "Começar meu caderno" })
     ).toHaveAttribute("href", "/criar-conta");
+    expect(
+      screen.getByRole("link", { name: "Central de Ajuda" })
+    ).toHaveAttribute("href", "/ajuda");
+    expect(
+      screen.getByRole("link", { name: "Privacidade (LGPD)" })
+    ).toHaveAttribute("href", "/privacidade");
+    expect(
+      screen.getByRole("link", { name: "Termos de Uso" })
+    ).toHaveAttribute("href", "/termos");
+    expect(
+      screen.getByRole("link", { name: "Cookies" })
+    ).toHaveAttribute("href", "/cookies");
+    expect(
+      screen.getByRole("link", { name: "Segurança e dados" })
+    ).toHaveAttribute("href", "/seguranca");
+    expect(
+      screen.getByRole("link", { name: "Sobre o Caderno." })
+    ).toHaveAttribute("href", "/sobre");
     expect(screen.getByText("2026")).toBeInTheDocument();
   });
 
-  it("permite alternar cenas e pausar a colagem editorial no hero", () => {
+  it("encaminha e-mail do formulário rápido do hero para /criar-conta", () => {
     render(<LandingPage />);
 
-    const scene2 = screen.getByRole("button", {
-      name: "Cena 2: Agenda, página em blocos e cores",
-    });
-    expect(scene2).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(scene2);
-    expect(scene2).toHaveAttribute("aria-pressed", "true");
+    const input = screen.getByPlaceholderText("Digite seu e-mail");
+    fireEvent.change(input, { target: { value: "marina@exemplo.com" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Comece gratuitamente" })
+    );
 
-    const pauseButton = screen.getByRole("button", {
-      name: "Pausar alternância das cenas",
-    });
-    expect(pauseButton).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(pauseButton);
+    expect(mockPush).toHaveBeenCalledWith(
+      "/criar-conta?email=marina%40exemplo.com"
+    );
+  });
 
-    const resumeButton = screen.getByRole("button", {
-      name: "Retomar alternância das cenas",
+  it("permite selecionar ramos e ajustar zoom no mapa mental do hero", () => {
+    render(<LandingPage />);
+    const mapRegion = within(
+      screen.getByRole("region", {
+        name: "Prévia do Estúdio de mapas mentais do Caderno",
+      })
+    );
+
+    const diarioBranch = mapRegion.getByRole("button", {
+      name: "Diário pautado · Folhas",
     });
-    expect(resumeButton).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(diarioBranch);
+    expect(diarioBranch).toHaveAttribute("aria-pressed", "true");
+    expect(
+      mapRegion.getByText(/Folhas que viram, figurinhas/i)
+    ).toBeInTheDocument();
+
+    expect(mapRegion.getByText("100%")).toBeInTheDocument();
+    fireEvent.click(
+      mapRegion.getByRole("button", { name: "Aumentar zoom do mapa" })
+    );
+    expect(mapRegion.getByText("110%")).toBeInTheDocument();
+    fireEvent.click(
+      mapRegion.getByRole("button", { name: "Diminuir zoom do mapa" })
+    );
+    expect(mapRegion.getByText("100%")).toBeInTheDocument();
+  });
+
+  it("alterna entre as telas reais da prévia interativa (Hoje, Diário, Estúdio e Chat IA)", () => {
+    render(<LandingPage />);
+    const preview = within(
+      screen.getByRole("region", { name: /Experimente um dia no Caderno\./i })
+    );
+
+    const diarioTab = preview.getByRole("button", { name: "Diário" });
+    expect(diarioTab).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(diarioTab);
+    expect(diarioTab).toHaveAttribute("aria-pressed", "true");
+    expect(
+      preview.getByText("Fechar o plano da semana com calma")
+    ).toBeInTheDocument();
+
+    const estudioTab = preview.getByRole("button", { name: "Estúdio" });
+    fireEvent.click(estudioTab);
+    expect(estudioTab).toHaveAttribute("aria-pressed", "true");
+    expect(preview.getByText("Notas de arquitetura.pdf")).toBeInTheDocument();
+
+    const chatTab = preview.getByRole("button", { name: "Chat IA" });
+    fireEvent.click(chatTab);
+    expect(chatTab).toHaveAttribute("aria-pressed", "true");
+    expect(
+      preview.getByText("Maré Alta · Pronta para o diário")
+    ).toBeInTheDocument();
+
+    const hojeTab = preview.getByRole("button", { name: "Hoje" });
+    fireEvent.click(hojeTab);
+    expect(hojeTab).toHaveAttribute("aria-pressed", "true");
+    expect(preview.getByLabelText("Tempo restante de foco")).toHaveTextContent(
+      "25:00"
+    );
   });
 
   it("filtra compromissos da prévia entre Tudo, Trabalho e Pessoal", () => {
@@ -94,13 +200,11 @@ describe("LandingPage (Feature F1)", () => {
     expect(preview.getByText("Enviar relatório semanal")).toBeInTheDocument();
     expect(preview.getByText("Passar no mercado")).toBeInTheDocument();
 
-    // Filtra por Trabalho
     fireEvent.click(preview.getByRole("button", { name: "Trabalho" }));
     expect(preview.getByText("Reunião de produto")).toBeInTheDocument();
     expect(preview.getByText("Enviar relatório semanal")).toBeInTheDocument();
     expect(preview.queryByText("Passar no mercado")).not.toBeInTheDocument();
 
-    // Filtra por Pessoal
     fireEvent.click(preview.getByRole("button", { name: "Pessoal" }));
     expect(preview.queryByText("Reunião de produto")).not.toBeInTheDocument();
     expect(
@@ -108,7 +212,6 @@ describe("LandingPage (Feature F1)", () => {
     ).not.toBeInTheDocument();
     expect(preview.getByText("Passar no mercado")).toBeInTheDocument();
 
-    // Volta para Tudo
     fireEvent.click(preview.getByRole("button", { name: "Tudo" }));
     expect(preview.getByText("Reunião de produto")).toBeInTheDocument();
     expect(preview.getByText("Enviar relatório semanal")).toBeInTheDocument();
@@ -141,7 +244,7 @@ describe("LandingPage (Feature F1)", () => {
     expect(relatorioBtn).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("inicia, decrementa e pausa o cronômetro de foco da prévia", () => {
+  it("inicia, decrementa, pausa e reinicia o cronômetro de foco da prévia", () => {
     jest.useFakeTimers();
     render(<LandingPage />);
 
@@ -151,9 +254,7 @@ describe("LandingPage (Feature F1)", () => {
     const startButton = screen.getByRole("button", { name: "Iniciar foco" });
     fireEvent.click(startButton);
 
-    expect(
-      screen.getByRole("button", { name: "Pausar" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pausar" })).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(3000);
@@ -170,12 +271,27 @@ describe("LandingPage (Feature F1)", () => {
       jest.advanceTimersByTime(2000);
     });
     expect(timerDisplay).toHaveTextContent("24:57");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reiniciar cronômetro" })
+    );
+    expect(timerDisplay).toHaveTextContent("25:00");
   });
 
-  it("apresenta os exemplos de urgência e conclusão no guia de cores", () => {
+  it("apresenta os exemplos por clique e teclado no guia de cores", () => {
     render(<LandingPage />);
+
+    const colorGroup = screen.getByRole("group", { name: "Exemplos por cor" });
+    fireEvent.keyDown(colorGroup, { key: "ArrowDown" });
+    expect(
+      screen.getByText("Reuniões, entregas e prazos profissionais")
+    ).toBeInTheDocument();
+
     fireEvent.click(screen.getByText("Carmesim — Urgente"));
-    expect(screen.getByText("Renovar matrícula até as 17h")).toBeInTheDocument();
+    expect(
+      screen.getByText("Renovar matrícula até as 17h")
+    ).toBeInTheDocument();
+
     fireEvent.click(screen.getByText("Grafite — Concluído"));
     expect(
       screen.getByText("Itens finalizados que recuam da vista")

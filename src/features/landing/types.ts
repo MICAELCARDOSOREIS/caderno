@@ -16,20 +16,41 @@ export interface PreviewHabit {
 }
 
 export interface FeatureResource {
-  id: "foco" | "agenda" | "habitos" | "biblioteca";
+  id: "diario" | "foco" | "agenda" | "habitos" | "biblioteca" | "chat";
+  eyebrow: string;
+  title: string;
+  description: string;
+  meta: string;
+  role: "focus" | "work" | "personal" | "habit";
+  featured?: boolean;
+}
+
+export interface FaqItem {
+  number: string;
+  question: string;
+  answer: string;
+}
+
+export interface HowItWorksStep {
+  number: string;
+  role: "focus" | "work" | "habit";
   title: string;
   description: string;
 }
 
-export interface FaqItem {
-  question: string;
-  answer: string;
+export interface ProofPillar {
+  number: string;
+  title: string;
+  detail: string;
+  role: "focus" | "work" | "personal" | "habit";
 }
 
 export interface ColorRoleDoc {
   id: "focus" | "work" | "personal" | "habit" | "done" | "urgent";
   name: string;
+  hex: string;
   description: string;
+  rule: string;
   example: string;
   task: string;
   exampleColor: string;

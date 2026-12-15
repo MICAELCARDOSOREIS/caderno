@@ -2,6 +2,114 @@ import type { FeatureResource } from "../types";
 import styles from "./landing.module.css";
 
 export function FeatureVisual({ id }: { id: FeatureResource["id"] }) {
+  if (id === "diario") {
+    return (
+      <div
+        data-ui="feature-diario"
+        aria-hidden="true"
+        className={`${styles.featurePanel} ${styles.featurePanelPaper}`}
+      >
+        <div className="flex items-center justify-between text-xs text-[#6B6356]">
+          <span className={styles.mono}>14 / SEGUNDA-FEIRA</span>
+          <span className={styles.mono}>Volume 01 · Folha 1/2</span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-[#DFD6C5] bg-white shadow-[0_12px_28px_-14px_rgb(17_17_17/0.18)]">
+          <div className="relative flex flex-col justify-between border-r border-[#E6DEC9] bg-[#FEFCF8] p-3.5 sm:p-5">
+            <div>
+              <span className={`${styles.mono} text-[10px] tracking-[0.06em] text-[#7A7264]`}>
+                DEZEMBRO · 2026
+              </span>
+              <p className="mt-1.5 text-5xl font-semibold leading-none tracking-[-0.04em] text-[#111111] sm:text-6xl">
+                14
+              </p>
+              <p className="mt-2 text-xs text-[#595956] sm:text-sm">Segunda-feira</p>
+            </div>
+            <div className="mt-4 flex items-center gap-2 text-[11px] text-[#595956]">
+              <span className="size-1.5 rounded-full bg-[#99460E]" />
+              <span className={styles.mono}>218 palavras</span>
+            </div>
+          </div>
+
+          <div className="relative bg-white p-3.5 sm:p-5">
+            <p
+              className="text-sm text-[#1F1D19] sm:text-base"
+              style={{ fontFamily: "var(--l-hand)" }}
+            >
+              Fechar o plano da semana
+            </p>
+            <div className="mt-3 space-y-3.5">
+              {[0, 1, 2, 3].map((line) => (
+                <span key={line} className="block h-px w-full bg-[#ECE8DE]" />
+              ))}
+            </div>
+            <span
+              className="absolute bottom-2.5 right-2.5 block size-16 rotate-[5deg] rounded-md shadow-[0_6px_14px_-4px_rgb(0_0_0/0.25)] sm:size-20"
+              style={{
+                backgroundImage: "url(/diario/figuras.webp)",
+                backgroundSize: "200% 200%",
+                backgroundPosition: "0% 0%",
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "chat") {
+    return (
+      <div
+        data-ui="feature-chat"
+        aria-hidden="true"
+        className={`${styles.featurePanel} ${styles.featurePanelDark}`}
+      >
+        <div className="flex items-center justify-between text-xs">
+          <span className="inline-flex items-center gap-2 font-medium text-[var(--l-dark-ink)]">
+            <span className="size-1.5 rounded-full bg-[var(--l-habit)]" />
+            Chat IA
+          </span>
+          <span className={`${styles.mono} text-[#A6A6A2]`}>contexto opcional</span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+          <div className="space-y-2.5 text-xs sm:col-span-8">
+            <p className="ml-auto max-w-[92%] rounded-xl rounded-br-sm bg-[#232322] px-3.5 py-2.5 text-[#E5E5E0]">
+              <span className={`${styles.mono} text-[var(--l-habit)]`}>/figura</span>{" "}
+              um farol ao entardecer
+            </p>
+            <div className="max-w-[96%] rounded-xl rounded-bl-sm border border-[var(--l-dark-line)] bg-[var(--l-dark-surface)] px-3.5 py-2.5 text-[#D6D6D2]">
+              <p>Figurinha pronta. Escolha a folha do diário antes de colar.</p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center rounded-md bg-[#F5F5F3] px-2.5 py-1 text-[11px] font-medium text-[#111111]">
+                  Colar no diário
+                </span>
+                <span className="inline-flex items-center rounded-md border border-[var(--l-dark-line)] px-2.5 py-1 text-[11px] text-[#A6A6A2]">
+                  Salvar na galeria
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--l-dark-line)] bg-[#161616] p-3 sm:col-span-4 sm:flex-col sm:items-center sm:text-center">
+            <span
+              className="block size-16 shrink-0 rounded-lg border border-white/10 sm:size-20"
+              style={{
+                backgroundImage: "url(/diario/figuras.webp)",
+                backgroundSize: "200% 200%",
+                backgroundPosition: "0% 0%",
+              }}
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[#F5F5F3]">Prévia /figura</p>
+              <p className={`${styles.mono} mt-0.5 text-[10px] text-[#A6A6A2]`}>Maré Alta</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (id === "foco") {
     return (
       <div
@@ -124,8 +232,8 @@ export function FeatureVisual({ id }: { id: FeatureResource["id"] }) {
           </span>
         </div>
 
-        <div className="mt-4 space-y-3 rounded-xl border border-[#E4E4E0] bg-white p-3 sm:p-4">
-          <div className="grid grid-cols-[minmax(0,1fr)_repeat(7,14px)] items-center gap-1 text-center sm:grid-cols-[1fr_repeat(7,22px)] sm:gap-1.5">
+        <div className="mt-4 space-y-3 rounded-xl border border-[#E4E4E0] bg-white px-2.5 py-3 sm:p-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_repeat(7,14px)] items-center gap-1 text-center sm:grid-cols-[1fr_repeat(7,20px)] sm:gap-1.5">
             <span className="truncate text-left text-[11px] text-[#595956]">Hábito</span>
             {days.map((d, i) => (
               <span key={`${d}-${i}`} className={`${styles.mono} text-[10px] text-[#595956] sm:text-[11px]`}>
@@ -141,7 +249,7 @@ export function FeatureVisual({ id }: { id: FeatureResource["id"] }) {
           ].map((habit) => (
             <div
               key={habit.name}
-              className="grid grid-cols-[minmax(0,1fr)_repeat(7,14px)] items-center gap-1 sm:grid-cols-[1fr_repeat(7,22px)] sm:gap-1.5"
+              className="grid grid-cols-[minmax(0,1fr)_repeat(7,14px)] items-center gap-1 sm:grid-cols-[1fr_repeat(7,20px)] sm:gap-1.5"
             >
               <span className="truncate text-xs font-medium text-[#111111]">{habit.name}</span>
               {habit.marks.map((done, i) => (
@@ -168,8 +276,8 @@ export function FeatureVisual({ id }: { id: FeatureResource["id"] }) {
       className={`${styles.featurePanel} ${styles.featurePanelPaper}`}
     >
       <div className="flex items-center justify-between text-xs text-[#6B6356]">
-        <span className={styles.mono}>ESTÚDIO · PAPEL</span>
-        <span className={styles.mono}>3 conexões</span>
+        <span className={styles.mono}>ESTÚDIO · QUADRO ABERTO</span>
+        <span className={styles.mono}>PDF + Mapa mental</span>
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-center">
@@ -252,10 +360,13 @@ export function FeatureVisual({ id }: { id: FeatureResource["id"] }) {
           </svg>
         </div>
 
-        <div className="rounded-lg border border-[#E2DACB] bg-white p-3 text-xs sm:col-span-5">
+        <div className="rounded-xl border border-[#DFD6C5] bg-white p-3.5 text-xs shadow-[0_6px_16px_-10px_rgb(17_17_17/0.2)] sm:col-span-5">
           <p className={`${styles.mono} text-[10px] text-[#6B6356]`}>REFERÊNCIA PDF</p>
           <p className="mt-1 font-medium text-[#1F1D19]">Notas de arquitetura</p>
-          <p className={`${styles.mono} mt-2 text-[11px] text-[#2957AB]`}>p. 42 · 4 grifos</p>
+          <div className="mt-2.5 flex items-center justify-between border-t border-[#EFECE4] pt-2">
+            <span className={`${styles.mono} text-[11px] text-[#2957AB]`}>p. 42 · 4 grifos</span>
+            <span className={`${styles.mono} text-[10px] text-[#6B6356]`}>MD</span>
+          </div>
         </div>
       </div>
     </div>
