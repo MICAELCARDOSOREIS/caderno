@@ -7,6 +7,7 @@ import {
   ValidationError,
 } from "@/shared/model/errors/DomainErrors";
 import {
+  ChatAbortedError,
   ChatRateLimitError,
   type AiConfigResult,
   type OmniToolRunInput,
@@ -22,10 +23,12 @@ function buildChatRequestBody(input: SendChatMessageInput): unknown {
     return [userMessage];
   }
   const messages = [...input.history, userMessage];
-  if (input.memory || input.context || input.research?.trim()) {
+  const hasImages = Boolean(input.images && input.images.length > 0);
+  if (input.memory || input.context || input.research?.trim() || hasImages) {
     return {
       ...(input.research?.trim() ? { research: input.research.trim() } : {}),
       ...(input.context ? { context: input.context } : {}),
+      ...(hasImages ? { images: input.images } : {}),
       memory: input.memory ?? "",
       messages,
     };
@@ -99,6 +102,76 @@ function mapChatHttpFailure(response: Response): DomainError {
   );
 }
 
+function mapStreamError(kind: string): DomainError {
+  if (kind === "format") {
+    return new DataSourceError(
+      "Não consegui ler a resposta da IA. Tente novamente ou escolha outro modelo.",
+      "INVALID_RESPONSE_FORMAT",
+      502,
+    );
+  }
+  return new DataSourceError(
+    "O serviço de IA não respondeu. Tente novamente ou escolha outro modelo.",
+    "CHAT_PROVIDER_ERROR",
+    502,
+  );
+}
+
+async function consumeChatSse(
+  body: ReadableStream<Uint8Array>,
+  onDelta?: (partialText: string) => void,
+): Promise<SendChatMessageResult> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let doneResult: SendChatMessageResult | null = null;
+  let streamError: DomainError | null = null;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop() ?? "";
+      for (const block of blocks) {
+        let eventName = "message";
+        const dataLines: string[] = [];
+        for (const rawLine of block.split("\n")) {
+          const line = rawLine.trim();
+          if (line.startsWith("event:")) {
+            eventName = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        const dataRaw = dataLines.join("\n");
+        if (!dataRaw) continue;
+        const parsed = JSON.parse(dataRaw) as Record<string, unknown>;
+        if (eventName === "delta" && typeof parsed.text === "string") {
+          onDelta?.(parsed.text);
+        } else if (eventName === "done") {
+          doneResult = parsed as unknown as SendChatMessageResult;
+        } else if (eventName === "error") {
+          streamError = mapStreamError(typeof parsed.error === "string" ? parsed.error : "provider");
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (streamError) throw streamError;
+  if (!doneResult) {
+    throw new DataSourceError(
+      "O serviço de IA não respondeu. Tente novamente ou escolha outro modelo.",
+      "CHAT_PROVIDER_ERROR",
+      502,
+    );
+  }
+  return doneResult;
+}
+
 /**
  * Implementação HTTP do DataSource de Chat IA.
  * Centraliza chamadas a `/api/ai-config`, `/api/chat`, `/api/memory` e `/api/omniroute-mcp`,
@@ -123,12 +196,21 @@ export class HttpChatDataSource implements IChatDataSource {
   }
 
   async sendMessage(input: SendChatMessageInput): Promise<SendChatMessageResult> {
+    if (input.signal?.aborted) {
+      throw new ChatAbortedError();
+    }
+    const timeoutSignal = AbortSignal.timeout(input.figure ? 58000 : 50000);
+    const signal = input.signal
+      ? AbortSignal.any([input.signal, timeoutSignal])
+      : timeoutSignal;
     try {
+      const wantsStream = Boolean(input.onStreamDelta) && !input.figure;
       const response = await globalThis.fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Caderno-Model": input.model,
+          ...(wantsStream ? { "X-Caderno-Stream": "1" } : {}),
           ...(input.figure ? { "X-Caderno-Figura": "1" } : {}),
           ...(input.figure && input.styleOverride
             ? { "X-Caderno-Figura-Estilo": input.styleOverride }
@@ -139,17 +221,28 @@ export class HttpChatDataSource implements IChatDataSource {
           ...(!input.figure && input.documentId
             ? { "X-Caderno-Document": encodeURIComponent(input.documentId) }
             : {}),
+          ...(!input.figure && input.mode && input.mode !== "editorial"
+            ? { "X-Caderno-Mode": input.mode }
+            : {}),
         },
         body: JSON.stringify(buildChatRequestBody(input)),
-        signal: AbortSignal.timeout(input.figure ? 58000 : 50000),
+        signal,
       });
 
       if (!response.ok) {
         throw mapChatHttpFailure(response);
       }
 
+      const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+      if (contentType.includes("text/event-stream") && response.body) {
+        return await consumeChatSse(response.body, input.onStreamDelta);
+      }
+
       return (await response.json()) as SendChatMessageResult;
     } catch (error) {
+      if (input.signal?.aborted || (error instanceof Error && error.name === "AbortError")) {
+        throw new ChatAbortedError();
+      }
       if (error instanceof DomainError) {
         throw error;
       }

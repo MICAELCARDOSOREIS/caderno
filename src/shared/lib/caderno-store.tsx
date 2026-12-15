@@ -17,6 +17,7 @@ import type {
   AgendaTask,
   CadernoState,
   ChatMessage,
+  ChatMode,
   CustomSpace,
   GoalItem,
   HabitItem,
@@ -82,7 +83,7 @@ export interface CadernoContextValue {
   updateNotes: (slug: string, update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => void;
   logout: () => void;
   toggleTask: (taskId: string) => void;
-  addTask: (input: Omit<AgendaTask, "id" | "completed">) => void;
+  addTask: (input: Omit<AgendaTask, "id" | "completed">) => string;
   updateTask: (taskId: string, patch: Partial<Omit<AgendaTask, "id">>) => void;
   deleteTask: (taskId: string) => void;
   addTaskSubtask: (taskId: string, title: string) => void;
@@ -100,7 +101,7 @@ export interface CadernoContextValue {
   togglePinIdea: (ideaId: string) => void;
   updateIdea: (ideaId: string, patch: Partial<IdeaItem>) => void;
   deleteIdea: (ideaId: string) => void;
-  addGoal: (input: Omit<GoalItem, "id">) => void;
+  addGoal: (input: Omit<GoalItem, "id">) => string;
   incrementGoal: (goalId: string) => void;
   updateGoal: (goalId: string, patch: Partial<Omit<GoalItem, "id">>) => void;
   deleteGoal: (goalId: string) => void;
@@ -117,6 +118,10 @@ export interface CadernoContextValue {
     message: Omit<ChatMessage, "id">
   ) => void;
   createConversation: (title: string) => string;
+  renameConversation: (conversationId: string, title: string) => void;
+  togglePinConversation: (conversationId: string) => void;
+  setConversationMode: (conversationId: string, mode: ChatMode) => void;
+  truncateConversationFrom: (conversationId: string, messageId: string) => void;
   deleteConversation: (conversationId: string) => void;
   markSuggestionApplied: (conversationId: string, messageId: string) => void;
   applyProposal: (conversationId: string, messageId: string, index: number) => void;
@@ -419,6 +424,7 @@ export function CadernoProvider({ children, initialState }: {
           a.time.localeCompare(b.time)
         ),
       }));
+      return newTask.id;
     },
     []
   );
@@ -645,6 +651,7 @@ export function CadernoProvider({ children, initialState }: {
       ...prev,
       goals: [...prev.goals, newGoal],
     }));
+    return newGoal.id;
   }, []);
 
   const incrementGoal = useCallback((goalId: string) => {
@@ -876,6 +883,31 @@ export function CadernoProvider({ children, initialState }: {
     }));
   }, []);
 
+  const renameConversation = useCallback((conversationId: string, title: string) => {
+    const trimmed = title.trim().slice(0, 80);
+    if (!trimmed) return;
+    setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, title: trimmed } : c)) }));
+  }, []);
+
+  const togglePinConversation = useCallback((conversationId: string) => {
+    setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, pinned: !c.pinned } : c)) }));
+  }, []);
+
+  const setConversationMode = useCallback((conversationId: string, mode: ChatMode) => {
+    setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, mode } : c)) }));
+  }, []);
+
+  const truncateConversationFrom = useCallback((conversationId: string, messageId: string) => {
+    setState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) => {
+        if (c.id !== conversationId) return c;
+        const idx = c.messages.findIndex((m) => m.id === messageId);
+        return idx === -1 ? c : { ...c, messages: c.messages.slice(0, idx) };
+      }),
+    }));
+  }, []);
+
   const markSuggestionApplied = useCallback(
     (conversationId: string, messageId: string) => {
       setState((prev) => ({
@@ -1036,6 +1068,10 @@ export function CadernoProvider({ children, initialState }: {
       importBackup,
       addChatMessage,
       createConversation,
+      renameConversation,
+      togglePinConversation,
+      setConversationMode,
+      truncateConversationFrom,
       deleteConversation,
       markSuggestionApplied,
       applyProposal,
@@ -1093,6 +1129,10 @@ export function CadernoProvider({ children, initialState }: {
       importBackup,
       addChatMessage,
       createConversation,
+      renameConversation,
+      togglePinConversation,
+      setConversationMode,
+      truncateConversationFrom,
       deleteConversation,
       markSuggestionApplied,
       applyProposal,

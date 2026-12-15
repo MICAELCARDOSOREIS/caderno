@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { PanelLeftClose, Plus, Search, Trash2, X } from "lucide-react";
+import React, { useState } from "react";
+import { Check, PanelLeftClose, Pencil, Pin, Plus, Search, Trash2, X } from "lucide-react";
 import type { ChatConversation } from "@/shared/types/domain";
 
 interface ConversationSidebarProps {
@@ -11,6 +11,8 @@ interface ConversationSidebarProps {
   onSearchChange: (value: string) => void;
   onSelectConversation: (conversationId: string) => void;
   onNewConversation: () => void;
+  onRenameConversation?: (conversationId: string, title: string) => void;
+  onTogglePinConversation?: (conversationId: string) => void;
   onDeleteConversation?: (conversationId: string) => void;
   onClose?: () => void;
 }
@@ -22,9 +24,22 @@ export function ConversationSidebar({
   onSearchChange,
   onSelectConversation,
   onNewConversation,
+  onRenameConversation,
+  onTogglePinConversation,
   onDeleteConversation,
   onClose,
 }: ConversationSidebarProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+
+  const commitRename = (conversationId: string) => {
+    const trimmed = editingTitle.trim();
+    if (trimmed && onRenameConversation) {
+      onRenameConversation(conversationId, trimmed);
+    }
+    setEditingId(null);
+    setEditingTitle("");
+  };
   return (
     <aside
       aria-label="Conversas"
@@ -100,53 +115,127 @@ export function ConversationSidebar({
               ? conversation.messages.find(message => message.sender === "user")?.content.trim()
               : undefined;
             const title = firstPrompt?.split("\n")[0].slice(0, 80) || conversation.title;
+            const isEditing = editingId === conversation.id;
             return (
               <li key={conversation.id} className="group relative flex w-48 shrink-0 items-center gap-1 md:w-full">
-                <button
-                  type="button"
-                  onClick={() => onSelectConversation(conversation.id)}
-                  aria-current={active ? "true" : undefined}
-                  className={`flex min-w-0 flex-1 flex-col items-start rounded-lg pl-3 pr-10 py-3 text-left transition-colors cursor-pointer ${
-                    active
-                      ? "bg-[var(--surface-dark-elevated)] text-white"
-                      : "text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)]/60 hover:text-[var(--text-dark-primary)]"
-                  }`}
-                >
-                  <span className="w-full truncate text-sm font-medium text-[var(--text-dark-primary)]">
-                    {title}
-                  </span>
-                  <span className="mt-0.5 hidden text-xs md:flex md:items-center md:gap-1.5 text-[var(--text-dark-secondary)]">
-                    <span>{conversation.dateLabel}</span>
-                    {conversation.messages.length > 0 && (
-                      <span className="tabular-nums text-[var(--text-dark-muted)]">
-                        · {conversation.messages.length}{" "}
-                        {conversation.messages.length === 1 ? "msg" : "msgs"}
-                      </span>
-                    )}
-                    {conversation.messages.some(
-                      (m) =>
-                        m.suggestedTask?.applied ||
-                        m.proposals?.some((p) => p.status === "applied")
-                    ) && (
-                      <span
-                        title="Contém ações aplicadas"
-                        className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--text-dark-primary)]"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </span>
-                </button>
-                {onDeleteConversation ? (
-                  <button
-                    type="button"
-                    onClick={() => onDeleteConversation(conversation.id)}
-                    aria-label={`Apagar conversa ${title}`}
-                    title="Apagar conversa"
-                    className="absolute right-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-[var(--role-urgent)] focus-visible:text-[var(--role-urgent)] cursor-pointer md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                {isEditing ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      commitRename(conversation.id);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-1 rounded-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] px-2 py-1.5"
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                ) : null}
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={80}
+                      value={editingTitle}
+                      onChange={(e) => setEditingTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setEditingId(null);
+                          setEditingTitle("");
+                        }
+                      }}
+                      aria-label="Novo título da conversa"
+                      className="min-w-0 flex-1 bg-transparent text-xs text-white focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Salvar título"
+                      className="grid h-6 w-6 shrink-0 place-items-center rounded text-[var(--text-dark-secondary)] hover:text-white cursor-pointer"
+                    >
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onSelectConversation(conversation.id)}
+                      aria-current={active ? "true" : undefined}
+                      className={`flex min-w-0 flex-1 flex-col items-start rounded-lg pl-3 pr-20 py-3 text-left transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[var(--surface-dark-elevated)] text-white"
+                          : "text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)]/60 hover:text-[var(--text-dark-primary)]"
+                      }`}
+                    >
+                      <span className="flex w-full items-center gap-1.5 text-sm font-medium text-[var(--text-dark-primary)]">
+                        {conversation.pinned && (
+                          <Pin className="h-3 w-3 shrink-0 text-[var(--text-dark-secondary)]" aria-label="Fixada" />
+                        )}
+                        <span className="truncate">{title}</span>
+                      </span>
+                      <span className="mt-0.5 hidden text-xs md:flex md:items-center md:gap-1.5 text-[var(--text-dark-secondary)]">
+                        <span>{conversation.dateLabel}</span>
+                        {conversation.messages.length > 0 && (
+                          <span className="tabular-nums text-[var(--text-dark-muted)]">
+                            · {conversation.messages.length}{" "}
+                            {conversation.messages.length === 1 ? "msg" : "msgs"}
+                          </span>
+                        )}
+                        {conversation.messages.some(
+                          (m) =>
+                            m.suggestedTask?.applied ||
+                            m.proposals?.some((p) => p.status === "applied")
+                        ) && (
+                          <span
+                            title="Contém ações aplicadas"
+                            className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--text-dark-primary)]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                    </button>
+                    <div className="absolute right-1 flex items-center gap-0.5">
+                      {onTogglePinConversation ? (
+                        <button
+                          type="button"
+                          onClick={() => onTogglePinConversation(conversation.id)}
+                          aria-label={
+                            conversation.pinned
+                              ? `Desafixar conversa ${title}`
+                              : `Fixar conversa ${title}`
+                          }
+                          title={conversation.pinned ? "Desafixar conversa" : "Fixar no topo"}
+                          className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors hover:bg-[var(--surface-dark-card)] hover:text-white focus-visible:text-white cursor-pointer ${
+                            conversation.pinned
+                              ? "text-white"
+                              : "text-[var(--text-dark-muted)] md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                          }`}
+                        >
+                          <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      {onRenameConversation ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(conversation.id);
+                            setEditingTitle(title);
+                          }}
+                          aria-label={`Renomear conversa ${title}`}
+                          title="Renomear conversa"
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-card)] hover:text-white focus-visible:text-white cursor-pointer md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      {onDeleteConversation ? (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteConversation(conversation.id)}
+                          aria-label={`Apagar conversa ${title}`}
+                          title="Apagar conversa"
+                          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[var(--text-dark-muted)] transition-colors hover:bg-[var(--surface-dark-card)] hover:text-[var(--role-urgent)] focus-visible:text-[var(--role-urgent)] cursor-pointer md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </>
+                )}
               </li>
             );
           })

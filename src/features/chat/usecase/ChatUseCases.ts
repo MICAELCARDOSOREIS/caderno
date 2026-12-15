@@ -111,14 +111,16 @@ export class ChatUseCases implements IChatUseCases {
     searchQuery: string,
   ): ChatConversation[] {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) {
-      return conversations;
-    }
-    return conversations.filter(
-      (conv) =>
-        conv.title.toLowerCase().includes(query) ||
-        conv.messages.some((m) => m.content.toLowerCase().includes(query)),
-    );
+    const list = !query
+      ? conversations
+      : conversations.filter(
+          (conv) =>
+            conv.title.toLowerCase().includes(query) ||
+            conv.messages.some((m) => m.content.toLowerCase().includes(query)),
+        );
+    const pinned = list.filter((c) => c.pinned);
+    const unpinned = list.filter((c) => !c.pinned);
+    return [...pinned, ...unpinned];
   }
 
   buildMarkdownTranscript(conversation: ChatConversation): string {

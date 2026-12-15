@@ -305,11 +305,182 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(screen.getByLabelText("Usar meu dia")).toBeEnabled();
 
     fireEvent.change(input, { target: { value: "Segunda mensagem" } });
-    expect(screen.getByRole("button", { name: "Enviar mensagem" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Parar resposta" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Enviar mensagem" })).toBeNull();
 
     resolveFetch(Response.json({ content: "Blocos prontos!", local: false }));
     expect(await screen.findByText("Blocos prontos!")).toBeInTheDocument();
     expect(screen.queryByText("Pensando…")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Regenerar resposta" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continuar resposta" })).toBeInTheDocument();
+  });
+
+  it("exibe novos comandos rápidos e permite cancelar ou regenerar/continuar respostas", async () => {
+    const provider = jest.fn()
+      .mockImplementationOnce((_url, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(Object.assign(new Error("Aborted"), { name: "AbortError" }));
+          });
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ content: "Parte 1 da resposta.", actions: [] }))
+      .mockResolvedValueOnce(Response.json({ content: "Parte 2 da resposta.", actions: [] }))
+      .mockResolvedValueOnce(Response.json({ content: "Nova versão da resposta.", actions: [] }));
+
+    stubGlobal("fetch", provider);
+    await renderChatWithProvider();
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(screen.getByLabelText("Mostrar comandos rápidos"));
+    const commands = screen.getByLabelText("Comandos rápidos");
+    expect(within(commands).getByText("/estudo")).toBeInTheDocument();
+    expect(within(commands).getByText("/flashcards")).toBeInTheDocument();
+    expect(within(commands).getByText("/codigo")).toBeInTheDocument();
+    expect(within(commands).getByText("/html")).toBeInTheDocument();
+    expect(within(commands).getByText("/tabela")).toBeInTheDocument();
+
+    fireEvent.click(within(commands).getByText("/estudo"));
+    expect(screen.getByPlaceholderText("Ex.: generative AI productivity")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar busca" }));
+
+    const input = screen.getByLabelText("Mensagem");
+    fireEvent.change(input, { target: { value: "Explique redes neurais" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Parar resposta" }));
+    await screen.findByRole("button", { name: "Enviar mensagem" });
+    expect(input).toHaveValue("Explique redes neurais");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByText("Parte 1 da resposta.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar resposta" }));
+    expect(await screen.findByText("Parte 2 da resposta.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerar resposta" }));
+    expect(await screen.findByText("Nova versão da resposta.")).toBeInTheDocument();
+  });
+
+  it("permite renomear conversa, editar mensagem, colar texto longo, salvar como ideia e receber SSE", async () => {
+    const encoder = new TextEncoder();
+    const sseStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('event: delta\ndata: {"text":"Resposta em stream..."}\n\n'));
+        controller.enqueue(
+          encoder.encode('event: done\ndata: {"content":"Resposta em stream completa.","remaining":58}\n\n'),
+        );
+        controller.close();
+      },
+    });
+    const provider = jest.fn()
+      .mockResolvedValueOnce(
+        new Response(sseStream, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
+      )
+      .mockResolvedValueOnce(Response.json({ content: "Resposta após edição.", actions: [] }));
+
+    stubGlobal("fetch", provider);
+    await renderChatWithProvider();
+
+    fireEvent.click(screen.getByRole("button", { name: "Renomear conversa Organizar minha tarde" }));
+    const titleInput = screen.getByLabelText("Novo título da conversa");
+    fireEvent.change(titleInput, { target: { value: "Planejamento Q4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar título" }));
+    expect(screen.getByText("Planejamento Q4")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    const input = screen.getByLabelText("Mensagem");
+    fireEvent.paste(input, {
+      clipboardData: {
+        files: [],
+        getData: () => "B".repeat(1600),
+      },
+    });
+    expect(screen.getByText("Texto colado (1600 caracteres)")).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "Analisar anexo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByText("Resposta em stream completa.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar como ideia" }));
+    expect(screen.getByText("Salvo em Ideias")).toBeInTheDocument();
+
+    const editButtons = screen.getAllByRole("button", { name: "Editar mensagem" });
+    fireEvent.click(editButtons[0]);
+    const editArea = screen.getByLabelText("Editar texto da mensagem");
+    fireEvent.change(editArea, { target: { value: "Pedido editado" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar e reenviar" }));
+    expect(await screen.findByText("Resposta após edição.")).toBeInTheDocument();
+  });
+
+  it("copia blocos de código, fixa conversas, muda o modo da conversa e salva conversa na Biblioteca", async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(
+      <FormattedMessageContent
+        content={"Exemplo:\n```ts\nconst x = 42;\n```"}
+      />,
+    );
+    expect(screen.getByText("ts")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar código" }));
+    expect(writeText).toHaveBeenCalledWith("const x = 42;");
+
+    const provider = jest.fn().mockResolvedValue(
+      Response.json({ content: "Explicação didática.", actions: [] }),
+    );
+    stubGlobal("fetch", provider);
+    await renderChatWithProvider();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fixar conversa Lista de leituras" }));
+    const listItems = within(screen.getByRole("list", { name: "Conversas recentes" })).getAllByRole("listitem");
+    expect(listItems[0]).toHaveTextContent("Lista de leituras");
+
+    fireEvent.change(screen.getByLabelText("Modo da conversa"), { target: { value: "professor" } });
+    fireEvent.change(screen.getByLabelText("Mensagem"), { target: { value: "Ensine recursão" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByText("Explicação didática.")).toBeInTheDocument();
+    expect(provider.mock.calls[0][1].headers["X-Caderno-Mode"]).toBe("professor");
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar conversa na Biblioteca" }));
+    expect(screen.getByText("Salvo na Biblioteca")).toBeInTheDocument();
+  });
+
+  it("busca mensagens dentro da conversa, gera título automático e resume conversa", async () => {
+    const provider = jest.fn()
+      .mockResolvedValueOnce(Response.json({ content: "Detalhe sobre arquitetura limpa.", actions: [] }))
+      .mockResolvedValueOnce(Response.json({ content: "- Ponto 1: arquitetura", actions: [] }));
+    stubGlobal("fetch", provider);
+    await renderChatWithProvider();
+
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    fireEvent.change(screen.getByLabelText("Mensagem"), {
+      target: { value: "Explique arquitetura limpa em camadas" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await screen.findByText("Detalhe sobre arquitetura limpa.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Gerar título automático" }));
+    expect(
+      within(screen.getByRole("list", { name: "Conversas recentes" })).getByText(
+        "Explique arquitetura limpa em camadas",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Buscar na conversa" }));
+    fireEvent.change(screen.getByLabelText("Buscar mensagens na conversa"), {
+      target: { value: "limpa" },
+    });
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Próxima mensagem" }));
+    expect(screen.getByText("2/2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar busca na conversa" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Resumir conversa" }));
+    expect(await screen.findByText("Ponto 1: arquitetura")).toBeInTheDocument();
   });
 
   it("exibe e aplica propostas de ações do assistente de forma otimista", async () => {

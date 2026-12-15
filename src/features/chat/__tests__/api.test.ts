@@ -227,6 +227,94 @@ describe("F11 — integração do Chat", () => {
     expect(await response.text()).toBe("");
   });
 
+  it("aproveita resposta longa em HTML/Markdown quando o modelo quebra o escape do JSON", async () => {
+    const htmlReply = "Aqui está o protótipo:\n```html\n<!DOCTYPE html><html><body><div class=\"card\">{ok}</div></body></html>\n```";
+    provider.mockResolvedValue(Response.json({ choices: [{ message: { content: htmlReply } }] }));
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ content: htmlReply });
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
+  it("faz streaming SSE com deltas parciais quando X-Caderno-Stream é 1", async () => {
+    const encoder = new TextEncoder();
+    const sseBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const chunks = [
+          'data: {"choices":[{"delta":{"content":"{\\"content\\":\\"Olá "}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"mundo!\\",\\"actions\\":[]}"}}]}\n\n',
+          "data: [DONE]\n\n",
+        ];
+        for (const chunk of chunks) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      },
+    });
+    provider.mockResolvedValueOnce(
+      new Response(sseBody, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+
+    const req = request("user", "Diga olá");
+    req.headers.set("X-Caderno-Stream", "1");
+    const response = await POST(req);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/event-stream");
+    const text = await response.text();
+    expect(text).toContain("event: delta");
+    expect(text).toContain('"text":"Olá "');
+    expect(text).toContain("event: done");
+    expect(text).toContain('"content":"Olá mundo!"');
+  });
+
+  it("aplica a instrução de tom quando X-Caderno-Mode é enviado", async () => {
+    provider.mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: '{"content":"Revisado.","actions":[]}' } }] }),
+    );
+    const req = request("user", "Revise este algoritmo");
+    req.headers.set("X-Caderno-Mode", "revisor");
+    const response = await POST(req);
+    expect(response.status).toBe(200);
+    const body = JSON.parse(provider.mock.calls[0][1].body);
+    expect(body.messages[0].content).toContain("Revisor técnico");
+  });
+
+  it("envia imagens válidas no formato multimodal e rejeita anexos inválidos", async () => {
+    const validImage = "data:image/png;base64,iVBORw0KGgo=";
+    provider.mockResolvedValueOnce(
+      Response.json({ choices: [{ message: { content: '{"content":"Vi a imagem.","actions":[]}' } }] }),
+    );
+    const req = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        images: [validImage],
+        messages: [{ role: "user", content: "Descreva" }],
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const sent = JSON.parse(provider.mock.calls[0][1].body);
+    expect(sent.messages.at(-1).content).toEqual([
+      { type: "text", text: "Descreva" },
+      { type: "image_url", image_url: { url: validImage } },
+    ]);
+
+    const invalidReq = new NextRequest("http://localhost/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        images: ["https://externo.exemplo/foto.png"],
+        messages: [{ role: "user", content: "Descreva" }],
+      }),
+    });
+    expect((await POST(invalidReq)).status).toBe(400);
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
   it("extrai JSON mesmo quando há bloco <think> ou texto ao redor", async () => {
     const content = '<think>raciocínio</think>\nAqui está:\n```json\n{"content":"Organizado!","actions":[]}\n```';
     provider.mockResolvedValue(Response.json({ choices: [{ message: { content } }] }));

@@ -1,6 +1,6 @@
 import type { StickerStyle, Art } from "@/shared/types/diary";
-import type { ChatMessage } from "@/shared/types/domain";
-import { QuotaExceededError } from "@/shared/model/errors/DomainErrors";
+import type { ChatMessage, ChatMode } from "@/shared/types/domain";
+import { DomainError, QuotaExceededError } from "@/shared/model/errors/DomainErrors";
 
 export interface ChatModelOption {
   id: string;
@@ -14,9 +14,10 @@ export interface AiConfigResult {
 
 export interface ChatAttachment {
   id: string;
-  kind: "file" | "link";
+  kind: "file" | "link" | "image";
   label: string;
   content: string;
+  imageDataUrl?: string;
 }
 
 export interface ChatHistoryEntry {
@@ -36,6 +37,10 @@ export interface SendChatMessageInput {
   research?: string;
   context?: string;
   memory?: string;
+  mode?: ChatMode;
+  images?: string[];
+  signal?: AbortSignal;
+  onStreamDelta?: (partialText: string) => void;
 }
 
 export interface SendChatMessageResult {
@@ -104,6 +109,24 @@ export class ChatRateLimitError extends QuotaExceededError {
   }
 }
 
+export class ChatAbortedError extends DomainError {
+  constructor(message = "Resposta interrompida pelo usuário.") {
+    super(message, "CHAT_ABORTED", 499);
+  }
+}
+
+export interface ChatModeOption {
+  id: ChatMode;
+  label: string;
+}
+
+export const CHAT_MODES: ChatModeOption[] = [
+  { id: "editorial", label: "Modo: Editorial" },
+  { id: "direto", label: "Modo: Direto" },
+  { id: "professor", label: "Modo: Professor" },
+  { id: "revisor", label: "Modo: Revisor técnico" },
+];
+
 export const SLASH_COMMANDS: SlashCommandItem[] = [
   { cmd: "/figura", label: "Figurinha retrô (die-cut)", template: "/figura " },
   { cmd: "/selo", label: "Selo picotado retrô", template: "/selo " },
@@ -167,5 +190,34 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     cmd: "/resumo",
     label: "Resumir pendências",
     template: "Resuma minhas pendências e prioridades de hoje.",
+  },
+  {
+    cmd: "/estudo",
+    label: "Buscar estudos (Crossref)",
+    template: "O que os estudos recentes mostram sobre ",
+  },
+  {
+    cmd: "/flashcards",
+    label: "Criar flashcards",
+    template:
+      "Crie 8 flashcards objetivos no formato Pergunta / Resposta sobre ",
+  },
+  {
+    cmd: "/codigo",
+    label: "Revisar ou explicar código",
+    template:
+      "Explique passo a passo, aponte possíveis bugs e sugira melhorias para este código:\n\n",
+  },
+  {
+    cmd: "/html",
+    label: "Protótipo HTML/CSS",
+    template:
+      "Crie uma página HTML/CSS completa e responsiva em bloco ```html para ",
+  },
+  {
+    cmd: "/tabela",
+    label: "Tabela comparativa",
+    template:
+      "Monte uma tabela comparativa em Markdown com critérios objetivos entre ",
   },
 ];

@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowUp,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileText,
   History,
@@ -13,10 +16,14 @@ import {
   Paperclip,
   Plus,
   Printer,
+  Search,
+  Sparkles,
+  Square,
   X,
 } from "lucide-react";
 import { AppShell } from "@/features/shell";
-import { SLASH_COMMANDS } from "../model/ChatTypes";
+import type { ChatMode } from "@/shared/types/domain";
+import { CHAT_MODES, SLASH_COMMANDS } from "../model/ChatTypes";
 import { useChatViewModel } from "../viewmodel/useChatViewModel";
 import styles from "./chat.module.css";
 import { ProjectContext, Listen } from "./Context";
@@ -36,8 +43,29 @@ export function ChatView() {
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [desktopOpen, setDesktopOpen] = useState(true);
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const [inChatSearchOpen, setInChatSearchOpen] = useState(false);
+  const [inChatQuery, setInChatQuery] = useState("");
+  const [matchCursor, setMatchCursor] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setInChatQuery("");
+    setMatchCursor(0);
+    setInChatSearchOpen(false);
+  }, [vm.activeConversation?.id]);
+
+  const normalizedInChatQuery = inChatQuery.trim().toLowerCase();
+  const matchedMessageIds =
+    normalizedInChatQuery && vm.activeConversation
+      ? vm.activeConversation.messages
+          .filter((m) => m.content.toLowerCase().includes(normalizedInChatQuery))
+          .map((m) => m.id)
+      : [];
+  const safeMatchIndex =
+    matchedMessageIds.length > 0 ? matchCursor % matchedMessageIds.length : 0;
+  const focusedMessageId = matchedMessageIds[safeMatchIndex] ?? "";
 
   useEffect(() => {
     const input = inputRef.current;
@@ -107,6 +135,8 @@ export function ChatView() {
               setHistoryOpen(false);
             }}
             onNewConversation={handleNewConversation}
+            onRenameConversation={actions.renameConversation}
+            onTogglePinConversation={actions.togglePinConversation}
             onDeleteConversation={actions.deleteConversation}
             onClose={() => {
               setHistoryOpen(false);
@@ -118,8 +148,33 @@ export function ChatView() {
         {/* Área principal de chat */}
         <section
           aria-label="Área de chat"
-          className={`${styles.chat} flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--surface-dark-bg)]`}
+          onDragOver={(e) => {
+            if (!vm.remoteModel || vm.help) return;
+            if (e.dataTransfer?.types?.includes("Files")) {
+              e.preventDefault();
+              setDraggingFiles(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDraggingFiles(false);
+            }
+          }}
+          onDrop={(e) => {
+            setDraggingFiles(false);
+            if (!vm.remoteModel || vm.help) return;
+            if (e.dataTransfer?.files?.length) {
+              e.preventDefault();
+              void handleFilesSelected(e.dataTransfer.files);
+            }
+          }}
+          className={`${styles.chat} relative flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--surface-dark-bg)]`}
         >
+          {draggingFiles && (
+            <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-white/40 bg-[var(--surface-dark-bg)]/85 text-sm font-medium text-white">
+              Solte arquivos aqui para anexar ao envio
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--surface-dark-border)] px-3 py-2 text-xs sm:px-5">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {!desktopOpen && (
@@ -199,6 +254,18 @@ export function ChatView() {
                   }
                 />
                 <Memory value={vm.memory} select={actions.setMemory} />
+                <select
+                  aria-label="Modo da conversa"
+                  value={vm.conversationMode}
+                  onChange={(e) => actions.setConversationMode(e.target.value as ChatMode)}
+                  className="min-h-9 rounded-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-2 text-xs text-[var(--text-dark-primary)]"
+                >
+                  {CHAT_MODES.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
                 {vm.includeDay && (
                   <label className="flex min-h-9 items-center gap-2 text-xs">
                     <input
@@ -225,11 +292,45 @@ export function ChatView() {
                   </select>
                 )}
                 {vm.activeConversation && vm.activeConversation.messages.length > 0 && (
-                  <div
-                    role="group"
-                    aria-label="Exportar conversa"
-                    className="flex items-center divide-x divide-[var(--surface-dark-border)] rounded-lg border border-[var(--surface-dark-border)]"
-                  >
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setInChatSearchOpen((open) => !open)}
+                      aria-label="Buscar na conversa"
+                      aria-expanded={inChatSearchOpen}
+                      title="Buscar na conversa"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--surface-dark-border)] px-2.5 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                    >
+                      <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="hidden sm:inline">Buscar</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={vm.pending || vm.blocked || !vm.remoteModel}
+                      onClick={() => {
+                        void actions.summarizeConversation();
+                      }}
+                      aria-label="Resumir conversa"
+                      title="Gerar resumo executivo da conversa"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--surface-dark-border)] px-2.5 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white disabled:opacity-50 cursor-pointer"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="hidden sm:inline">Resumir</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={actions.autoTitleConversation}
+                      aria-label="Gerar título automático"
+                      title="Sugerir título a partir da conversa"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--surface-dark-border)] px-2.5 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                    >
+                      <span>Título</span>
+                    </button>
+                    <div
+                      role="group"
+                      aria-label="Exportar conversa"
+                      className="flex items-center divide-x divide-[var(--surface-dark-border)] rounded-lg border border-[var(--surface-dark-border)]"
+                    >
                     <button
                       type="button"
                       onClick={actions.exportConversationMarkdown}
@@ -250,7 +351,18 @@ export function ChatView() {
                       <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                       <span className="hidden sm:inline">PDF</span>
                     </button>
-                  </div>
+                    <button
+                      type="button"
+                      onClick={actions.saveConversationToLibrary}
+                      aria-label="Salvar conversa na Biblioteca"
+                      title="Salvar conversa na Biblioteca"
+                      className="inline-flex min-h-9 items-center gap-2 px-3 text-xs hover:bg-[var(--surface-dark-elevated)] text-[var(--text-dark-secondary)] transition-colors hover:text-white cursor-pointer"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="hidden sm:inline">Biblioteca</span>
+                    </button>
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -266,9 +378,71 @@ export function ChatView() {
           <LocalHelp key={vm.userEmail} active={vm.help} />
           {!vm.help && (
             <>
+              {inChatSearchOpen && vm.activeConversation && vm.activeConversation.messages.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-2 text-xs sm:px-5">
+                  <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-dark-secondary)]" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={inChatQuery}
+                    onChange={(e) => {
+                      setInChatQuery(e.target.value);
+                      setMatchCursor(0);
+                    }}
+                    placeholder="Buscar mensagens nesta conversa…"
+                    aria-label="Buscar mensagens na conversa"
+                    className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)] focus:outline-none"
+                  />
+                  {normalizedInChatQuery && (
+                    <span className="tabular-nums text-[11px] text-[var(--text-dark-secondary)]">
+                      {matchedMessageIds.length > 0
+                        ? `${safeMatchIndex + 1}/${matchedMessageIds.length}`
+                        : "0/0"}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={matchedMessageIds.length === 0}
+                    onClick={() =>
+                      setMatchCursor((idx) =>
+                        (idx - 1 + matchedMessageIds.length) % Math.max(1, matchedMessageIds.length),
+                      )
+                    }
+                    aria-label="Mensagem anterior"
+                    className="rounded p-1 text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-white disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={matchedMessageIds.length === 0}
+                    onClick={() =>
+                      setMatchCursor((idx) => (idx + 1) % Math.max(1, matchedMessageIds.length))
+                    }
+                    aria-label="Próxima mensagem"
+                    className="rounded p-1 text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-white disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInChatSearchOpen(false);
+                      setInChatQuery("");
+                    }}
+                    aria-label="Fechar busca na conversa"
+                    className="rounded p-1 text-[var(--text-dark-secondary)] hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
               <ChatMessageList
                 conversation={vm.activeConversation}
                 pending={vm.pending}
+                streamingText={vm.streamingText}
+                searchHighlight={inChatSearchOpen ? inChatQuery : ""}
+                focusedMessageId={inChatSearchOpen ? focusedMessageId : ""}
+                spaces={vm.spaces}
                 onApplySuggestion={actions.applySuggestion}
                 onApplyProposal={(convId, msgId, index) =>
                   handleApplyProposal(convId, msgId, index, false)
@@ -285,8 +459,19 @@ export function ChatView() {
                   actions.setDraft(text);
                   inputRef.current?.focus();
                 }}
+                onEditMessage={(convId, msgId, newContent) => {
+                  void actions.editAndResendMessage(convId, msgId, newContent);
+                }}
                 onCreateSlides={actions.openSlides}
                 onCreateDocument={actions.openDocument}
+                onSaveAsIdea={actions.saveReplyAsIdea}
+                onSaveToSpace={actions.saveReplyAsSpaceNote}
+                onRegenerateLast={() => {
+                  void actions.regenerateLastReply();
+                }}
+                onContinueLast={() => {
+                  void actions.continueLastReply();
+                }}
                 onCreateVariation={(label, style) => {
                   void actions.createVariation(label, style);
                 }}
@@ -303,7 +488,15 @@ export function ChatView() {
                             key={att.id}
                             className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-3 py-1 text-xs text-[var(--text-dark-primary)]"
                           >
-                            {att.kind === "link" ? (
+                            {att.kind === "image" && att.imageDataUrl ? (
+                              <picture>
+                                <img
+                                  src={att.imageDataUrl}
+                                  alt={att.label}
+                                  className="h-5 w-5 shrink-0 rounded object-cover"
+                                />
+                              </picture>
+                            ) : att.kind === "link" ? (
                               <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                             ) : (
                               <FileText
@@ -367,7 +560,7 @@ export function ChatView() {
                       ref={fileInputRef}
                       type="file"
                       multiple
-                      accept=".txt,.md,.csv,.json,.js,.ts,.tsx,.py,.html,.css,.log,.pdf"
+                      accept=".txt,.md,.csv,.json,.js,.ts,.tsx,.py,.html,.css,.log,.pdf,.png,.jpg,.jpeg,.webp"
                       onChange={(e) => {
                         void handleFilesSelected(e.target.files);
                       }}
@@ -457,6 +650,18 @@ export function ChatView() {
                         maxLength={2000}
                         value={vm.draft}
                         onChange={(e) => actions.setDraft(e.target.value)}
+                        onPaste={(e) => {
+                          if (e.clipboardData?.files?.length) {
+                            e.preventDefault();
+                            void handleFilesSelected(e.clipboardData.files);
+                            return;
+                          }
+                          const pasted = e.clipboardData?.getData("text") ?? "";
+                          if (pasted.length > 1500) {
+                            e.preventDefault();
+                            actions.addPastedText(pasted);
+                          }
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === "Escape" && vm.draft === "/") {
                             actions.setDraft("");
@@ -524,18 +729,30 @@ export function ChatView() {
                         }}
                       />
 
-                      <button
-                        type="submit"
-                        aria-label="Enviar mensagem"
-                        disabled={
-                          vm.blocked ||
-                          (vm.research !== null && vm.research.trim().length < 3) ||
-                          (!vm.draft.trim() && vm.attachments.length === 0)
-                        }
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-                      >
-                        <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                      {vm.pending ? (
+                        <button
+                          type="button"
+                          onClick={actions.cancelPending}
+                          aria-label="Parar resposta"
+                          title="Parar resposta"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] transition-opacity hover:opacity-90 cursor-pointer"
+                        >
+                          <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <button
+                          type="submit"
+                          aria-label="Enviar mensagem"
+                          disabled={
+                            vm.blocked ||
+                            (vm.research !== null && vm.research.trim().length < 3) ||
+                            (!vm.draft.trim() && vm.attachments.length === 0)
+                          }
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#111111] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                        >
+                          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
                     </form>
                     <p
                       role="status"

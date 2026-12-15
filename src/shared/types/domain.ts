@@ -109,10 +109,17 @@ export interface ReviewCard {
 }
 
 export interface LibraryItem {
+  block?: import("../lib/workspace-block").WorkspaceBlock;
   boardId?: string;
   layout?: import("../lib/studio").BoardLayout;
   position?: { x: number; y: number };
   sheetWidth?: number;
+  typography?: {
+    font?: "sans-serif" | "serif" | "monospace";
+    size?: number;
+    align?: "left" | "center" | "right" | "justify";
+    spacing?: number;
+  };
   sticky?: boolean;
   mark?: import("../lib/studio").BoardMark;
   reviews?: ReviewCard[];
@@ -169,6 +176,7 @@ export interface CustomSpace {
 export interface ChatMessage {
   art?: import("./diary").Art;
   proposals?: import("../lib/assistant-actions").Proposal[];
+  images?: string[];
   source?: string;
   id: string;
   sender: "user" | "assistant";
@@ -183,10 +191,14 @@ export interface ChatMessage {
   };
 }
 
+export type ChatMode = "editorial" | "direto" | "professor" | "revisor";
+
 export interface ChatConversation {
   id: string;
   title: string;
   dateLabel: string;
+  pinned?: boolean;
+  mode?: ChatMode;
   messages: ChatMessage[];
 }
 
@@ -199,6 +211,7 @@ export interface CadernoState {
   ideas: IdeaItem[];
   diary?: Record<string, import("./diary").DiaryEntry>;
   journals?: import("./diary").Journal[];
+  coverStickers?: import("./diary").Sticker[];
   goals: GoalItem[];
   library: LibraryItem[];
   spaces: CustomSpace[];

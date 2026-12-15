@@ -4,11 +4,11 @@ import { FiguraChat } from "./FiguraChat";
 import React, { useState } from "react";
 import styles from "./chat.module.css";
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, BookOpen, Calendar, CalendarPlus, Check, CheckSquare, Copy, FileText, Flame, FolderPlus, Lightbulb, Presentation, RotateCcw, Sparkles, Target, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, BookOpen, Calendar, CalendarPlus, Check, CheckSquare, Copy, FileText, Flame, FolderPlus, Lightbulb, Pencil, Presentation, RefreshCw, RotateCcw, Sparkles, Target, X } from "lucide-react";
 import { Badge, Button } from "@/shared/ui";
 import { getCategoryLabel } from "@/shared/lib/caderno-store";
 import { getActionMeta, type ActionRole } from "@/shared/lib/assistant-actions";
-import type { ChatConversation, ChatMessage } from "@/shared/types/domain";
+import type { ChatConversation, ChatMessage, CustomSpace } from "@/shared/types/domain";
 import type { StickerStyle } from "@/shared/types/diary";
 import { FormattedMessageContent } from "./FormattedMessageContent";
 
@@ -38,6 +38,10 @@ const ROLE_BORDER: Record<ActionRole, string> = {
 interface ChatMessageListProps {
   conversation: ChatConversation | undefined;
   pending?: boolean;
+  streamingText?: string;
+  searchHighlight?: string;
+  focusedMessageId?: string;
+  spaces?: CustomSpace[];
   onApplySuggestion: (
     conversationId: string,
     messageId: string,
@@ -48,8 +52,13 @@ interface ChatMessageListProps {
   onDismissProposal?: (conversationId: string, messageId: string, index: number) => void;
   onQuickPrompt: (prompt: string) => void;
   onReusePrompt?: (prompt: string) => void;
+  onEditMessage?: (conversationId: string, messageId: string, newContent: string) => void;
   onCreateSlides?: (content: string) => void;
   onCreateDocument?: (content: string) => void;
+  onSaveAsIdea?: (content: string) => void;
+  onSaveToSpace?: (content: string, spaceId: string) => void;
+  onRegenerateLast?: () => void;
+  onContinueLast?: () => void;
   onCreateVariation?: (label: string, style: StickerStyle) => void;
 }
 
@@ -63,23 +72,45 @@ const QUICK_PROMPTS = [
 export function ChatMessageList({
   conversation,
   pending = false,
+  streamingText = "",
+  searchHighlight = "",
+  focusedMessageId = "",
+  spaces = [],
   onApplySuggestion,
   onApplyProposal,
   onApplyAndOpenProposal,
   onDismissProposal,
   onQuickPrompt,
   onReusePrompt,
+  onEditMessage,
   onCreateSlides,
   onCreateDocument,
+  onSaveAsIdea,
+  onSaveToSpace,
+  onRegenerateLast,
+  onContinueLast,
   onCreateVariation,
 }: ChatMessageListProps) {
   const log = React.useRef<HTMLDivElement>(null);
+  const messageRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingMsgText, setEditingMsgText] = useState("");
+  const [spacePickerMsgId, setSpacePickerMsgId] = useState<string | null>(null);
 
   const [away, setAway] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const follow = React.useRef(true);
   const lastMessage = conversation?.messages.at(-1);
+  const normalizedSearch = searchHighlight.trim().toLowerCase();
+
+  React.useEffect(() => {
+    if (!focusedMessageId) return;
+    messageRefs.current[focusedMessageId]?.scrollIntoView?.({
+      block: "center",
+      behavior: "smooth",
+    });
+  }, [focusedMessageId]);
 
   React.useEffect(() => {
     follow.current = true;
@@ -91,7 +122,7 @@ export function ChatMessageList({
     if (node && (follow.current || lastMessage?.sender === "user")) {
       node.scrollTop = node.scrollHeight;
     }
-  }, [conversation?.id, lastMessage?.id, lastMessage?.sender, pending]);
+  }, [conversation?.id, lastMessage?.id, lastMessage?.sender, pending, streamingText]);
 
   const handleCopyMessage = async (messageId: string, text: string) => {
     setCopyError(null);
@@ -154,12 +185,27 @@ export function ChatMessageList({
       className="min-w-0 flex-1 overflow-y-auto px-4 py-5 [scrollbar-gutter:stable_both-edges] md:px-8 md:py-6"
     >
       <div className="mx-auto flex max-w-[46rem] flex-col gap-7">
-        {conversation.messages.map((message) => {
+        {conversation.messages.map((message, index) => {
           const isUser = message.sender === "user";
+          const isLastMessage = index === conversation.messages.length - 1;
+          const isSearchMatch = Boolean(
+            normalizedSearch && message.content.toLowerCase().includes(normalizedSearch),
+          );
+          const isFocusedMatch = focusedMessageId === message.id;
           return (
             <div
               key={message.id}
-              className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
+              ref={(el) => {
+                messageRefs.current[message.id] = el;
+              }}
+              data-search-match={isSearchMatch ? "true" : undefined}
+              className={`flex flex-col ${isUser ? "items-end" : "items-start"} ${
+                isFocusedMatch
+                  ? "rounded-2xl ring-2 ring-white/70 ring-offset-4 ring-offset-[var(--surface-dark-bg)]"
+                  : isSearchMatch
+                    ? "rounded-2xl ring-1 ring-white/30 ring-offset-2 ring-offset-[var(--surface-dark-bg)]"
+                    : ""
+              }`}
             >
               <div
                 className={`min-w-0 text-sm leading-[1.7] sm:text-[15px] [overflow-wrap:anywhere] ${
@@ -174,7 +220,65 @@ export function ChatMessageList({
                     <span>Caderno IA</span>
                   </div>
                 )}
-                <FormattedMessageContent content={message.content} />
+                {isUser && editingMsgId === message.id ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const trimmed = editingMsgText.trim();
+                      if (trimmed && onEditMessage) {
+                        onEditMessage(conversation.id, message.id, trimmed);
+                      }
+                      setEditingMsgId(null);
+                      setEditingMsgText("");
+                    }}
+                    className="grid min-w-[16rem] gap-2 sm:min-w-[24rem]"
+                  >
+                    <textarea
+                      rows={3}
+                      maxLength={2000}
+                      value={editingMsgText}
+                      onChange={(e) => setEditingMsgText(e.target.value)}
+                      aria-label="Editar texto da mensagem"
+                      className="w-full resize-y rounded-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-2 text-sm text-[var(--text-dark-primary)] focus:outline-none"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingMsgId(null);
+                          setEditingMsgText("");
+                        }}
+                        className="rounded-lg border border-[var(--surface-dark-border)] px-2.5 py-1 text-xs text-[var(--text-dark-secondary)] hover:text-white cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={!editingMsgText.trim()}
+                        className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-[#111111] disabled:opacity-50 cursor-pointer"
+                      >
+                        Salvar e reenviar
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    {isUser && message.images && message.images.length > 0 && (
+                      <div className="mb-2 flex flex-wrap gap-2">
+                        {message.images.map((src, imgIdx) => (
+                          <picture key={`${message.id}-img-${imgIdx}`}>
+                            <img
+                              src={src}
+                              alt={`Imagem anexada ${imgIdx + 1}`}
+                              className="max-h-40 max-w-[14rem] rounded-lg border border-[var(--surface-dark-border)] object-cover"
+                            />
+                          </picture>
+                        ))}
+                      </div>
+                    )}
+                    <FormattedMessageContent content={message.content} />
+                  </>
+                )}
                 {!isUser && message.art !== undefined && (
                   <FiguraChat art={message.art} onCreateVariation={onCreateVariation} />
                 )}
@@ -485,6 +589,20 @@ export function ChatMessageList({
                     <span>Reutilizar</span>
                   </button>
                 )}
+                {isUser && onEditMessage && !pending && editingMsgId !== message.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingMsgId(message.id);
+                      setEditingMsgText(message.content);
+                    }}
+                    aria-label="Editar mensagem"
+                    className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                  >
+                    <Pencil className="h-3 w-3" aria-hidden="true" />
+                    <span>Editar</span>
+                  </button>
+                )}
                 {!isUser && message.art === undefined && (
                   <>
                     <button
@@ -530,6 +648,77 @@ export function ChatMessageList({
                         <span>Documento</span>
                       </button>
                     )}
+                    {onSaveAsIdea && (
+                      <button
+                        type="button"
+                        onClick={() => onSaveAsIdea(message.content)}
+                        aria-label="Salvar como ideia"
+                        className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                      >
+                        <Lightbulb className="h-3 w-3" aria-hidden="true" />
+                        <span>Ideia</span>
+                      </button>
+                    )}
+                    {onSaveToSpace && spaces.length > 0 && (
+                      <div className="relative inline-flex items-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSpacePickerMsgId((prev) => (prev === message.id ? null : message.id))
+                          }
+                          aria-label="Salvar em um espaço"
+                          aria-expanded={spacePickerMsgId === message.id}
+                          className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                        >
+                          <FolderPlus className="h-3 w-3" aria-hidden="true" />
+                          <span>Espaço</span>
+                        </button>
+                        {spacePickerMsgId === message.id && (
+                          <div
+                            role="menu"
+                            aria-label="Escolher espaço"
+                            className="absolute bottom-full left-0 z-20 mb-1 flex min-w-44 flex-col gap-0.5 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-1.5 shadow-xl"
+                          >
+                            {spaces.map((space) => (
+                              <button
+                                key={space.id}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  onSaveToSpace(message.content, space.id);
+                                  setSpacePickerMsgId(null);
+                                }}
+                                className="rounded-lg px-2.5 py-1.5 text-left text-xs text-[var(--text-dark-primary)] hover:bg-[var(--surface-dark-elevated)] cursor-pointer"
+                              >
+                                {space.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {isLastMessage && !pending && onRegenerateLast && (
+                      <button
+                        type="button"
+                        onClick={onRegenerateLast}
+                        aria-label="Regenerar resposta"
+                        className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                      >
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                        <span>Regenerar</span>
+                      </button>
+                    )}
+                    {isLastMessage && !pending && onContinueLast && (
+                      <button
+                        type="button"
+                        onClick={onContinueLast}
+                        aria-label="Continuar resposta"
+                        className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 py-1 text-xs text-[var(--text-dark-secondary)] transition-colors hover:bg-[var(--surface-dark-elevated)] hover:text-white cursor-pointer"
+                      >
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        <span>Continuar</span>
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -541,18 +730,28 @@ export function ChatMessageList({
           <div
             className="flex flex-col items-start"
             aria-live="polite"
-            aria-label="Assistente pensando"
+            aria-label={streamingText ? "Assistente respondendo" : "Assistente pensando"}
           >
-            <div className="max-w-[85%] rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-4 py-3 text-sm text-[var(--text-dark-secondary)] md:max-w-[75%]">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex gap-1" aria-hidden="true">
-                  <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)]" />
-                  <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:150ms]" />
-                  <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:300ms]" />
-                </span>
-                <span>Pensando…</span>
+            {streamingText ? (
+              <div className="w-full text-sm leading-[1.7] text-[var(--text-dark-primary)] sm:text-[15px] [overflow-wrap:anywhere]">
+                <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-dark-secondary)]">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  <span>Caderno IA · respondendo…</span>
+                </div>
+                <FormattedMessageContent content={streamingText} />
               </div>
-            </div>
+            ) : (
+              <div className="max-w-[85%] rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] px-4 py-3 text-sm text-[var(--text-dark-secondary)] md:max-w-[75%]">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex gap-1" aria-hidden="true">
+                    <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)]" />
+                    <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:150ms]" />
+                    <span className="h-1.5 w-1.5 motion-safe:animate-pulse rounded-full bg-[var(--text-dark-secondary)] [animation-delay:300ms]" />
+                  </span>
+                  <span>Pensando…</span>
+                </div>
+              </div>
+            )}
           </div>
         ) : null}
       </div>
