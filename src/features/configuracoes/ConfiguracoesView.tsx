@@ -23,7 +23,7 @@ import { Button, Card } from "@/shared/ui";
 import { History } from "./History";
 import { Offline } from "./Offline";
 import { McpAccess } from "./McpAccess";
-import { effectiveModel, getSavedChatModel, providerModels, saveChatModel } from "@/shared/lib/chat-models";
+import { effectiveModel, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
 import { Push } from "./Push";
 
 import { ApiConnections } from "./ApiConnections";
@@ -86,12 +86,12 @@ export function ConfiguracoesView() {
         const data = await res.json();
         if (controller.signal.aborted) return;
         setModels(data.models);
-        prefer(effectiveModel(getSavedChatModel(), data));
+        prefer(effectiveModel(getSavedChatModel(state.user.email), data));
         setConfig(data);
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, state.user.email]);
 
   const persistAiConfig = async (
     payload: Partial<PrivateAiConfig>,
@@ -115,8 +115,8 @@ export function ConfiguracoesView() {
       setConfig(data);
       setAvailable([]);
       if (Array.isArray(data.models)) {
-        const key = effectiveModel(getSavedChatModel(), data);
-        if (getSavedChatModel().startsWith("custom:") && key !== getSavedChatModel()) saveChatModel(key);
+        const key = effectiveModel(getSavedChatModel(state.user.email), data);
+        if (getSavedChatModel(state.user.email).startsWith("custom:") && key !== getSavedChatModel(state.user.email)) saveChatModel(state.user.email, key);
         prefer(key);
       }
       setAiStatus(successText);
@@ -227,8 +227,8 @@ export function ConfiguracoesView() {
   };
 
   const userInitial = (state.user.name || state.user.email || "U").trim().charAt(0).toUpperCase();
-  const choices = providerModels({apiBaseUrl:savedEndpoint,models});
-  const hasCustomEndpoint = savedEndpoint.trim().length > 0;
+  const choices = models;
+  const hasProvider = Boolean(savedEndpoint.trim() || config?.hasApiKey);
   const activeLibraryCount = state.library.filter((item) => !item.trashed && !item.archived).length;
   const accountStats = [
     { label: "Tarefas", value: state.tasks.length },
@@ -434,6 +434,7 @@ export function ConfiguracoesView() {
         )}
         <section hidden={active !== "api" || !config} aria-labelledby="config-api-heading" className="space-y-4">
           <h2 tabIndex={-1} id="config-api-heading" className="scroll-mt-20 text-lg font-semibold">API e chaves</h2>
+          <a href="#config-ia-heading" className="text-sm underline">Cadastrar ou importar meus modelos</a>
           {active === "api" && config && <ApiConnections config={config} save={persistAiConfig} busy={aiBusy}
             error={aiError} status={aiStatus} clear={clearFeedback} />}
         </section>
@@ -447,7 +448,7 @@ export function ConfiguracoesView() {
           <Card className="p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <a href="#config-api-heading" className="break-all text-sm underline underline-offset-4">
-                {savedEndpoint || "Padrão do servidor · NVIDIA"}
+                {savedEndpoint || "Configurar conexão do provedor"}
               </a>
               <Button onClick={handleDiscoverModels} disabled={aiBusy}>
                 <RefreshCw size={15} aria-hidden />Buscar modelos da API
@@ -465,11 +466,11 @@ export function ConfiguracoesView() {
                     </span>
                   </div>
 
-                  {choices.length > 0 && hasCustomEndpoint && <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                  {choices.length > 0 && hasProvider && <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
                     <label className="min-w-0 flex-1 text-xs">Modelo preferido neste navegador
                       <select className={inputClassName} value={preferred} onChange={e=>{
                         prefer(e.target.value);
-                        saveChatModel(e.target.value);
+                        saveChatModel(state.user.email, e.target.value);
                       }}>
                         {!choices.some(m=>"custom:"+m.id===preferred) && <option value={preferred}>Escolher modelo</option>}
                         {choices.map(m=><option key={m.id} value={"custom:"+m.id}>{m.modelId}</option>)}
@@ -478,9 +479,7 @@ export function ConfiguracoesView() {
                     <Button size="sm" disabled={aiBusy || !choices.some(m=>"custom:"+m.id===preferred)}
                       onClick={()=>testModel(preferred.slice(7))}>Testar modelo salvo</Button>
                   </div>}
-                  {choices.length > models.length && <p className="mt-2 text-xs text-[var(--text-dark-secondary)]">
-                    Hydrogen Medium é uma opção direta do OmniRoute. Não ocupa uma das 12 vagas. O teste envia apenas “Responda apenas OK”.
-                  </p>}
+
                   {models.length > 0 ? (
                     <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto overscroll-contain pr-1">
                       {models.map((item) => (
@@ -516,7 +515,7 @@ export function ConfiguracoesView() {
                     </ul>
                   ) : (
                     <p className="mt-3 rounded-lg border border-dashed border-[var(--surface-dark-border)] px-3.5 py-5 text-center text-xs leading-relaxed text-[var(--text-dark-secondary)]">
-                      Nenhum modelo extra cadastrado. Adicione manualmente abaixo ou busque direto da sua API.
+                      Nenhum modelo cadastrado. Adicione manualmente abaixo ou busque direto da sua API.
                     </p>
                   )}
                 </div>
@@ -586,7 +585,7 @@ export function ConfiguracoesView() {
                   setNewLabel(""); setNewModelId("");
                   const key = chosen.some(m=>"custom:"+m.id===preferred) ? preferred : "custom:"+chosen[0].id;
                   prefer(key);
-                  saveChatModel(key);
+                  saveChatModel(state.user.email, key);
                 }
               }}>Salvar seleção</Button>
               <Button disabled={aiBusy} onClick={()=>{setAvailable([]);setAiStatus("");}}>Cancelar</Button>

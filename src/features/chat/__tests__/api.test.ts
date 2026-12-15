@@ -49,13 +49,18 @@ async function mockGeneratedSticker(provider: jest.Mock, label: string, subjectE
 describe("F11 — integração do Chat", () => {
   const provider = jest.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
     provider.mockReset();
     stubEnv("CADERNO_DB_PATH", ":memory:");
-    stubEnv("NVIDIA_MODEL", "");
     stubGlobal("fetch", provider);
     stubEnv("NVIDIA_API_KEY", "teste");
     jest.mocked(getSession).mockResolvedValue({ id: "1", name: "Teste", email: "a@example.com" });
+    await (await getDb()).run(
+      "INSERT INTO users (id, email, name, salt, hash, data, revision) VALUES ('1', 'a@example.com', 'Teste', 's', ?, '{}', 0) ON CONFLICT(id) DO NOTHING",
+      [Buffer.from([0])],
+    );
+    await saveAiConfig("1", { apiBaseUrl: "", apiKey: "chave-pessoal", imageModel: "",
+      models: [{ id: "pessoal", label: "Pessoal", modelId: "vendor/model" }] });
   });
 
   afterEach(() => {
@@ -85,8 +90,8 @@ describe("F11 — integração do Chat", () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
-  it("indica modo local sem chave", async () => {
-    stubEnv("NVIDIA_API_KEY", "");
+  it("mantém a conta nova em modo local mesmo com a chave do servidor", async () => {
+    await saveAiConfig("1", { apiKey: "", models: [] });
     expect(await (await POST(request())).json()).toEqual({ local: true });
     expect(provider).not.toHaveBeenCalled();
   });
@@ -150,14 +155,14 @@ describe("F11 — integração do Chat", () => {
     expect(provider.mock.calls[2][1].headers.Authorization).toBe("Bearer sk-omni-shared");
     expect(JSON.parse(provider.mock.calls[2][1].body).model).toBe("openai/gpt-image-1");
 
-    // Sem modelo informado, o OmniRoute local usa o Nano Banana por padrão.
+    // Sem modelo de imagem salvo, o provedor decide o padrão.
     provider.mockClear();
     await saveAiConfig("1", { imageModel: "" });
     const again = request("user", "/figura gato");
     again.headers.set("X-Caderno-Figura", "1");
     expect((await POST(again)).status).toBe(200);
     const imageCall = provider.mock.calls.find(([url]) => String(url).includes("/images/generations"))!;
-    expect(JSON.parse(imageCall[1].body).model).toBe("antigravity/gemini-nano-banana-3");
+    expect(JSON.parse(imageCall[1].body).model).toBeUndefined();
 
     await saveAiConfig("1", { apiBaseUrl: "", apiKey: "", imageModel: "" });
   });
@@ -175,9 +180,9 @@ describe("F11 — integração do Chat", () => {
     });
     const [url, options] = provider.mock.calls[0];
     expect(url).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
-    expect(options.headers.Authorization).toBe("Bearer teste");
+    expect(options.headers.Authorization).toBe("Bearer chave-pessoal");
     const body = JSON.parse(options.body);
-    expect(body.model).toBe("nvidia/nemotron-3-ultra-550b-a55b");
+    expect(body.model).toBe("vendor/model");
     expect(body.messages[0].role).toBe("system");
     expect(body.response_format).toBeUndefined();
   });
@@ -207,7 +212,6 @@ describe("F11 — integração do Chat", () => {
   });
 
   it("aceita modelo configurado e resposta JSON em bloco Markdown", async () => {
-    stubEnv("NVIDIA_MODEL", "vendor/model");
     const content = '```json\n{"content":"Olá","suggestedTask":null}\n```';
     provider.mockResolvedValue(Response.json({ choices: [{ message: { content } }] }));
     expect(await (await POST(request())).json()).toMatchObject({ content: "Olá" });
@@ -298,17 +302,21 @@ describe("F11 — integração do Chat", () => {
     expect(sentBody.messages.some((m: { content: string }) => m.content.includes("Título: Portfólio"))).toBe(true);
   });
 
-  it.each(["default", "ultra"])("usa Lightning quando %s expira", async (choice) => {
-    provider
-      .mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"))
-      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"content":"Respondido via Lightning!","actions":[]}' } }] }));
-    const req = request();
-    req.headers.set("X-Caderno-Model", choice);
-    const response = await POST(req);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ content: "Respondido via Lightning!" });
-    expect(JSON.parse(provider.mock.calls[1][1].body).model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
+  it("devolve o timeout do modelo pessoal sem enviar a mensagem a outro provedor", async () => {
+    provider.mockRejectedValueOnce(Object.assign(new Error("Tempo esgotado."), { name: "TimeoutError" }));
+    expect((await POST(request())).status).toBe(504);
+    expect(provider).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["ultra", "lightning", "bolt", "nvidia-direct", "custom:outra-conta"])(
+    "rejeita o modelo não cadastrado %s sem consultar um provedor",
+    async model => {
+      const req = request();
+      req.headers.set("X-Caderno-Model", model);
+      expect((await POST(req)).status).toBe(400);
+      expect(provider).not.toHaveBeenCalled();
+    },
+  );
 
   it("salva modelos personalizados e chave secreta do usuário sem expô-la e usa no chat", async () => {
     await (await getDb()).run(
@@ -392,30 +400,17 @@ describe("F11 — integração do Chat", () => {
     expect(provider.mock.calls.map(([,options])=>JSON.parse(options.body).model)).toEqual(["auto/pro-coding","auto/pro-coding"]);
     const direct = request();
     direct.headers.set("x-caderno-model","nvidia-direct");
-    provider.mockResolvedValueOnce(Response.json({choices:[{message:{content:'{"content":"Ok","actions":[]}'}}]}));
-    expect((await POST(direct)).status).toBe(200);
-    expect(provider.mock.calls[2][0]).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
-    expect(provider.mock.calls[2][1].headers.Authorization).toBe("Bearer teste");
+    expect((await POST(direct)).status).toBe(400);
+    expect(provider).toHaveBeenCalledTimes(2);
     await saveAiConfig("1", {apiBaseUrl:"",models:[]});
   });
 
-  it("usa Lightning quando o modelo principal retorna 429 do provedor", async () => {
-    provider
-      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "30" } }))
-      .mockResolvedValueOnce(
-        Response.json({ choices: [{ message: { content: '{"content":"Respondido via Lightning após 429.","actions":[]}' } }] })
-      );
-
-    const req = new NextRequest("http://localhost/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify([{ role: "user", content: "cria um mapa mental" }]),
-    });
-    const res = await POST(req);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ content: "Respondido via Lightning após 429." });
-    expect(provider).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(provider.mock.calls[1][1].body).model).toBe("nvidia/nemotron-3.5-lightning-30b-a3b");
+  it("preserva o limite do modelo pessoal sem chamar um modelo do servidor", async () => {
+    provider.mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "30" } }));
+    const res = await POST(request());
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("30");
+    expect(provider).toHaveBeenCalledTimes(1);
   });
 
   it("retorna o guia curado de IA diretamente sem consultar o provedor externo", async () => {

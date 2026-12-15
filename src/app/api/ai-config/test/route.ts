@@ -1,8 +1,7 @@
-import { providerModels } from "@/shared/lib/chat-models";
 import type { NextRequest } from "next/server";
 import { getSession, validMutation } from "@/shared/server/session";
 import { consumeRateLimit, tooManyRequestsResponse } from "@/shared/server/rate-limit";
-import { getAiCredentials, validateAiEndpoint } from "@/shared/server/ai-config";
+import { getAiCredentials, isLoopbackUrl, validateAiEndpoint } from "@/shared/server/ai-config";
 
 export async function POST(request: NextRequest) {
   const user = await getSession(request);
@@ -11,9 +10,12 @@ export async function POST(request: NextRequest) {
   if (!limit.allowed) return tooManyRequestsResponse(limit);
   const config = await getAiCredentials(user.id);
   const input = await request.json().catch(() => null);
-  const model = providerModels(config).find(m => m.id === input?.id);
-  const endpoint = config.apiBaseUrl && await validateAiEndpoint(config.apiBaseUrl);
-  if (!model || !endpoint) return Response.json({error:"Salve uma API própria e escolha um modelo."}, {status:400});
+  const model = config.models.find(m => m.id === input?.id);
+  const endpoint = config.apiBaseUrl ? await validateAiEndpoint(config.apiBaseUrl) :
+    new URL("https://integrate.api.nvidia.com/v1/chat/completions");
+  if (!model || !endpoint || (!config.apiKey && !isLoopbackUrl(endpoint.toString()))) {
+    return Response.json({error:"Salve uma API própria e escolha um modelo."}, {status:400});
+  }
   try {
     const res = await fetch(endpoint.toString(), {
       method: "POST", redirect: "error", cache: "no-store",

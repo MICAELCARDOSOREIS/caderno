@@ -103,7 +103,7 @@ export function ApiConnections({ config, busy, error, status, clear, save }: Pro
             <KeyRound size={14} aria-hidden />{preview ? "Chave salva " + preview : "Sem chave própria"}
           </span>
         </div>
-        <p className={muted + " break-all"}>{endpoint || "Padrão do servidor · NVIDIA"}</p>
+        <p className={muted + " break-all"}>{endpoint || (preview ? "NVIDIA com sua chave" : "Nenhuma API conectada")}</p>
         {config.imageModel && <p className={muted + " break-all"}>Modelo de imagem · {config.imageModel}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={busy} onClick={() => open("edit")}>{endpoint || preview || config.imageModel ? "Editar conexão" : "Configurar API"}</Button>
@@ -129,7 +129,7 @@ export function ApiConnections({ config, busy, error, status, clear, save }: Pro
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => changeUrl("http://127.0.0.1:20128/v1")}>OmniRoute local</Button>
             <Button size="sm" onClick={() => changeUrl("http://localhost:11434/v1")}>Ollama local</Button>
-            <Button size="sm" onClick={() => changeUrl("")}>NVIDIA padrão</Button>
+            <Button size="sm" onClick={() => changeUrl("")}>NVIDIA com minha chave</Button>
           </div>
           <label className="block">Endereço da API
             <input
@@ -138,7 +138,7 @@ export function ApiConnections({ config, busy, error, status, clear, save }: Pro
               autoComplete="off"
               spellCheck={false}
               maxLength={400}
-              placeholder="Em branco para NVIDIA"
+              placeholder="Com chave própria da NVIDIA, deixe em branco"
               value={url}
               onChange={e => changeUrl(e.target.value)}
             />

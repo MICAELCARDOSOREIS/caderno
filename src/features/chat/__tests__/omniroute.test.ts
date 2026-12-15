@@ -67,9 +67,16 @@ it("não envia a chave salva para um novo destino",async ()=>{
   expect(provider.mock.calls.at(-1)[1].headers.Authorization).toBeUndefined();
 });
 
-it("permite testar Hydrogen direto mesmo com as 12 vagas ocupadas", async () => {
+it("testa Hydrogen apenas quando foi cadastrado na conta", async () => {
+  expect((await testModel(call({id:"omniroute-hydrogen-medium"}))).status).toBe(400);
+  expect(provider).not.toHaveBeenCalled();
+  const { models } = await getAiConfig("demo");
+  await saveAiConfig("demo", { models: [
+    ...models.slice(0, 11),
+    { id: "hydrogen", label: "Hydrogen", modelId: "agy/gemini-4-hydrogen-medium" },
+  ] });
   provider.mockResolvedValueOnce(Response.json({choices:[{message:{content:"OK"}}]}));
-  expect((await testModel(call({id:"omniroute-hydrogen-medium"}))).status).toBe(200);
+  expect((await testModel(call({id:"hydrogen"}))).status).toBe(200);
   expect(JSON.parse(provider.mock.calls[0][1].body).model).toBe("agy/gemini-4-hydrogen-medium");
   expect((await getAiConfig("demo")).models).toHaveLength(12);
 });

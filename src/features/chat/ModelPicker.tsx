@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { Check, ChevronDown, CircleHelp, Search } from "lucide-react";
 import { Modal } from "@/shared/ui";
-import { chatModels } from "@/shared/lib/chat-models";
+import Link from "next/link";
 
 interface Props {
-  direct?: boolean;
   value: string;
   custom: { id: string; label: string; modelId: string }[];
   onChange: (value: string) => void;
 }
 
-export function ModelPicker({ value, custom, onChange, direct }: Props) {
+export function ModelPicker({ value, custom, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [query, search] = useState("");
   const groups = [
@@ -22,14 +21,6 @@ export function ModelPicker({ value, custom, onChange, direct }: Props) {
         id: m.modelId,
       })),
     },
-    {
-      title: direct ? "Modelos pelo provedor configurado" : "NVIDIA",
-      options: Object.entries(chatModels).map(([key, m]) => ({ key, ...m })),
-    },
-    ...(direct ? [{
-      title: "Conexão direta",
-      options: [{ key:"nvidia-direct", label:"NVIDIA direta", id:"Modelo padrão do servidor · confirmar a cada envio" }],
-    }] : []),
   ];
   const selected = groups
     .flatMap((g) => g.options)
@@ -65,7 +56,7 @@ export function ModelPicker({ value, custom, onChange, direct }: Props) {
         <span className="truncate">
           {value === "local"
             ? "Ajuda local"
-            : selected?.label ?? (value.startsWith("custom:") ? "Meu modelo" : chatModels.ultra.label)}
+            : selected?.label ?? "Escolher modelo"}
         </span>
         <ChevronDown size={16} className="shrink-0" aria-hidden />
       </button>
@@ -82,7 +73,11 @@ export function ModelPicker({ value, custom, onChange, direct }: Props) {
           />
         </label>
         <div className="my-3 max-h-[44dvh] overflow-y-auto">
-          {!filtered.length && (
+          {!custom.length ? (
+            <Link href="/configuracoes#config-api-heading" onClick={() => setOpen(false)} className="block p-3 text-sm underline">
+              Configurar meus modelos
+            </Link>
+          ) : !filtered.length && (
             <p role="status" className="p-3 text-sm">
               Nenhum modelo encontrado.
             </p>

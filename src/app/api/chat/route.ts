@@ -2,8 +2,6 @@ import { aiGuide, aiSources, bibliography, searchStudies, sourcedAnswer } from "
 import { mapFormat } from "@/shared/lib/map-format";
 import type { NextRequest } from "next/server";
 import { getSession, snapshot } from "@/shared/server/session";
-import { chatModels, providerModels } from "@/shared/lib/chat-models";
-import { reserveChatCall } from "@/shared/server/chat-quota";
 import { getTodayISO } from "@/shared/lib/date";
 import { contextSummary } from "@/shared/server/assistant-context";
 import { getAiCredentials, isLoopbackUrl, validateAiEndpoint } from "@/shared/server/ai-config";
@@ -169,15 +167,10 @@ export async function POST(request: NextRequest) {
   if (study && generalAI && !query && !project && !memory && !request.headers.has("x-caderno-document") && !request.headers.has("x-caderno-context"))
     return Response.json({content:aiGuide});
   const requested = request.headers.get("x-caderno-model") ?? "default";
-  const direct = requested === "nvidia-direct";
-  const choice = direct ? "default" : requested;
-  const userAi = direct
-    ? { apiKey: "", apiBaseUrl: "", models: [], imageModel: "" }
-    : await getAiCredentials(user.id);
-  const customModel = choice.startsWith("custom:")
-    ? providerModels(userAi).find((m) => m.id === choice.slice(7))
-    : undefined;
-  if (choice !== "default" && choice !== "local" && !Object.hasOwn(chatModels, choice) && !customModel) {
+  const userAi = await getAiCredentials(user.id);
+  const customModel = requested === "default" ? userAi.models[0] :
+    userAi.models.find(model => "custom:" + model.id === requested);
+  if (requested !== "default" && requested !== "local" && !customModel) {
     return new Response(null, { status: 400 });
   }
   let endpoint = "https://integrate.api.nvidia.com/v1/chat/completions";
@@ -186,87 +179,37 @@ export async function POST(request: NextRequest) {
     if (!safeEndpoint) return new Response(null, { status: 400 });
     endpoint = safeEndpoint.toString();
   }
-  const localEndpoint = isLoopbackUrl(endpoint) !== null;
-  const key = userAi.apiKey || (localEndpoint || userAi.apiBaseUrl ? "" : process.env.NVIDIA_API_KEY?.trim());
-  const unavailable = (!key && !localEndpoint) || choice === "local";
+  const key = userAi.apiKey;
+  const model = customModel?.modelId ?? "";
+  const unavailable = !model || (!key && !isLoopbackUrl(endpoint));
 
   if (figure) {
-    let stickerTarget: StickerGenerationTarget | null = null;
-    let usingSharedStickerKey = false;
-
-    if (choice === "local") {
-      return Response.json({ local: true });
-    }
-
-    if (userAi.apiBaseUrl) {
-      if (!key && !localEndpoint) {
-        return Response.json({ local: true });
-      }
-      if (new URL(endpoint).hostname.toLowerCase() === "integrate.api.nvidia.com") {
-        const primary = process.env.NVIDIA_IMAGE_URL?.trim() || NVIDIA_FLUX_DEV_URL;
-        stickerTarget = {
-          endpoint: primary,
-          fallbackEndpoint: /schnell/i.test(primary) ? undefined : NVIDIA_FLUX_SCHNELL_URL,
-          apiKey: key || "",
-          protocol: detectImageProtocol(primary),
-        };
-      } else {
-        const derived = imageEndpointFromChat(endpoint);
-        stickerTarget = {
-          endpoint: derived.endpoint,
-          fallbackEndpoint: derived.fallbackEndpoint,
-          apiKey: key || "",
-          model: userAi.imageModel || (/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(new URL(endpoint).hostname) && new URL(endpoint).port === "20128" ? "antigravity/gemini-nano-banana-3" : undefined),
-          protocol: detectImageProtocol(derived.endpoint),
-        };
-      }
+    if (unavailable) return Response.json({ local: true });
+    let stickerTarget: StickerGenerationTarget;
+    if (new URL(endpoint).hostname.toLowerCase() === "integrate.api.nvidia.com") {
+      const primary = process.env.NVIDIA_IMAGE_URL?.trim() || NVIDIA_FLUX_DEV_URL;
+      stickerTarget = {
+        endpoint: primary,
+        fallbackEndpoint: /schnell/i.test(primary) ? undefined : NVIDIA_FLUX_SCHNELL_URL,
+        apiKey: key,
+        protocol: detectImageProtocol(primary),
+      };
     } else {
-      const serverImageUrl = !direct ? process.env.CADERNO_IMAGE_API_URL?.trim() : "";
-      if (serverImageUrl) {
-        const safeServerUrl = await validateAiEndpoint(serverImageUrl);
-        if (!safeServerUrl) return new Response(null, { status: 500 });
-        const localServerImg = isLoopbackUrl(safeServerUrl.toString()) !== null;
-        const serverImgKey = process.env.CADERNO_IMAGE_API_KEY?.trim() || "";
-        if (!serverImgKey && !localServerImg) return Response.json({ local: true });
-        usingSharedStickerKey = !localServerImg;
-        stickerTarget = {
-          endpoint: safeServerUrl.toString(),
-          apiKey: serverImgKey,
-          model: process.env.CADERNO_IMAGE_MODEL?.trim() || undefined,
-          protocol: detectImageProtocol(safeServerUrl.toString()),
-        };
-      } else {
-        const nvidiaKey = direct
-          ? process.env.NVIDIA_API_KEY?.trim()
-          : userAi.apiKey || process.env.NVIDIA_API_KEY?.trim();
-        if (!nvidiaKey) return Response.json({ local: true });
-        usingSharedStickerKey = direct || !userAi.apiKey;
-        const primary = process.env.NVIDIA_IMAGE_URL?.trim() || NVIDIA_FLUX_DEV_URL;
-        stickerTarget = {
-          endpoint: primary,
-          fallbackEndpoint: /schnell/i.test(primary) ? undefined : NVIDIA_FLUX_SCHNELL_URL,
-          apiKey: nvidiaKey,
-          protocol: detectImageProtocol(primary),
-        };
-      }
+      const derived = imageEndpointFromChat(endpoint);
+      stickerTarget = {
+        endpoint: derived.endpoint,
+        fallbackEndpoint: derived.fallbackEndpoint,
+        apiKey: key,
+        model: userAi.imageModel || undefined,
+        protocol: detectImageProtocol(derived.endpoint),
+      };
     }
 
-    const figureRateLimit: RateLimitResult = usingSharedStickerKey
-      ? await (async () => {
-          const quota = await reserveChatCall();
-          return {
-            allowed: quota.retry === 0,
-            limit: quota.limit,
-            remaining: quota.remaining,
-            resetAt: quota.resetAt,
-            retryAfterSeconds: quota.retry,
-          };
-        })()
-      : await consumeRateLimit({
-          key: `chat-own:${user.id}`,
-          limit: 60,
-          windowMs: 60_000,
-        });
+    const figureRateLimit = await consumeRateLimit({
+      key: `chat-own:${user.id}`,
+      limit: 60,
+      windowMs: 60_000,
+    });
     if (!figureRateLimit.allowed) {
       return limited(figureRateLimit.retryAfterSeconds, figureRateLimit);
     }
@@ -274,20 +217,12 @@ export async function POST(request: NextRequest) {
     const figureDeadline = AbortSignal.timeout(52_000);
     const requestedStyle = parseStickerStyle(request.headers.get("x-caderno-figura-estilo"));
     const parsedRequest = parseStickerRequest(question, requestedStyle);
-    const refineModel = unavailable
-      ? ""
-      : customModel
-        ? customModel.modelId
-        : !userAi.apiBaseUrl
-          ? chatModels.lightning.id
-          : process.env.NVIDIA_MODEL?.trim() || chatModels.lightning.id;
-
     try {
       const refined = await refineStickerSubjectWithLlm({
         parsed: parsedRequest,
         chatEndpoint: endpoint,
         apiKey: key || "",
-        model: refineModel,
+        model,
         signal: AbortSignal.any([request.signal, figureDeadline]),
       });
       const imagePrompt = buildStickerPrompt({
@@ -326,9 +261,6 @@ export async function POST(request: NextRequest) {
           return new Response(null, {
             status: 503,
             headers: {
-              ...(userAi.apiBaseUrl && process.env.NVIDIA_API_KEY?.trim()
-                ? { "X-Caderno-Direct": "available" }
-                : {}),
               "Retry-After": err.retryAfter || "15",
               "X-Caderno-Error": "unavailable",
               "Cache-Control": "no-store",
@@ -354,13 +286,6 @@ export async function POST(request: NextRequest) {
   }
 
   if (unavailable && !query) return Response.json({ local: true });
-  const model = unavailable
-    ? ""
-    : customModel
-      ? customModel.modelId
-      : choice === "default"
-        ? process.env.NVIDIA_MODEL?.trim() || chatModels.ultra.id
-        : chatModels[choice as keyof typeof chatModels].id;
   const context = figure ? null : request.headers.get("x-caderno-context");
   const documentId = library || figure ? null : request.headers.get("x-caderno-document");
   const withContext = context === "today" || context === "full" || context === "agenda";
@@ -369,23 +294,11 @@ export async function POST(request: NextRequest) {
     !i.trashed && !i.archived && encodeURIComponent(i.id) === documentId && i.content?.trim());
   if (documentId && !document) return new Response(null, { status: 400 });
   const summary = withContext && state ? contextSummary(state, context === "full", context === "agenda") : "";
-  const usingSharedServerKey = !userAi.apiKey && !localEndpoint;
-  const rateLimit: RateLimitResult = usingSharedServerKey
-    ? await (async () => {
-        const quota = await reserveChatCall();
-        return {
-          allowed: quota.retry === 0,
-          limit: quota.limit,
-          remaining: quota.remaining,
-          resetAt: quota.resetAt,
-          retryAfterSeconds: quota.retry,
-        };
-      })()
-    : await consumeRateLimit({
-        key: `chat-own:${user.id}`,
-        limit: 60,
-        windowMs: 60_000,
-      });
+  const rateLimit = await consumeRateLimit({
+    key: `chat-own:${user.id}`,
+    limit: 60,
+    windowMs: 60_000,
+  });
   if (!rateLimit.allowed) return limited(rateLimit.retryAfterSeconds, rateLimit);
   const live=!!query;
   let sources = study && /\b(ia|llms?|machine learning|deep learning)\b|inteligência artificial|aprendizado de máquina/i.test(question) ? aiSources : [];
@@ -434,7 +347,7 @@ export async function POST(request: NextRequest) {
         model: targetModel,
         stream: false,
         max_tokens: sources.length ? 3000 : 2200,
-        ...(targetModel === chatModels.ultra.id ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        ...(targetModel === "nvidia/nemotron-3-ultra-550b-a55b" ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         messages: providerMessages,
       }),
     });
@@ -444,8 +357,7 @@ export async function POST(request: NextRequest) {
   }
   const runModel = async (targetModel: string) => {
     let result = await callProvider(targetModel, baseMessages);
-    // Provedores personalizados podem não oferecer os modelos NVIDIA.
-    if (result.status === 503 && !canUseFallback) {
+    if (result.status === 503) {
       const retry = result.headers.get("retry-after");
       const delay = retry === null ? 800 : /^\d+$/.test(retry) ? Number(retry)*1000 : Date.parse(retry)-Date.now();
       if (delay <= 3000) {
@@ -505,23 +417,8 @@ export async function POST(request: NextRequest) {
     }
   };
 
-  const canUseFallback = !request.signal.aborted && !deadline.aborted &&
-    !userAi.apiBaseUrl && (choice === "default" || choice === "ultra") &&
-    model !== chatModels.lightning.id;
-
   try {
-    let outcome;
-    try {
-      outcome = await runModel(model);
-      if (outcome.limitedSeconds && canUseFallback) {
-        console.warn(`[/api/chat] Fallback para ${chatModels.lightning.id} após limite (429) em ${model}`);
-        outcome = await runModel(chatModels.lightning.id);
-      }
-    } catch (primaryErr) {
-      if (!canUseFallback || (primaryErr instanceof SyntaxError && !mindMap)) throw primaryErr;
-      console.warn(`[/api/chat] Fallback para ${chatModels.lightning.id} após falha em ${model}`);
-      outcome = await runModel(chatModels.lightning.id);
-    }
+    const outcome = await runModel(model);
     if (!outcome.payload) return limited(outcome.limitedSeconds ?? 60, rateLimit);
     return Response.json(
       { ...(sources.length ? { content: sourcedAnswer(outcome.payload.content, sources, live) } : outcome.payload), remaining: rateLimit.remaining },
@@ -531,7 +428,6 @@ export async function POST(request: NextRequest) {
     if (err instanceof Unavailable) {
       console.warn(`[/api/chat] Provedor indisponível (HTTP 503, modelo solicitado=${model})`);
       return new Response(null, { status: 503, headers: {
-        ...(userAi.apiBaseUrl && process.env.NVIDIA_API_KEY?.trim() ? {"X-Caderno-Direct":"available"} : {}),
         "Retry-After": err.retry || "15", "X-Caderno-Error": err.skipped ? "targets-skipped" : "unavailable", "Cache-Control": "no-store",
       } });
     }

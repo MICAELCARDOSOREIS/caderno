@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { stubGlobal, unstubAllGlobals } from "@/shared/lib/test-stubs";
 import { CadernoProvider, useCaderno } from "@/shared/lib/caderno-store";
+import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
 import { FormattedMessageContent } from "../FormattedMessageContent";
 import { ChatView } from "../ChatView";
 
@@ -22,13 +23,22 @@ function TaskCounterProbe() {
   );
 }
 
-function renderChatWithProvider() {
-  return render(
-    <CadernoProvider>
+async function renderChatWithProvider(configured = true) {
+  const provider = globalThis.fetch;
+  stubGlobal("fetch", (url: string, options?: RequestInit) => url === "/api/ai-config"
+    ? Promise.resolve(Response.json({ models: configured ? [
+      { id: "proprio", label: "Meu modelo", modelId: "vendor/proprio" },
+      { id: "bolt", label: "Meu Bolt", modelId: "vendor/bolt" },
+    ] : [] }))
+    : provider(url, options));
+  render(
+    <CadernoProvider initialState={{ ...INITIAL_CADERNO_STATE,
+      user: { name: "Teste", email: "teste@example.org", authenticated: true } }}>
       <ChatView />
       <TaskCounterProbe />
     </CadernoProvider>
   );
+  if (configured) await screen.findByText("Meu modelo");
 }
 
 describe("F11 — Chat IA (/chat)", () => {
@@ -37,7 +47,21 @@ describe("F11 — Chat IA (/chat)", () => {
     window.localStorage.clear();
   });
 
-  it("transcreve o ditado em português sem enviar a mensagem", () => {
+  it("abre a Ajuda local e oferece configuração para uma conta sem modelos", async () => {
+    await renderChatWithProvider(false);
+    const picker = screen.getByRole("button", { name: "Modelo do Chat" });
+    expect(picker).toHaveTextContent("Ajuda local");
+    fireEvent.click(picker);
+    expect(screen.getByRole("link", { name: "Configurar meus modelos" })).toHaveAttribute("href", "/configuracoes#config-api-heading");
+    expect(screen.queryByText(/Nemotron|NVIDIA/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enviar mensagem" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(screen.getByText("Organizar minha tarde"));
+    expect(screen.getByText("Revisar indicadores Q4")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enviar mensagem" })).toBeNull();
+  });
+
+  it("transcreve o ditado em português sem enviar a mensagem", async () => {
     class Speech {
       lang = "";
       onresult?: (event: object) => void;
@@ -48,20 +72,20 @@ describe("F11 — Chat IA (/chat)", () => {
       abort() {}
     }
     stubGlobal("SpeechRecognition", Speech);
-    renderChatWithProvider();
+    await renderChatWithProvider();
     fireEvent.click(screen.getByRole("button", { name: "Entrada por voz" }));
     expect(screen.getByLabelText("Mensagem")).toHaveValue("Vamos estudar");
     expect(within(screen.getByRole("log")).queryByText("Vamos estudar")).not.toBeInTheDocument();
   });
 
-  it("explica quando o navegador não oferece ditado", () => {
-    renderChatWithProvider();
+  it("explica quando o navegador não oferece ditado", async () => {
+    await renderChatWithProvider();
     fireEvent.click(screen.getByRole("button", { name: "Entrada por voz" }));
     expect(screen.getByText(/não oferece ditado/)).toBeInTheDocument();
   });
 
-  it("exibe conversas recentes, aviso discreto e histórico da conversa ativa", () => {
-    renderChatWithProvider();
+  it("exibe conversas recentes, aviso discreto e histórico da conversa ativa", async () => {
+    await renderChatWithProvider();
 
     expect(screen.getByText("Conversas")).toBeInTheDocument();
     expect(screen.getByText("Organizar minha tarde")).toBeInTheDocument();
@@ -75,8 +99,8 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(screen.getByText("Revisar indicadores Q4")).toBeInTheDocument();
   });
 
-  it("filtra conversas pelo campo Pesquisar", () => {
-    renderChatWithProvider();
+  it("filtra conversas pelo campo Pesquisar", async () => {
+    await renderChatWithProvider();
 
     const searchInput = screen.getByLabelText("Pesquisar conversas");
     fireEvent.change(searchInput, { target: { value: "Roteiro" } });
@@ -90,8 +114,8 @@ describe("F11 — Chat IA (/chat)", () => {
     ).toBeInTheDocument();
   });
 
-  it("prepara uma sugestão sem enviar e permite sair dos atalhos", () => {
-    renderChatWithProvider();
+  it("prepara uma sugestão sem enviar e permite sair dos atalhos", async () => {
+    await renderChatWithProvider();
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
     const input = screen.getByLabelText("Mensagem");
     fireEvent.click(screen.getByLabelText("Mostrar comandos rápidos"));
@@ -106,7 +130,7 @@ describe("F11 — Chat IA (/chat)", () => {
 
   it("orienta sobre a configuração sem simular uma resposta remota", async () => {
     stubGlobal("fetch", jest.fn().mockResolvedValue(Response.json({ local: true })));
-    renderChatWithProvider();
+    await renderChatWithProvider();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Nova conversa" })
@@ -130,13 +154,13 @@ describe("F11 — Chat IA (/chat)", () => {
       status: 429, headers: { "Retry-After": "45" },
     })).mockResolvedValueOnce(Response.json({ local: true }));
     stubGlobal("fetch", provider);
-    renderChatWithProvider();
+    await renderChatWithProvider();
     const select = screen.getByLabelText("Modelo do Chat");
     fireEvent.click(select);
     expect(screen.queryByText("Padrão do servidor")).toBeNull();
     fireEvent.change(screen.getByLabelText("Buscar modelo"), { target: { value: "bolt" } });
     expect(screen.queryByText("Nemotron 3.5 Lightning")).toBeNull();
-    fireEvent.click(screen.getByText("Nemotron 3.5 Bolt"));
+    fireEvent.click(screen.getByText("Meu Bolt"));
     fireEvent.click(screen.getByLabelText("Usar meu dia"));
     const input = screen.getByLabelText("Mensagem");
     fireEvent.change(input, { target: { value: "Agendar reunião às 14h30" } });
@@ -145,7 +169,7 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(await screen.findByText(/Tente novamente em/)).toBeInTheDocument();
     expect(input).toHaveValue("Agendar reunião às 14h30");
     expect(provider.mock.calls[0][1].headers).toMatchObject({
-      "X-Caderno-Model": "bolt", "X-Caderno-Context": "today",
+      "X-Caderno-Model": "custom:bolt", "X-Caderno-Context": "today",
     });
     expect(send).toBeDisabled();
     fireEvent.click(select);
@@ -156,12 +180,12 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(screen.queryByLabelText("Usar meu dia")).toBeNull();
     expect(provider).toHaveBeenCalledTimes(1);
     fireEvent.click(select);
-    fireEvent.click(screen.getByText("Nemotron 3 Ultra"));
+    fireEvent.click(screen.getByText("Meu modelo"));
     expect(screen.getByLabelText("Mensagem")).toHaveValue("Agendar reunião às 14h30");
   });
 
   it("exibe os ramos do mapa em diagrama visual com nós e cartões", () => {
-    render(<FormattedMessageContent content={"## Mapa mental: Energia\n\n### Solar\n- Painéis\n\n### Eólica\n- Vento"} />);
+    render(<CadernoProvider initialState={INITIAL_CADERNO_STATE}><FormattedMessageContent content={"## Mapa mental: Energia\n\n### Solar\n- Painéis\n\n### Eólica\n- Vento"} /></CadernoProvider>);
     const map = screen.getByRole("region", { name: "Mapa mental" });
     expect(within(map).getByText("Mapa mental: Energia")).toBeVisible();
     expect(within(map).getByText("Solar")).toBeVisible();
@@ -172,11 +196,13 @@ describe("F11 — Chat IA (/chat)", () => {
 
   it("interpreta mapa mental em lista numerada no estilo visual", () => {
     render(
+      <CadernoProvider initialState={INITIAL_CADERNO_STATE}>
       <FormattedMessageContent
         content={
           "Aqui está um mapa mental sobre IA:\n\n1. Fundamentos\nAprendizado de Máquina\nRedes Neurais\n\n2. Aplicações\nAssistentes virtuais\nVisão computacional"
         }
       />
+      </CadernoProvider>
     );
     const map = screen.getByRole("region", { name: "Mapa mental" });
     expect(within(map).getByText("Fundamentos")).toBeVisible();
@@ -209,7 +235,7 @@ describe("F11 — Chat IA (/chat)", () => {
     stubGlobal("fetch", jest.fn().mockResolvedValue(new Response(null, {
       status: 502, headers: { "X-Caderno-Error": "format" },
     })));
-    renderChatWithProvider();
+    await renderChatWithProvider();
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
     const input = screen.getByLabelText("Mensagem");
     fireEvent.change(input, { target: { value: "cria um mapa mental" } });
@@ -227,7 +253,7 @@ describe("F11 — Chat IA (/chat)", () => {
       },
     }));
     stubGlobal("fetch", provider);
-    renderChatWithProvider();
+    await renderChatWithProvider();
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
     fireEvent.change(screen.getByLabelText("Mensagem"), {
       target: { value: "Agendar reunião às 14h30" },
@@ -243,8 +269,8 @@ describe("F11 — Chat IA (/chat)", () => {
     expect(tasks).toHaveTextContent("Reunião de alinhamento@14:30");
   });
 
-  it("aplica sugestão do assistente diretamente à Agenda", () => {
-    renderChatWithProvider();
+  it("aplica sugestão do assistente diretamente à Agenda", async () => {
+    await renderChatWithProvider();
 
     const applyButton = screen.getByRole("button", {
       name: "Aplicar à Agenda",
@@ -266,7 +292,7 @@ describe("F11 — Chat IA (/chat)", () => {
       () => new Promise<Response>((resolve) => { resolveFetch = resolve; })
     );
     stubGlobal("fetch", provider);
-    renderChatWithProvider();
+    await renderChatWithProvider();
 
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
     const input = screen.getByLabelText("Mensagem");
@@ -310,7 +336,7 @@ describe("F11 — Chat IA (/chat)", () => {
       })
     );
     stubGlobal("fetch", provider);
-    renderChatWithProvider();
+    await renderChatWithProvider();
 
     fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
     fireEvent.change(screen.getByLabelText("Mensagem"), {
@@ -332,7 +358,7 @@ describe("F11 — Chat IA (/chat)", () => {
 
   it("permite fechar o painel de conversas, limpar busca, apagar conversa e anexar link", async () => {
     stubGlobal("fetch", jest.fn().mockResolvedValue(Response.json({ content: "Link recebido!", actions: [] })));
-    renderChatWithProvider();
+    await renderChatWithProvider();
 
     const searchInput = screen.getByLabelText("Pesquisar conversas");
     fireEvent.change(searchInput, { target: { value: "Roteiro" } });

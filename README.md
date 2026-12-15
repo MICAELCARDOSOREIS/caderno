@@ -31,7 +31,7 @@ Antes de iniciar qualquer implementação, consulte:
 
 Use Node.js 24 com SQLite integrado. O servidor cria o banco em `.data/caderno.sqlite`. Para hospedagem, configure `CADERNO_DB_PATH` em volume persistente e consulte o [ADR 005](docs/adr/ADR-005-autenticacao-sqlite.md). Contas novas começam vazias. Os dados antigos do navegador permanecem no localStorage sem associação automática a uma conta.
 
-Hoje e Agenda usam o fuso de São Paulo. Para ativar a NVIDIA, siga o [guia do Chat](docs/ia.md). Sem chave, o Chat usa regras locais.
+Hoje e Agenda usam o fuso de São Paulo. Para conectar a sua API e cadastrar modelos, siga o [guia do Chat](docs/ia.md). A Ajuda local está disponível desde a primeira entrada.
 
 ```bash
 npm ci

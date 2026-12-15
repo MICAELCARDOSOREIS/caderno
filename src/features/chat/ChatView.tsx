@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUp, Download, FileText, History, Link2, PanelLeftOpen, Paperclip, Plus, Printer, X } from "lucide-react";
 import { AppShell } from "@/features/shell";
@@ -9,7 +10,7 @@ import { getActionMeta } from "@/shared/lib/assistant-actions";
 import { getTodayISO } from "@/shared/lib/date";
 import type { ChatMessage } from "@/shared/types/domain";
 import type { StickerStyle } from "@/shared/types/diary";
-import { chatLimit, effectiveModel, getSavedChatModel, providerModels, saveChatModel } from "@/shared/lib/chat-models";
+import { effectiveModel, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
 import styles from "./chat.module.css";
 import { ProjectContext, Listen } from "./Context";
 import { Dictation } from "./Dictation";
@@ -81,9 +82,9 @@ export function ChatView() {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkDraft, setLinkDraft] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [remoteModel, setRemoteModel] = useState("ultra");
-  const [help, setHelp] = useState(false);
-  const [directAvailable, setDirectAvailable] = useState(false);
+  const [remoteModel, setRemoteModel] = useState("");
+  const [showHelp, setHelp] = useState<boolean | null>(null);
+  const help = showHelp ?? !remoteModel;
   const [customModels, setCustomModels] = useState<{ id: string; label: string; modelId: string }[]>([]);
   const [future, setFuture] = useState(false);
   const [documentId, setDocumentId] = useState("");
@@ -111,7 +112,6 @@ export function ChatView() {
   React.useEffect(() => {
     const initialConversation = new URLSearchParams(location.search).get("conversa");
     if (initialConversation) setSelectedId(initialConversation);
-    setRemoteModel(getSavedChatModel());
     try {
       const prefill = sessionStorage.getItem("caderno-chat-prefill");
       if (prefill) {
@@ -122,18 +122,22 @@ export function ChatView() {
   }, []);
 
   React.useEffect(() => {
-    if (process.env.NODE_ENV === "test" || !state.user.authenticated) return;
-    fetch("/api/ai-config", { cache: "no-store" })
+    setCustomModels([]);
+    setRemoteModel("");
+    setHelp(null);
+    if (!state.user.authenticated) return;
+    const controller = new AbortController();
+    fetch("/api/ai-config", { cache: "no-store", signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data && Array.isArray(data.models)) {
-          setCustomModels(providerModels(data));
-          setRemoteModel(current => effectiveModel(current, data));
+        if (!controller.signal.aborted && Array.isArray(data?.models)) {
+          setCustomModels(data.models);
+          setRemoteModel(effectiveModel(getSavedChatModel(state.user.email), data));
         }
-        setDirectAvailable(Boolean(data?.apiBaseUrl && data.directNvidia));
       })
       .catch(() => {});
-  }, [state.user.authenticated]);
+    return () => controller.abort();
+  }, [state.user.authenticated, state.user.email]);
 
   React.useEffect(() => {
     if (!wait) return;
@@ -195,8 +199,9 @@ export function ChatView() {
   }
 
   const handleNewConversation = () => {
-    setHelp(false);
     setHistoryOpen(false);
+    setHelp(!remoteModel);
+    if (!remoteModel) return;
     const newId = createConversation("Nova conversa");
     selectConversation(newId);
     setDraft("");
@@ -260,16 +265,7 @@ export function ChatView() {
       return;
     }
 
-    if (
-      remoteModel === "nvidia-direct" &&
-      !confirm(
-        figure
-          ? "Enviar à NVIDIA o pedido desta figurinha retrô?"
-          : "Enviar à NVIDIA a mensagem, os anexos incluídos, até seis mensagens anteriores e o contexto selecionado?",
-      )
-    ) {
-      return;
-    }
+    if (!remoteModel) return;
     setDocumentId("");
     setResearch(null); setContext("");
     setFuture(false);
@@ -343,7 +339,6 @@ export function ChatView() {
           failure = response.headers.get("X-Caderno-Error") === "targets-skipped"
             ? "O provedor pulou todos os destinos do modelo (503). Confira a disponibilidade no provedor."
             : "O provedor está temporariamente indisponível (503). Aguarde ou escolha outro modelo.";
-          if (directAvailable && remoteModel !== "nvidia-direct") failure += " Para tentar pela NVIDIA, escolha NVIDIA direta no seletor e reenvie.";
         }
         else if (response.status === 504) failure = "A IA demorou para responder. Tente novamente ou escolha outro modelo.";
         else if (response.headers.get("X-Caderno-Error") === "format") failure = "Não consegui ler a resposta da IA. Tente novamente ou escolha outro modelo.";
@@ -492,19 +487,19 @@ export function ChatView() {
                 </>
               )}
               <OmniTools insert={text=>setDraft(old=>(old + "\nResultado MCP (dados): " + text).trim().slice(0,2000))} />
-              <ModelPicker direct={directAvailable} value={help ? "local" : remoteModel} custom={customModels}
+              <ModelPicker value={help ? "local" : remoteModel} custom={customModels}
                 onChange={key => {
                   setHelp(key === "local");
                   if (key !== "local") {
                     setRemoteModel(key);
-                    if (key !== "nvidia-direct") saveChatModel(key);
+                    saveChatModel(state.user.email, key);
                   }
                   setResearch(null); setContext(""); setMemory(""); setIncludeDay(false); setFuture(false); setDocumentId("");
                   setHistoryOpen(false);
                 }} />
-              {!help && <span title={`Limite compartilhado de ${chatLimit} pedidos/min`}
+              {!help && remoteModel && <span title="Limite da conta de 60 pedidos/min"
                 className="tabular-nums text-xs text-[var(--text-dark-secondary)]">
-                {remaining !== null ? `${remaining}/${chatLimit} restantes` : `${chatLimit}/min`}
+                {remaining !== null ? `${remaining}/60 restantes` : `60/min`}
               </span>}
             </div>
             {!help && <div className="flex flex-wrap items-center gap-3">
@@ -569,6 +564,10 @@ export function ChatView() {
             </div>}
 
           </div>
+          {!remoteModel && <Link href="/configuracoes#config-api-heading"
+            className="self-start px-3 py-2 text-sm underline">
+            Cadastrar modelo
+          </Link>}
           <LocalHelp key={state.user.email} active={help} />
           {!help && <>
           <ChatMessageList
@@ -611,7 +610,7 @@ export function ChatView() {
           />
 
           {/* Rodapé do chat */}
-          <div className="max-h-[50dvh] overflow-y-auto px-4 pb-2 pt-2 [scrollbar-gutter:stable_both-edges] md:px-8 md:pb-3">
+          {remoteModel && <div className="max-h-[50dvh] overflow-y-auto px-4 pb-2 pt-2 [scrollbar-gutter:stable_both-edges] md:px-8 md:pb-3">
             <div className="mx-auto max-w-[46rem]">
               {attachments.length > 0 && (
                 <div className="mb-2 flex flex-wrap gap-1.5">
@@ -821,7 +820,7 @@ export function ChatView() {
               </p>
 
             </div>
-          </div>
+          </div>}
           </>}
         </section>
       </div>

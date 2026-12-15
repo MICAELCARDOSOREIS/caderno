@@ -53,16 +53,14 @@ export function FiguraChat({
 
   return (
     <div className="my-3 grid justify-items-start gap-2.5">
-      <div className="relative rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-3">
-        <div className="w-40 drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]">
-          <Figura art={art} />
-        </div>
-        {isRaster && (
-          <span className="mt-2 inline-block rounded-full border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-2.5 py-0.5 text-[11px] text-[var(--text-dark-secondary)]">
-            {STICKER_STYLE_LABELS[activeStyle]} · PNG transparente
-          </span>
-        )}
+      <div className="w-40 drop-shadow-[0_10px_20px_rgba(0,0,0,0.45)]">
+        <Figura art={art} />
       </div>
+      {isRaster && (
+        <span className="text-[11px] text-[var(--text-dark-secondary)]">
+          {STICKER_STYLE_LABELS[activeStyle]} · PNG transparente
+        </span>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button

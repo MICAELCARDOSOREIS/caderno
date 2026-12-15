@@ -78,6 +78,7 @@ O **Caderno.** é um organizador pessoal calmo e focado, projetado para reunir e
 ### RF-10 — Biblioteca (`/biblioteca`)
 - Abrir no catálogo. O título do documento abre seu quadro, com o material original e os itens criados nele. Mapas mentais aparecem já expandidos diretamente no quadro (conceitos, edições e conexões visíveis fora de cartões fechados), com roteamento de setas sem sobreposição de rótulos. Manter a leitura e a edição diretas por atalhos. Permitir criar e abrir materiais, mover cartões, ajustar zoom e conectar itens pelo grafo. Salvar notas e posições na conta e no backup. Manter lista, grade e filtros no Catálogo. Referência do cofre — brain/Regras de Engenharia.md. A busca não retornou orientação específica para o quadro.
 - Filtros **Tipos de material** (`Todos`, `Documentos`, `Livros`, `Links`) com contadores dinâmicos.
+- Para materiais com quadro, o catálogo oferece a ação **Quadro**. Dentro dele, abrir o cartão de um documento ou PDF exibe o leitor na mesma aba. **Voltar ao quadro** retoma o canvas. Preservar a edição, o progresso e as marcações de leitura.
 - Busca por texto (`Buscar na Biblioteca`).
 - Tabela **Materiais salvos** com Tipo (badge colorido), Material + descrição, data `Adicionado` e botão `Abrir →`.
 - Adição de materiais via `+ Adicionar item`.
@@ -104,18 +105,20 @@ O **Caderno.** é um organizador pessoal calmo e focado, projetado para reunir e
 Conforme brain/Regras de Engenharia.md do cofre, preservar dados anteriores e verificar por fluxo. Entregar em sequência busca e recuperação, organização, anexos, leitura, integrações e estudo assistido. Aceite: reencontrar texto sem acentos, desfazer exclusão, importar e abrir material com isolamento por conta, retomar página, usar trechos em Ideias, agendar leitura, iniciar foco, registrar hábito e meta, consultar fontes escolhidas com envio explícito e sem executar ações automaticamente.
 
 ### F11 — Ajuda local
-Conforme brain/Regras de Engenharia.md, validar no navegador e por testes. Oferecer busca por modelos sem opção de padrão do servidor. A Ajuda local só explica recursos e suporte do Caderno, sem propostas, envio à IA ou gravação da dúvida no histórico.
+Conforme brain/Regras de Engenharia.md, validar no navegador e por testes. Na primeira entrada no Chat, disponibilizar a Ajuda local e encaminhar para Configurações → API e chaves até a conta cadastrar modelos próprios. Exibir e aceitar apenas modelos cadastrados pela conta para chamadas ao provedor. A Ajuda local só explica recursos e suporte do Caderno, sem propostas, envio à IA ou gravação da dúvida no histórico.
 
 A Ajuda local mantém a conversa em memória enquanto a página do Chat estiver aberta. Aceitar perguntas durante a resposta, atender em ordem, permitir cancelar itens, parar a resposta e limpar a sessão. Usar a última resposta concluída como contexto para dúvidas de acompanhamento. Verificar sem chamadas ao provedor, conforme brain/Regras de Engenharia.md.
 
 ## Diário pessoal
 Em /diario, a pessoa abre o caderno, vê seu perfil, consulta a frequência de escrita e escreve uma ou mais folhas por data. Pode reler, editar e excluir com confirmação. O backup JSON inclui o diário. Sem compartilhamento público. Validar persistência por conta, celular e movimento reduzido. Referências do cofre — brain/Regras de Engenharia.md e a nota sobre aba lateral e virada de folha do AI Studio.
 
+Cada folha começa pelo título, exibe 15 linhas pautadas e reúne a navegação e as ações de folha no rodapé. Em telas estreitas, o painel da data ocupa menos espaço acima da escrita.
+
 ### Organização e gesto de folhear
 A folha acompanha o arrasto do mouse e volta ao lugar se o movimento for curto. Campos de escrita continuam selecionáveis. Cada conta pode criar diários com nome próprio e escrever na mesma data em vários deles. Preservar o diário principal de contas e backups antigos. Referência do cofre — O diário usa datas como chaves e não entra no contexto do assistente.
 
 ### Folhas e figuras
-Cada folha da data ocupa uma posição no livro. Nova folha acrescenta uma folha em branco ao fim da data e vira até ela. Setas, teclado e gestos percorrem as folhas antes da contracapa. Cada uma guarda texto, título e figuras posicionáveis. A primeira continua compatível com o backup anterior. O Chat IA cria figuras por /figura, exibe uma prévia e espera a escolha do destino antes de colar. Usar apenas dados vetoriais validados e preservar o isolamento descrito na nota do cofre sobre diary e journals.
+Cada folha da data ocupa uma posição no livro. Nova folha acrescenta uma folha em branco ao fim da data e vira até ela. Setas, teclado e gestos percorrem as folhas antes da contracapa. Cada uma guarda texto, título e figuras posicionáveis. O arrasto sobre uma figura inativa vira a folha. Duplo clique ou dois toques ativam a edição da figura. Ao folhear ou fechar o diário de duas páginas, as pontas das figuras permanecem visíveis além das bordas livres. O zoom preserva as posições salvas. A primeira continua compatível com o backup anterior. O Chat IA cria figuras por /figura, exibe uma prévia e espera a escolha do destino antes de colar. Usar apenas dados vetoriais validados e preservar o isolamento descrito na nota do cofre sobre diary e journals.
 
 ### Configurações e credenciais
 Conforme Regras de Engenharia e a nota de importação agy do Obsidian Mind, preservar a preferência de modelo e verificar o fluxo em conta isolada. Navegação por seção com links diretos, edição e remoção explícitas de credenciais independentes de Chat e imagens, prévias mascaradas e descoberta com a conexão salva. Usar a cifragem do servidor quando habilitada.

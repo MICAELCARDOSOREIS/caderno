@@ -1,29 +1,22 @@
-# Chat do Caderno com NVIDIA
+# Provedor de IA do Caderno
 
-A rota autenticada `POST /api/chat` consulta diretamente `https://integrate.api.nvidia.com/v1/chat/completions`. A configuração segue as orientações de credenciais e verificação de `brain/Regras de Engenharia.md` do Obsidian Mind.
+O Chat e o assistente do leitor usam os modelos cadastrados pela conta. A Ajuda local abre quando a conta ainda não tem modelos. A configuração segue `brain/Regras de Engenharia.md` do Obsidian Mind e mantém a conexão única de Chat e imagens registrada em `work/active/2026-12-14-provedor-unico-chat-e-imagens-no-caderno.md`.
 
 ## Ativação
 
-1. Abra o [Nemotron 3 Ultra no NVIDIA Build](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b/build) e selecione **Generate API Key**.
-2. Defina as variáveis abaixo em `.env.local` na raiz do projeto ou no gerenciador de segredos do servidor. Substitua o valor de exemplo pela chave privada.
-3. Reinicie o servidor. Mantenha a chave fora do Git e de variáveis com prefixo `NEXT_PUBLIC_`.
+1. Abra **Configurações → API e chaves** e salve o endereço do seu provedor e a sua chave, quando exigida.
+2. Abra **Modelos de IA** e cadastre o nome e o identificador do modelo. Você também pode importar modelos publicados pela sua API.
+3. Abra o Chat ou o assistente do leitor e selecione um dos modelos salvos. A preferência fica no navegador, por conta.
 
-```dotenv
-NVIDIA_API_KEY=sua_chave_aqui
-NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
-```
-
-A segunda variável é opcional. Para trocar de modelo, use o identificador de um modelo de conversa com endpoint disponível no [catálogo NVIDIA](https://build.nvidia.com/). O modelo precisa aceitar mensagens de sistema e responder em JSON conforme as instruções. O servidor valida o formato e o horário. Uma resposta inválida gera aviso sem alterar a Agenda.
-
-Sem provedor disponível, o Chat orienta a configurar a IA. Com chave, o servidor envia à NVIDIA a mensagem atual e até seis anteriores, com até 2.000 caracteres cada. Verifique cotas e termos do modelo antes do uso. O seletor abre com Nemotron 3 Ultra e oferece Lightning, Bolt e os modelos pessoais. A Ajuda local consulta orientações do Caderno no navegador, sem salvar as perguntas, acionar modelos ou criar tarefas. A seleção vale enquanto a tela estiver aberta. Trocar de modelo desmarca o envio do resumo.
+O provedor recebe a mensagem e até seis mensagens anteriores, com até 2.000 caracteres por mensagem. O modelo deve aceitar mensagens de sistema e responder no formato solicitado. O Caderno valida as propostas antes de exibi-las.
 
 ## Contexto opcional
 
 “Usar meu dia” acrescenta um resumo da conta autenticada com a prioridade de foco, até 30 tarefas de hoje, 20 hábitos e 15 metas ativas. O resumo vem do último estado salvo no servidor. Ele pode estar incompleto. O histórico da conversa inclui respostas anteriores, mesmo após desmarcar a opção. Inicie uma nova conversa para separar os assuntos. A IA pode sugerir planos com múltiplas propostas estruturadas (`proposals[]`) entre Agenda, Foco, Hábitos, Ideias, Metas, Biblioteca e Espaços, e toda criação ou alteração exige confirmação explícita do usuário.
 
-## Limite compartilhado
+## Limite por conta
 
-A aplicação reserva até 40 chamadas em uma janela móvel de 60 segundos no banco SQLite para contas que utilizam a chave compartilhada do servidor. Contas configuradas com chave própria ou endpoint local possuem limite isolado por conta (60 chamadas/minuto), sem consumir a cota compartilhada. O modo local não consome chamadas. As respostas de API retornam cabeçalhos padrão `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` e `Retry-After` em caso de `429`.
+O Caderno limita chamadas ao provedor a 60 por minuto por conta. A Ajuda local roda no navegador. As respostas da API retornam `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` e, em caso de HTTP 429, `Retry-After`.
 
 Ao receber HTTP 429, o Chat orienta o usuário a aguardar o tempo indicado antes de reenviar. Não há reenvio automático.
 
@@ -36,8 +29,6 @@ Escolha Ajuda local no seletor do Chat. Digite uma pergunta e pressione Enter pa
 
 ## Provedor personalizado e indisponibilidade
 
-Um endereço personalizado recebe os pedidos do modelo configurado. A chave NVIDIA do servidor fica restrita ao endereço padrão. Para serviços externos personalizados, use uma chave própria. Um endereço local pode operar sem chave.
+O provedor cadastrado recebe os pedidos do modelo selecionado. Um endpoint local pode operar sem chave.
 
-Em caso de HTTP 503, o Caderno tenta o mesmo modelo personalizado mais uma vez quando a espera indicada é de até três segundos ou não foi informada. Se o erro persistir, preserva o 503 e o rascunho no Chat. O código `ALL_TARGETS_SKIPPED` indica que o provedor ignorou todos os destinos. A causa específica depende dos registros desse provedor.
-
-Com um endereço personalizado e uma chave NVIDIA configurada no servidor, abra o seletor do Chat e escolha **NVIDIA direta**. Cada envio pede confirmação, incluindo o histórico recente e o contexto indicado. A escolha não substitui a preferência salva. Em Hoje e no estudo da Biblioteca, após um 503, confirme apenas se desejar reenviar aquele pedido à NVIDIA.
+Em caso de HTTP 503, o Caderno tenta o mesmo modelo mais uma vez quando a espera indicada é de até três segundos ou não foi informada. Se o erro persistir, preserva o 503 e o rascunho no Chat. O código `ALL_TARGETS_SKIPPED` indica que o provedor ignorou todos os destinos. A causa específica depende dos registros desse provedor.
