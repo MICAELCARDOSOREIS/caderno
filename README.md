@@ -1,37 +1,46 @@
 # Caderno.
 
-Organizador pessoal calmo em preto e branco para seu foco, sua agenda e seus hábitos — onde cada cor tem uma única responsabilidade.
+Organizador pessoal calmo em preto e branco para seu foco, sua agenda, seus hábitos, seu diário e seus estudos — onde cada cor tem uma única responsabilidade.
 
 ## Sobre o Projeto
 
 O **Caderno.** reúne em um único espaço:
-- **Foco do Dia:** prioridade única diária com cronômetro de 25 minutos (Âmbar).
-- **Agenda:** compromissos de Trabalho (Azul) e Pessoal (Violeta) em formato 24h.
-- **Hábitos:** metas diárias leves com marcação em um toque (Celeste).
-- **Ideias, Metas, Biblioteca, Espaços e Chat IA:** organização complementar sem ruído visual.
+- **Hoje e Foco do Dia:** visão integrada do dia, prioridade única diária com cronômetro de 25 minutos resiliente a recarga (Âmbar), fechamento do dia, revisão semanal e produtividade mensal.
+- **Agenda:** compromissos de Trabalho (Azul) e Pessoal (Violeta) em formato 24h, urgências reais (Carmesim), recorrência e importação de calendário externo.
+- **Hábitos:** metas diárias leves com marcação em um toque (Celeste) e histórico por data no fuso de São Paulo.
+- **Ideias, Metas e Espaços:** captura rápida com busca global (`Ctrl+K`), progresso segmentado vinculado a tarefas/hábitos/foco e espaços customizados na barra lateral.
+- **Biblioteca e Quadro Interativo:** catálogo com busca sem acentos, anexos (PDF/arquivos), revisão espaçada e **Quadro interativo** por documento — com folhas Word/Markdown editáveis na grade, mapas mentais expandidos (círculos e cartões), formas, post-its, desenho livre, Mermaid, Kanban, tabela, linha do tempo, templates, molduras, organização automática, minimapa e modo apresentação em tela cheia.
+- **Diário Pessoal:** múltiplos volumes com capas, folhas pautadas (15 linhas), figurinhas posicionáveis nos quatro cantos cifradas em repouso e isolamento estrito da IA.
+- **Chat IA e MCP:** Ajuda local imediata e suporte a provedores/modelos próprios (incluindo OmniRoute), propostas estruturadas multi-módulo com confirmação explícita, memória opcional e servidor MCP autenticado.
+- **Configurações, Offline e Transparência:** área offline cifrada (`AES-GCM` no `IndexedDB`), Web Push opt-in, histórico de 10 versões, backup JSON/Markdown e páginas públicas de Privacidade (LGPD), Termos, Cookies, Segurança, Sobre e Central de Ajuda.
 
 ## Stack Tecnológica
 
-- **Framework:** Next.js (App Router)
+- **Framework:** Next.js 15 (App Router)
 - **Linguagem:** TypeScript (`strict: true`)
-- **UI:** React + Tailwind CSS
-- **Testes:** Jest + React Testing Library
+- **UI:** React 19 + Tailwind CSS v4 (tokens monocromáticos + 6 papéis semânticos)
+- **Persistência:** PostgreSQL (Supabase) + Supabase Storage privado com fallback automático em SQLite (`node:sqlite`) — veja [ADR 007](docs/adr/ADR-007-supabase-postgres-storage.md)
+- **Testes:** Jest 30 + React Testing Library + PGlite (`test:sql`) + E2E em Chromium
 
 ## Documentação e Planejamento
 
 Antes de iniciar qualquer implementação, consulte:
 - [Constituição do Projeto](.specify/memory/constitution.md)
 - [Especificação do Produto](.specify/spec.md)
+- [Regras de Negócio](docs/regras-de-negocio.md)
 - [Sistema de Design](docs/design-system.md)
 - [Arquitetura do Sistema](docs/arquitetura.md)
 - [Plano por Features](docs/plano-por-features.md)
+- [Guia de IA e Chat](docs/ia.md)
+- [Quadro, Estúdio e Conhecimento](docs/estudio.md)
+- [Operação, Docker, Offline e Push](docs/operacao.md)
 - [ADRs (Decisões Arquiteturais)](docs/adr/)
 
 ## Execução
 
-Use Node.js 24 com SQLite integrado. O servidor cria o banco em `.data/caderno.sqlite`. Para hospedagem, configure `CADERNO_DB_PATH` em volume persistente e consulte o [ADR 005](docs/adr/ADR-005-autenticacao-sqlite.md). Contas novas começam vazias. Os dados antigos do navegador permanecem no localStorage sem associação automática a uma conta.
+Use Node.js 24. Sem `DATABASE_URL`, o servidor cria automaticamente um banco SQLite em `.data/caderno.sqlite` (configurável por `CADERNO_DB_PATH`). Para PostgreSQL (Supabase) e Storage privado, copie `.env.example` para `.env.local`, aplique `supabase/migrations/20261214000000_caderno_schema.sql` e consulte o [ADR 007](docs/adr/ADR-007-supabase-postgres-storage.md).
 
-Hoje e Agenda usam o fuso de São Paulo. Para conectar a sua API e cadastrar modelos, siga o [guia do Chat](docs/ia.md). A Ajuda local está disponível desde a primeira entrada.
+Contas novas começam vazias. Dados antigos no `localStorage` nunca são associados automaticamente a uma conta. Hoje, Agenda, Hábitos e lembretes usam o fuso `America/Sao_Paulo`. Para conectar sua API e cadastrar modelos de IA, siga o [guia de IA](docs/ia.md) — a Ajuda local funciona desde o primeiro acesso.
 
 ```bash
 npm ci
@@ -44,17 +53,15 @@ npm run dev
 npm run typecheck
 npm run lint
 npm test
+npm run test:sql
 npm run build
-npx playwright install chromium
 npm run test:e2e
 ```
 
-O E2E executa o build de produção na porta 3417 com banco temporário e IA local. Defina `CADERNO_CAPTURAS` com um diretório para salvar imagens do fluxo.
+O `npm test` usa `--maxWorkers=2` por segurança de memória (11 GiB RAM). O `npm run test:sql` valida a migração PostgreSQL, RLS nas 16 tabelas e Storage privado contra PGlite real em memória. O E2E executa o build de produção na porta `3417` com banco temporário e IA local; defina `CADERNO_CAPTURAS` para salvar capturas de tela e rodar auditoria `axe-core`.
 
-## Conta e navegação
+## Conta, Recuperação e Privacidade
 
-Para habilitar a recuperação, abra o ícone de chave **Recuperação da conta** na parte inferior do menu, confirme a senha atual e guarde o código fora do aplicativo. Um novo código substitui o anterior. Em **Entrar → Esqueci minha senha**, use e-mail, código e nova senha. O código só pode ser usado uma vez e a redefinição revoga as sessões anteriores. Sem código previamente gerado ou sessão com a senha atual, não há recuperação por e-mail.
-
-O cronômetro acompanha a navegação na mesma sessão da página. Recarregar a aba ou sair da conta reinicia o relógio. Hábitos registram as datas das novas marcações no fuso de São Paulo. No Chat, o ditado usa o serviço de reconhecimento do navegador, que pode processar áudio remotamente. Revise a transcrição antes de enviar.
-
-Para revisar todas as rotas após o build, execute `CADERNO_CAPTURAS=/tmp/caderno-telas npm run test:e2e`. O fluxo grava 48 imagens, mede largura e verifica acessibilidade com axe-core.
+- **Recuperação de conta:** gere e guarde o código de 160 bits em **Configurações → Recuperação da conta** (confirmando a senha atual). Um novo código substitui o anterior. Em **Entrar → Esqueci minha senha**, use e-mail, código e nova senha; o código é de uso único e revoga todas as sessões anteriores. Não há recuperação por e-mail sem código salvo.
+- **Foco resiliente:** o cronômetro registra o término pelo prazo final (`endsAt`), preservando minutos e progresso mesmo após recarregar a página, sem duplicação.
+- **Voz e IA:** no Chat, o ditado usa o reconhecimento do navegador (que pode processar áudio remotamente) — revise antes de enviar. O Diário pessoal nunca entra no contexto automático da IA.

@@ -1,18 +1,30 @@
-# Evolução e operação do Caderno
+# Operação, Implantação, Offline e Push — Caderno.
 
-De acordo com `brain/Regras de Engenharia.md` e `reference/Guia de Stacks e Arquiteturas.md` do Obsidian Mind, validar separadamente as mudanças de domínio, persistência e publicação. O cofre não retornou destino de publicação visível.
+Alinhado a `brain/Regras de Engenharia.md`, `brain/Gotchas.md` e `reference/Guia de Stacks e Arquiteturas.md` do Obsidian Mind, e aos ADRs [005](adr/ADR-005-autenticacao-sqlite.md), [006](adr/ADR-006-anexos-biblioteca.md) e [007](adr/ADR-007-supabase-postgres-storage.md). Regras detalhadas em [regras-de-negocio.md](regras-de-negocio.md).
 
-- Conferir as telas com Chromium e axe e reproduzir os fluxos novos em conta temporária.
-- Validar IA com mensagem sintética, leitura de Markdown sem enviar o cofre e calendário simulado até haver cliente autorizado.
-- Proteger o trabalho offline e conferir a identidade e a revisão ao sincronizar.
-- Usar memória explícita e editável no Chat, notificações optativas e ferramentas de edição por documento.
-- Preparar implantação persistente, verificação de saúde e cópias automáticas. Não contratar serviços nem publicar dados pessoais sem destino autorizado.
+## 1. Modos de Persistência e Variáveis de Ambiente
 
-## Instalação com Docker
+O servidor escolhe o backend automaticamente conforme as variáveis configuradas (veja `.env.example`):
 
-O ambiente de desenvolvimento e o Compose usam bases diferentes. A porta do Compose é 3420 no endereço de loopback. O volume database guarda o banco e o volume copies recebe uma cópia verificada a cada 24 horas, começando quando o serviço fica saudável. Preserve os dois volumes. As cópias se acumulam e consomem espaço. Monitore o disco e defina retenção e armazenamento externo antes de disponibilizar o serviço ao público.
+| Modo | Variáveis principais | Quando usar |
+|---|---|---|
+| **SQLite local (padrão)** | `CADERNO_DB_PATH` (opcional, padrão `.data/caderno.sqlite`) | Desenvolvimento local, testes e VPS única com volume persistente |
+| **PostgreSQL + Storage (Supabase)** | `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | Produção, deploy serverless ou múltiplas réplicas (`ADR-007`) |
 
-No primeiro uso, guarde uma chave aleatória de 32 bytes em hexadecimal no campo `CADERNO_DATA_KEY` de `.data/compose.env`, com leitura restrita ao operador. Guarde a mesma chave em local seguro separado das cópias. Não substitua a chave de um banco existente. A chave protege os campos de estado, a memória da IA e os dados de push. Arquivos binários exigem proteção do volume. O arquivo `.env` é usado para credenciais do provedor de IA em tempo de execução.
+Variáveis adicionais de segurança e recursos:
+- `CADERNO_DATA_KEY`: chave hexadecimal de **32 bytes** para cifrar em repouso (`AES-256-GCM`) estado estruturado, memória de IA, credenciais de provedor, assinaturas push e figurinhas do Diário. **Nunca substitua a chave de um banco já em uso** nem a exponha em `NEXT_PUBLIC_` ou no Git.
+- `CADERNO_PUSH_SUBJECT`: URL HTTPS pública ou endereço `mailto:` do operador para Web Push.
+
+### Preparação no Supabase (PostgreSQL + Storage)
+1. Aplique `supabase/migrations/20261214000000_caderno_schema.sql` no projeto Supabase. A migração cria as 16 tabelas em `public` com **RLS ativo** e privilégios revogados para `anon`/`authenticated` (bloqueando leitura/escrita via PostgREST) e cria os buckets privados `caderno-library` (15 MiB/arquivo) e `caderno-stickers` (2 MiB/arquivo).
+2. Configure `DATABASE_URL` e `SUPABASE_SECRET_KEY` exclusivamente no ambiente privado do servidor.
+3. Valide o contrato SQL localmente com `npm run test:sql` (executa contra PostgreSQL real via PGlite).
+
+## 2. Instalação Local com Docker (SQLite + Cópias)
+
+O ambiente de desenvolvimento e o Docker Compose usam bases separadas. A porta padrão do Compose é `3420` em loopback (`127.0.0.1`). O volume `database` guarda o SQLite e o volume `copies` recebe uma cópia verificada a cada 24 horas após o serviço ficar saudável. Monitore o disco e defina política de retenção/backup externo antes de expor publicamente.
+
+Guarde `CADERNO_DATA_KEY` em `.data/compose.env` com permissão restrita ao operador (e cópia segura fora do servidor). O arquivo `.env` não precisa de chaves de IA embutidas — cada conta configura seu próprio provedor em **Configurações → API e chaves**.
 
 ```sh
 docker compose --project-name caderno-local --env-file .env --env-file .data/compose.env up -d --build --wait
@@ -20,18 +32,26 @@ docker compose --project-name caderno-local --env-file .env --env-file .data/com
 curl --fail http://127.0.0.1:3420/api/health
 ```
 
-O monitor de saúde verifica a consulta ao SQLite a cada 30 segundos. O serviço de cópias verifica se há uma cópia finalizada nas últimas 25 horas. A política de reinício se aplica a processos encerrados. Alertas externos não estão configurados.
+Para exposição pública, aponte o DNS ao servidor autorizado, configure `CADERNO_DOMAIN` no Caddyfile do projeto com HTTP/HTTPS e defina `CADERNO_PUSH_SUBJECT`. Nunca exponha a porta do banco diretamente.
 
-Para exposição pública, aponte o DNS para o servidor autorizado, configure `CADERNO_DOMAIN` no ambiente do Caddy no host e use o Caddyfile do projeto com as portas de HTTP e HTTPS disponíveis. Defina `CADERNO_PUSH_SUBJECT` como URL HTTPS pública ou endereço de contato mailto do operador. Não exponha a porta do banco. Antes de abrir o cadastro, revise a política de acesso e os limites de utilização do provedor de IA.
+## 3. Área Offline Cifrada e Sincronização
 
-## Funcionalidades
+- **Preparação:** em **Configurações → Abrir área offline**, crie a cópia local com senha própria. Os dados ficam cifrados com `AES-GCM` no `IndexedDB` do navegador (uma cópia por perfil). Bloqueie ao terminar.
+- **Edição sem rede:** desbloqueie a cópia para editar tarefas, hábitos, ideias, metas e documentos de texto integrais (PDFs e prévias truncadas ficam de fora). Edições offline não geram recorrências nem recalculam metas vinculadas até sincronizar.
+- **Sincronização:** ao reconectar, entre na mesma conta e use **Sincronizar agora**. Campos independentes são mesclados automaticamente; conflitos no mesmo campo exigem escolha explícita da origem (local ou servidor) antes de confirmar.
 
-- Configurações → Abrir área offline. Com a conta conectada, prepare uma cópia usando uma senha própria. A cópia fica cifrada com AES-GCM no IndexedDB do navegador e é desbloqueada por senha. Há uma cópia por perfil de navegador. Bloqueie após usar. O rascunho simples é separado e fica em texto aberto.
-- Sem rede, abra uma rota do aplicativo e desbloqueie a cópia. Edite tarefas, hábitos, ideias, metas ou documentos de texto integrais. PDFs e prévias truncadas ficam de fora. Use Salvar localmente a cada edição. O editor offline altera os campos dos registros, sem gerar recorrências ou atualizar metas vinculadas. Quando a rede voltar, entre na mesma conta e use Sincronizar agora. Se o servidor mudou, confira a proposta de sincronização. Campos independentes são combinados. Para cada conflito, escolha a origem antes de confirmar. Cancelar mantém a cópia pendente. Edições antigas sem versão inicial exigem comparação manual. Recarregue as outras abas após a sincronização.
-- Chat → Memória. Salvar registra o texto na conta. Usar nesta conversa adiciona o texto ao contexto das próximas solicitações ao provedor. Mudar de conversa ou modelo desativa o envio. Apagar não remove respostas anteriores nem cópias históricas do banco. A memória e as assinaturas push ficam fora do JSON de exportação pessoal.
-- Configurações → Ativar push. O navegador deve conceder permissão e oferecer Web Push. O agendador do servidor verifica a cada 30 segundos. Os alertas omitem títulos e expiram com a sessão. Há lembretes de tarefas no horário, hábitos diários às 19h e metas às segundas às 9h, no fuso de São Paulo. A entrega depende do navegador e do serviço de push.
-- No editor de texto, Organizar permite arrastar blocos ou movê-los pelas setas, vincular outros documentos e definir uma pasta como Estudos/Projeto. Vínculos de entrada também aparecem. A filtragem por pasta inclui subpastas. No modo visual, clique em uma célula para inserir linhas ou colunas.
+## 4. Memória da IA e Web Push
 
-## Verificação desta entrega
+- **Chat → Memória:** explícita, editável e opt-in por conversa. Trocar de conversa ou modelo desativa o envio. Apagar não remove respostas anteriores já salvas no histórico de conversas. Memória e assinaturas push ficam fora do backup JSON exportado.
+- **Configurações → Ativar push:** exige permissão do navegador. O agendador verifica a cada 30 segundos (fuso `America/Sao_Paulo`) para tarefas no horário, hábitos às 19h e metas às segundas às 9h. Os alertas omitem títulos sensíveis, têm `TTL` de 300 s e expiram com a sessão.
 
-O Compose local confirmou app e backup saudáveis. O navegador validou as quatro categorias offline, a persistência em IndexedDB, a sincronização e a recusa de uma gravação concorrente. A auditoria mediu 13 telas com quatro larguras e verificou as regras axe selecionadas em duas delas. A suíte incluiu a leitura de uma cópia do manual do Obsidian em diretório privado temporário e escrita de nota sintética. A NVIDIA respondeu à chamada sintética direta. A conexão OAuth do próprio aplicativo ao Google e a entrega push em aparelho real permanecem sem validação. Nenhum domínio público foi configurado.
+## 5. Checklist de Validação Operacional
+
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run test:sql
+npm run build
+npm run test:e2e
+```
