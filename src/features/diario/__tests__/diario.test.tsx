@@ -17,6 +17,7 @@ import {
   sheets,
 } from "@/shared/types/diary";
 import { FiguraChat } from "@/features/chat/FiguraChat";
+import { pageLeft } from "../movimento";
 import { DiarioView } from "../DiarioView";
 import { buildDiaryMarkdown } from "../Estante";
 
@@ -250,7 +251,7 @@ describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
     fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Escrever hoje" }));
     fireEvent.click(screen.getByRole("button", { name: "Figuras" }));
 
-    const modal = screen.getByRole("dialog", { name: "Figuras" });
+    const modal = screen.getByRole("complementary", { name: "Figuras" });
     expect(within(modal).getAllByRole("button", { name: "Colar Sol retrô" })).toHaveLength(1);
     fireEvent.click(within(modal).getByRole("button", { name: "Colar Sol retrô" }));
 
@@ -331,19 +332,33 @@ describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
     fireEvent.click(screen.getByRole("button", { name: /Café da manhã/ }));
     fireEvent.click(screen.getByRole("button", { name: "Figuras" }));
     fireEvent.click(screen.getByRole("button", { name: "Colar Farol" }));
-    expect(screen.getByRole("toolbar", { name: "Ajustar figura" })).toBeInTheDocument();
+    expect(screen.queryByText("Pronto")).not.toBeInTheDocument();
+    const figure = screen.getByRole("button", { name: "Mover Farol" });
+    fireEvent.pointerDown(figure);
+    fireEvent.click(figure, { detail: 1 });
+    expect(figure).toHaveAttribute("aria-pressed", "false");
+    fireEvent.doubleClick(figure);
+    const resize = screen.getByRole("button", { name: "Redimensionar figura" });
+    const width = figure.style.width;
+    fireEvent.keyDown(resize, { key: "ArrowRight" });
+    expect(figure.style.width).not.toBe(width);
+    fireEvent.keyDown(resize, { key: "ArrowLeft" });
+    expect(figure.style.width).toBe(width);
+    fireEvent.pointerDown(document.body);
+    expect(resize).not.toBeInTheDocument();
+    fireEvent.doubleClick(figure);
     fireEvent.click(screen.getByRole("button", { name: "Girar figura para a esquerda" }));
 
     const stickerBtn = screen.getByRole("button", { name: "Mover Farol" });
     fireEvent.keyDown(stickerBtn, { key: "Escape" });
-    expect(screen.queryByRole("toolbar", { name: "Ajustar figura" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Ajustar figura" })).not.toBeInTheDocument();
 
     fireEvent.click(stickerBtn);
     fireEvent.keyDown(stickerBtn, { key: "Delete" });
     expect(screen.queryByRole("button", { name: "Mover Farol" })).not.toBeInTheDocument();
   });
 
-  it("permite diminuir, aumentar e restaurar o tamanho do diário com persistência, mostra contagem de palavras e botão Ir para hoje", () => {
+  it("permite diminuir, aumentar e restaurar o tamanho do diário com persistência, mostra contagem de palavras e volta para hoje pela aba", () => {
     const initial = structuredClone(INITIAL_CADERNO_STATE);
     const today = getTodayISO();
     const past = "2026-11-10";
@@ -392,11 +407,220 @@ describe("DiarioView — escrita, estante, figuras e acessibilidade", () => {
     // Abre data passada pelo índice, confere contador de palavras e volta para hoje.
     fireEvent.keyDown(window, { key: "ArrowRight" });
     fireEvent.click(screen.getByRole("button", { name: /Memória antiga/ }));
-    expect(screen.getByText(/Folha 1\/1 · 4 palavras/)).toBeInTheDocument();
-    const backToday = screen.getByRole("button", { name: "Ir para hoje" });
+    const toolbar = screen.getByRole("group", { name: "Ferramentas da folha" });
+    expect(toolbar.closest("[data-page]")).toBeNull();
+    expect(within(toolbar).getByRole("button", { name: "Figuras" })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+    expect(within(toolbar).getByText(/Folha 1\/1 · 4 palavras/)).toBeInTheDocument();
+    const backToday = screen.getByRole("button", { name: "Hoje" });
     fireEvent.click(backToday);
     expect(screen.getByLabelText("Data do diário")).toHaveValue(today);
     expect(screen.getByRole("button", { name: "Exportar diário em Markdown" })).toBeEnabled();
+  });
+
+  it("preserva as bordas na folha dupla ao abrir figuras posicionadas no celular", () => {
+    expect(pageLeft(-27.5, 55)).toBe(-27.5);
+    expect(pageLeft(99, 55)).toBe(72.5);
+    expect(pageLeft(43, 45)).toBe(86);
+    expect(pageLeft(50, 45)).toBe(0);
+  });
+
+  it("distingue toque duplo, gesto cancelado e virada sobre uma figura", () => {
+    const initial = structuredClone(INITIAL_CADERNO_STATE);
+    initial.diary = {
+      [getTodayISO()]: {
+        title: "", text: "Primeira",
+        stickers: [{ art: 0, x: 72, y: 12, size: 32, angle: 45 }],
+        more: [{ title: "", text: "Segunda" }],
+      },
+    };
+    render(<CadernoProvider initialState={initial}><DiarioView /></CadernoProvider>);
+    fireEvent.click(within(screen.getByRole("banner")).getByText("Escrever hoje"));
+    const figure = screen.getByRole("button", { name: "Mover Farol" });
+    const start = () => fireEvent.touchStart(figure, { touches: [{ clientX: 240, clientY: 150 }] });
+    const end = (x: number) => fireEvent.touchEnd(figure, { changedTouches: [{ clientX: x, clientY: 150 }] });
+    start();
+    fireEvent.touchCancel(figure);
+    end(50);
+    expect(screen.getByLabelText("Texto do diário")).toHaveValue("Primeira");
+    start();
+    end(240);
+    expect(figure).toHaveAttribute("aria-pressed", "false");
+    start();
+    end(241);
+    expect(figure).toHaveAttribute("aria-pressed", "true");
+    start();
+    end(50);
+    expect(screen.getByLabelText("Texto do diário")).toHaveValue("Primeira");
+    fireEvent.pointerDown(document.body);
+    start();
+    end(50);
+    expect(screen.getByLabelText("Texto do diário")).toHaveValue("Segunda");
+  });
+
+  it("permite posicionar figuras em todo o caderno aberto (página esquerda e direita)", () => {
+    const initial = structuredClone(INITIAL_CADERNO_STATE);
+    const today = getTodayISO();
+    initial.diary = {
+      [today]: {
+        title: "Caderno aberto",
+        text: "Espaço livre",
+        stickers: [{ art: 0, x: 52, y: 20, size: 32, angle: 0 }],
+      },
+    };
+    let latestState = initial;
+    function Probe() {
+      latestState = useCaderno().state;
+      return null;
+    }
+
+    render(
+      <CadernoProvider initialState={initial}>
+        <DiarioView />
+        <Probe />
+      </CadernoProvider>,
+    );
+
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Escrever hoje" }));
+
+    const stickerBtn = screen.getByRole("button", { name: "Mover Farol" });
+    const textarea = screen.getByLabelText("Texto do diário");
+    // A figura fica na camada do caderno inteiro, não presa dentro da caixa de texto (.writing).
+    expect(textarea.parentElement).not.toContainElement(stickerBtn);
+    expect(screen.getAllByLabelText("Atalhos do diário")).toHaveLength(1);
+    expect(stickerBtn).toHaveAttribute("data-side", "right");
+    expect(stickerBtn.style.height).toBe("");
+
+    // Move para a página esquerda (x < 50) e depois até a borda direita (100 - size*0.25 = 92).
+    fireEvent.keyDown(stickerBtn, { key: "ArrowLeft" });
+    fireEvent.keyDown(stickerBtn, { key: "ArrowLeft" });
+    expect(parseFloat(stickerBtn.style.left)).toBe(46);
+    expect(stickerBtn).toHaveAttribute("data-side", "left");
+
+    for (let k = 0; k < 16; k++) {
+      fireEvent.keyDown(stickerBtn, { key: "ArrowRight" });
+    }
+    expect(parseFloat(stickerBtn.style.left)).toBe(92);
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(latestState.diary?.[today]?.stickers?.[0].x).toBe(92);
+
+    for (const [horizontal, vertical, x, y] of [
+      ["ArrowLeft", "ArrowUp", -8, -8],
+      ["ArrowRight", "ArrowUp", 92, -8],
+      ["ArrowRight", "ArrowDown", 92, 92],
+      ["ArrowLeft", "ArrowDown", -8, 92],
+    ] as const) {
+      for (let k = 0; k < 35; k++) {
+        fireEvent.keyDown(stickerBtn, { key: horizontal });
+        fireEvent.keyDown(stickerBtn, { key: vertical });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+      expect(latestState.diary?.[today]?.stickers?.[0]).toMatchObject({ x, y });
+      expect(diarySchema.safeParse(latestState.diary).success).toBe(true);
+    }
+  });
+
+  it("abre a bandeja de figuras ao lado do caderno sem modal e permite arrastar diretamente para a folha", () => {
+    const initial = structuredClone(INITIAL_CADERNO_STATE);
+    const today = getTodayISO();
+    initial.diary = { [today]: { title: "Dia livre", text: "Texto" } };
+
+    render(
+      <CadernoProvider initialState={initial}>
+        <DiarioView />
+      </CadernoProvider>,
+    );
+
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Escrever hoje" }));
+    fireEvent.click(screen.getByRole("button", { name: "Figuras" }));
+
+    // A bandeja aparece junto ao caderno na mesa, sem abrir dialog bloqueando a folha.
+    const tray = screen.getByRole("complementary", { name: "Figuras" });
+    expect(tray).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const book = document.querySelector("[data-page]") as HTMLElement;
+    jest.spyOn(book, "getBoundingClientRect").mockReturnValue({
+      left: 300,
+      top: 100,
+      right: 900,
+      bottom: 500,
+      width: 600,
+      height: 400,
+      x: 300,
+      y: 100,
+      toJSON: () => ({}),
+    });
+
+    const farolBtn = within(tray).getByRole("button", { name: "Colar Farol" });
+    const pointer = (type: string, clientX: number, clientY: number) =>
+      Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0 }), {
+        pointerId: 1,
+      });
+    fireEvent(farolBtn, pointer("pointerdown", 80, 160));
+    fireEvent(farolBtn, pointer("pointermove", 600, 300));
+    fireEvent(farolBtn, pointer("pointerup", 600, 300));
+
+    const stickerBtn = screen.getByRole("button", { name: "Mover Farol" });
+    expect(stickerBtn).toBeInTheDocument();
+    // Soltou perto do centro (50%, 50%) — descontando metade do tamanho da figurinha, fica dentro da folha.
+    expect(parseFloat(stickerBtn.style.left)).toBeGreaterThan(25);
+    expect(parseFloat(stickerBtn.style.left)).toBeLessThan(60);
+
+    fireEvent.click(within(tray).getByRole("button", { name: "Fechar figuras" }));
+    expect(screen.queryByRole("complementary", { name: "Figuras" })).not.toBeInTheDocument();
+  });
+
+  it("abre o mural anual dobrável pelo marcador lateral, navega para um dia escrito e fecha por Escape ou botão", () => {
+    const initial = structuredClone(INITIAL_CADERNO_STATE);
+    const today = getTodayISO();
+    const year = today.slice(0, 4);
+    const past = `${year}-01-15`;
+    initial.diary = {
+      [past]: { title: "Janeiro vivo", text: "Um registro mais longo para testar intensidade máxima no mural anual." },
+      [today]: { title: "Hoje", text: "Nota" },
+    };
+
+    render(
+      <CadernoProvider initialState={initial}>
+        <DiarioView />
+      </CadernoProvider>,
+    );
+
+    // Avança para Perfil e índice (página 1).
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+
+    expect(screen.queryByText("MEU MURAL")).not.toBeInTheDocument();
+    const openWall = () => fireEvent.click(screen.getByRole("button", { name: "Abrir mural anual" }));
+    openWall();
+
+    const wall = screen.getByRole("region", { name: `Mural anual de ${year}` });
+    expect(within(wall).getByText("JAN")).toBeInTheDocument();
+    expect(within(wall).getByText("DEZ")).toBeInTheDocument();
+    expect(screen.getByText("2 dias escritos")).toBeInTheDocument();
+    expect(screen.getByText("Pergunta do dia")).toBeInTheDocument();
+
+    const heavyDay = within(wall).getByRole("button", { name: /15 de jan\..*palavras/i });
+    expect(heavyDay).toHaveAttribute("data-level", "4");
+
+    // Fecha com Escape e reabre pelo marcador lateral.
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: `Mural anual de ${year}` })).toBeNull();
+
+    openWall();
+
+    // Fecha pelo botão acessível mantido para o fluxo E2E.
+    fireEvent.click(screen.getByRole("button", { name: "Fechar inspiração" }));
+    expect(screen.queryByRole("region", { name: `Mural anual de ${year}` })).toBeNull();
+
+    // Reabre e clica no dia de janeiro -> vai direto para o editor dessa data.
+    openWall();
+    fireEvent.click(within(screen.getByRole("region", { name: `Mural anual de ${year}` })).getByRole("button", { name: /15 de jan\..*palavras/i }));
+    expect(screen.getByLabelText("Data do diário")).toHaveValue(past);
+    expect(screen.getByLabelText("Texto do diário")).toHaveValue(
+      "Um registro mais longo para testar intensidade máxima no mural anual.",
+    );
   });
 });
 

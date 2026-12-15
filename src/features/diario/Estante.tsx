@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookMarked, Download, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { BookMarked, ChevronDown, Download, Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
 import {
@@ -100,17 +100,20 @@ export function Estante({
   }
 
   return (
-    <div className={s.shelf}>
+    <div className={s.shelf + " " + s.volumeBar} role="group" aria-label="Controles do diário">
       <div className={s.shelfPrimary}>
-        <BookMarked size={19} aria-hidden="true" />
-        <select aria-label="Escolher diário" value={active} onChange={(e) => select(e.target.value)}>
-          <option value="principal">Meu diário</option>
-          {items.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+        <div className={s.volumePicker} title={volumeTitle}>
+          <span className={s.volumeIcon} aria-hidden="true"><BookMarked size={18} /></span>
+          <select aria-label="Escolher diário" value={active} onChange={(e) => select(e.target.value)}>
+            <option value="principal">Meu diário</option>
+            {items.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={16} aria-hidden="true" />
+        </div>
         {selected && (
           <>
             <button
@@ -178,6 +181,7 @@ export function Estante({
 
         <button
           type="button"
+          className={s.exportVolume}
           disabled={!hasEntries}
           aria-label="Exportar diário em Markdown"
           title={hasEntries ? "Exportar volume atual em Markdown" : "Escreva uma página para exportar"}
@@ -189,6 +193,8 @@ export function Estante({
 
         <button
           type="button"
+          className={s.newVolume}
+          aria-label="Novo diário"
           disabled={atLimit}
           title={atLimit ? `Limite de ${MAX_JOURNALS} diários adicionais atingido` : "Criar novo diário"}
           onClick={() => {
@@ -197,7 +203,7 @@ export function Estante({
           }}
         >
           <Plus size={16} aria-hidden="true" />
-          Novo diário
+          <span>Novo diário</span>
         </button>
       </div>
 

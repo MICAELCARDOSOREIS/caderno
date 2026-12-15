@@ -57,7 +57,10 @@ export function stickerImageUrl(
   return `/api/diario/figuras/${encodeURIComponent(id)}${query ? `?${query}` : ""}`;
 }
 const stickerSchema = z.object({
-  art: artSchema, x: z.number().min(0).max(100), y: z.number().min(0).max(100),
+  art: artSchema,
+  // O canto da figura pode ultrapassar o papel em até metade do tamanho máximo.
+  x: z.number().min(-27.5).max(100),
+  y: z.number().min(-50).max(100),
   size: z.number().min(14).max(55), angle: z.number().min(-180).max(180),
 });
 export type Sticker = z.infer<typeof stickerSchema>;
@@ -92,8 +95,8 @@ export function sticker(art: Art, index: number): Sticker {
   const row = Math.floor(index / 3) % 4;
   return {
     art,
-    x: col === 0 ? 64 : col === 1 ? 42 : 18,
-    y: 6 + row * 18 + (col === 1 ? 4 : 0),
+    x: col === 0 ? 78 : col === 1 ? 64 : 54,
+    y: 12 + row * 18 + (col === 1 ? 4 : 0),
     size: 32,
     angle: index % 2 ? -7 : 6,
   };
