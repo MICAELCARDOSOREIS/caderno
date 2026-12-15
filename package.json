@@ -8,11 +8,13 @@
     "backup": "node scripts/backup.mjs",
     "start": "next start",
     "lint": "eslint .",
+    "check:arch": "node scripts/check-architecture.mjs",
     "typecheck": "tsc --noEmit",
     "test": "jest --maxWorkers=2",
     "test:watch": "jest --watch --maxWorkers=2",
     "test:sql": "CADERNO_SQL_TESTS=1 node --experimental-vm-modules ./node_modules/jest/bin/jest.js src/shared/server/supabase-persistence.sql.test.ts",
-    "test:e2e": "node e2e/fluxo.mjs"
+    "test:e2e": "node e2e/fluxo.mjs",
+    "verify": "npm run check:arch && npm run typecheck && npm run lint && npm test && npm run test:sql"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

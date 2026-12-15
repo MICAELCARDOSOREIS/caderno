@@ -1,7 +1,8 @@
 "use client";
 
-import type { DiaryEntry, Journal } from "@/shared/types/diary";
+import type { DiaryEntry, Journal, Sticker } from "@/shared/types/diary";
 import { FocusClock } from "./focus-clock";
+import { purgeableLibraryFileIds, purgeableLibraryItemIds } from "./library-trash";
 
 import React, {
   createContext,
@@ -26,6 +27,13 @@ import type {
   TaskCategory,
 } from "@/shared/types/domain";
 import { INITIAL_CADERNO_STATE } from "@/shared/lib/seed";
+import { sharedContainer } from "@/shared/di/container";
+import {
+  AuthError,
+  ConflictError,
+  DomainError,
+  QuotaExceededError,
+} from "@/shared/model/errors/DomainErrors";
 
 import { getShortDateLabel, getTodayISO } from "@/shared/lib/date";
 import { applyAction, type ActionRole } from "@/shared/lib/assistant-actions";
@@ -47,7 +55,6 @@ export interface ActionCue {
 }
 
 type Snapshot = { state: CadernoState; revision: number };
-const headers = { "Content-Type": "application/json" };
 const anonymous: CadernoState = {
   user: { name: "", email: "", authenticated: false },
   tasks: [], habits: [], ideas: [], goals: [], library: [], spaces: [], conversations: [],
@@ -70,6 +77,7 @@ export interface CadernoContextValue {
   updateJournals: (update: (items: Journal[]) => Journal[]) => void;
   deleteJournal: (journalId: string) => void;
   writeDiary: (journalId: string, date: string, entry: DiaryEntry | null) => void;
+  writeCoverStickers: (journalId: string, stickers: Sticker[] | undefined) => void;
   deleteDiarySheet: (journalId: string, date: string, sheetIndex: number) => void;
   updateNotes: (slug: string, update: (notes: SpaceNoteItem[]) => SpaceNoteItem[]) => void;
   logout: () => void;
@@ -100,6 +108,7 @@ export interface CadernoContextValue {
   toggleLink: (from:string,to:string) => void;
   updateLibraryItem: (itemId: string, patch: Partial<Omit<LibraryItem, "id">>) => void;
   deleteLibraryItem: (itemId: string) => void;
+  emptyLibraryTrash: () => Promise<void>;
   addSpace: (name: string, icon: SpaceIconName) => CustomSpace;
   deleteSpace: (slug: string) => void;
   importBackup: (backup: Omit<CadernoState, "user">, options?: { replaceAll?: boolean }) => void;
@@ -163,9 +172,7 @@ export function CadernoProvider({ children, initialState }: {
   // A aba de origem pode ter avançado a revisão antes de fechar.
   const refreshBookmark = useCallback(async (id: string, page: number, marked: boolean) => {
     const session = current.current;
-    const response = await fetch("/api/session", { cache: "no-store" });
-    if (!response.ok) throw new Error();
-    const snapshot: Snapshot = await response.json();
+    const snapshot = await sharedContainer.cadernoSyncUseCases.loadSession();
     const item = snapshot.state.library.find(entry => entry.id === id && !entry.trashed);
     if (current.current !== session || session.state !== state || session.revision > snapshot.revision ||
         snapshot.state.user.email !== state.user.email || !item?.pages || page > item.pages) throw new Error();
@@ -207,11 +214,10 @@ export function CadernoProvider({ children, initialState }: {
     if (offline) return;
     const controller = new AbortController();
     const initial = current.current;
-    fetch("/api/session", { signal: controller.signal, cache: "no-store" })
-      .then(async response => {
-        if (response.status === 401) return { state: anonymous, revision: 0 };
-        if (!response.ok) throw new Error();
-        return response.json();
+    sharedContainer.cadernoSyncUseCases
+      .loadSession({
+        signal: controller.signal,
+        fallbackOnUnauthorized: { state: anonymous, revision: 0 },
       })
       .then(snapshot => {
         if (!controller.signal.aborted && current.current === initial) restore(snapshot);
@@ -240,34 +246,29 @@ export function CadernoProvider({ children, initialState }: {
     pending.current = pending.current.then(async () => {
       if (session !== current.current || state === session.state) return;
       try {
-        const body = JSON.stringify({ state, revision: session.revision });
-        const response = await fetch("/api/data", {
-          method: "PUT", headers, body, keepalive: body.length < 16000,
-        });
+        const nextRevision = await sharedContainer.cadernoSyncUseCases.saveState(
+          state,
+          session.revision,
+        );
         if (session !== current.current) return;
-        if (response.status === 401 || response.status === 403) {
-          window.location.replace("/entrar");
-          return;
-        }
-        if (response.status === 409) {
-          setSaveError("Outra aba alterou seu Caderno. Copie as alterações antes de recarregar.");
-          setSyncStatus("error");
-          return;
-        }
-        if (response.status === 413) {
-          setSaveError("O Caderno excedeu 5 MB. Reduza o conteúdo para salvar.");
-          setSyncStatus("error");
-          return;
-        }
-        if (!response.ok) throw new Error();
-        session.revision = (await response.json()).revision;
+        session.revision = nextRevision;
         session.state = state;
         setSaveError("");
         setSyncStatus("saved");
         savedTimer.current = window.setTimeout(() => {
           setSyncStatus((curr) => (curr === "saved" ? "idle" : curr));
         }, 2000);
-      } catch {
+      } catch (err) {
+        if (session !== current.current) return;
+        if (err instanceof AuthError) {
+          window.location.replace("/entrar");
+          return;
+        }
+        if (err instanceof ConflictError || err instanceof QuotaExceededError) {
+          setSaveError(err.message);
+          setSyncStatus("error");
+          return;
+        }
         setSaveError("Não foi possível salvar. Confira sua conexão.");
         setSyncStatus("error");
       }
@@ -280,11 +281,11 @@ export function CadernoProvider({ children, initialState }: {
   }, [state, offline, retry]);
 
   const login = useCallback(async (email: string, password: string, name?: string) => {
-    const response = await fetch("/api/session", {
-      method: "POST", headers, body: JSON.stringify({ email, password, name }),
+    const data = await sharedContainer.cadernoSyncUseCases.authenticate({
+      email,
+      password,
+      name,
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Não foi possível entrar.");
     restore(data);
     channel.current?.postMessage("changed");
   }, [restore]);
@@ -293,8 +294,7 @@ export function CadernoProvider({ children, initialState }: {
     await pending.current;
     if (current.current.state !== state && !window.confirm("Há alterações não salvas. Sair mesmo assim?")) return;
     try {
-      const result = await fetch("/api/session", { method: "DELETE", headers });
-      if (!result.ok) throw new Error();
+      await sharedContainer.cadernoSyncUseCases.logout();
       restore({ state: anonymous, revision: 0 });
       channel.current?.postMessage("changed");
       window.location.replace("/entrar");
@@ -323,6 +323,15 @@ export function CadernoProvider({ children, initialState }: {
     } else {
       updateJournals(items => items.map(item => item.id === journalId
         ? { ...item, entries: change(item.entries) } : item));
+    }
+  }, [updateJournals]);
+
+  const writeCoverStickers = useCallback((journalId: string, stickers: Sticker[] | undefined) => {
+    if (journalId === "principal") {
+      setState(prev => ({ ...prev, coverStickers: stickers }));
+    } else {
+      updateJournals(items => items.map(item => item.id === journalId
+        ? { ...item, coverStickers: stickers } : item));
     }
   }, [updateJournals]);
 
@@ -719,6 +728,56 @@ export function CadernoProvider({ children, initialState }: {
     }));
   }, []);
 
+  const emptyLibraryTrash = useCallback(async () => {
+    if (offline) {
+      setState(prev => {
+        const purgeableIds = purgeableLibraryItemIds(prev.library);
+        return { ...prev, library: prev.library.filter(item => !purgeableIds.has(item.id)) };
+      });
+      return;
+    }
+
+    const targetState = state;
+    if (!targetState.user.authenticated) {
+      throw new Error("Entre na conta para esvaziar a lixeira.");
+    }
+    const purgeableIds = purgeableLibraryItemIds(targetState.library);
+    const operation = pending.current.then(async () => {
+      const session = current.current;
+      if (session.state !== targetState) {
+        throw new Error("A biblioteca ainda está sincronizando. Aguarde e tente novamente.");
+      }
+      let serverSnapshot: Snapshot;
+      try {
+        serverSnapshot = await sharedContainer.cadernoSyncUseCases.purgeLibraryFiles({
+          ownerEmail: targetState.user.email,
+          fileIds: [...purgeableLibraryFileIds(targetState.library)],
+          revision: session.revision,
+        });
+      } catch (err) {
+        if (err instanceof DomainError) {
+          throw new Error(err.message);
+        }
+        throw new Error("Não foi possível esvaziar a lixeira.");
+      }
+      current.current = serverSnapshot;
+      setRemoved([]);
+      setHydrated(true);
+      setLoadError(false);
+      setSaveError("");
+      setSyncStatus("idle");
+      setState(previous => ({
+        ...serverSnapshot.state,
+        ...previous,
+        user: serverSnapshot.state.user,
+        library: previous.library.filter(item => !purgeableIds.has(item.id)),
+      }));
+      channel.current?.postMessage("changed");
+    });
+    pending.current = operation.then(() => undefined, () => undefined);
+    await operation;
+  }, [offline, state]);
+
   const addSpace = useCallback((name: string, icon: SpaceIconName) => {
     const baseSlug = slugify(name) || "espaco";
     const space: CustomSpace = {
@@ -940,6 +999,7 @@ export function CadernoProvider({ children, initialState }: {
       updateJournals,
       deleteJournal,
       writeDiary,
+      writeCoverStickers,
       deleteDiarySheet,
       updateNotes,
       logout,
@@ -970,6 +1030,7 @@ export function CadernoProvider({ children, initialState }: {
       addLibraryItem,
       updateLibraryItem,
       deleteLibraryItem,
+      emptyLibraryTrash,
       addSpace,
       deleteSpace,
       importBackup,
@@ -995,6 +1056,7 @@ export function CadernoProvider({ children, initialState }: {
       updateJournals,
       deleteJournal,
       writeDiary,
+      writeCoverStickers,
       deleteDiarySheet,
       updateNotes,
       logout,
@@ -1025,6 +1087,7 @@ export function CadernoProvider({ children, initialState }: {
       addLibraryItem,
       updateLibraryItem,
       deleteLibraryItem,
+      emptyLibraryTrash,
       addSpace,
       deleteSpace,
       importBackup,

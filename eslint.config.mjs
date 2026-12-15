@@ -14,6 +14,19 @@ const eslintConfig = [
   {
     ignores: [".next/**", "node_modules/**", "out/**", "next-env.d.ts"],
   },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "max-lines": [
+        "error",
+        {
+          max: 1200,
+          skipBlankLines: false,
+          skipComments: false,
+        },
+      ],
+    },
+  },
 ];
 
 export default eslintConfig;

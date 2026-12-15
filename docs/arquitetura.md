@@ -40,7 +40,7 @@ src/
 │       ├── recovery/             # Emissão de código (160 bits) e redefinição de senha
 │       ├── data/                 # Leitura e gravação com revisão otimista (5 MB)
 │       ├── history/              # Últimas 10 versões automáticas da conta
-│       ├── library/files/        # Upload/download/exclusão de anexos (15 MiB / 150 MiB)
+│       ├── library/files/        # Upload/download, cota e exclusão de anexos na lixeira (15 MiB / 150 MiB)
 │       ├── diario/figuras/       # Figurinhas cifradas do Diário (2 MiB / 50 MiB)
 │       ├── chat/                 # Proxy validado de IA, propostas e links
 │       ├── ai-config/            # Credenciais, teste e descoberta de modelos
@@ -51,13 +51,17 @@ src/
 │       ├── push/                 # Assinaturas e disparo de Web Push
 │       └── health/               # Healthcheck do banco
 ├── shared/                       # Primitivos e infraestrutura sem regra de UI de feature
+│   ├── model/                    # Erros de domínio (DomainErrors) e contratos globais (ICadernoDataSource)
+│   ├── infra/                    # httpClient, HttpCadernoDataSource e MemoryCadernoDataSource
+│   ├── usecase/                  # CadernoSyncUseCases (sincronização e sessão sem React/fetch)
+│   ├── di/                       # Composition Root compartilhado (sharedContainer)
 │   ├── ui/                       # Button, Card, Modal, MindMapDiagram, Studio, etc.
 │   ├── lib/                      # Store/mutações, datas pt-BR, offline AES-GCM, modelos
 │   ├── server/                   # db.ts, blob-storage.ts, session.ts, crypto.ts, history.ts,
 │   │                             # stickers-store.ts, chat-quota.ts, rate-limit.ts, push.ts
 │   └── types/                    # Contratos de domínio (domain.ts, diary.ts)
-└── features/                     # Módulos independentes por funcionalidade
-    ├── landing/
+└── features/                     # Módulos independentes em MVVM Sofisticado (ADR-008)
+    ├── landing/                  # Cada feature organiza model/, infra/, usecase/, di/, viewmodel/, view/ e __tests__/
     ├── institucional/            # Privacidade, Termos, Cookies, Segurança, Sobre, Ajuda
     ├── auth/
     ├── shell/                    # AppShell, Sidebar, Topbar, Ctrl+K, Backup, Recovery
@@ -74,13 +78,17 @@ src/
     └── configuracoes/            # Conta, aparência, offline, push, IA/chaves, MCP, histórico
 ```
 
-### Regras de Fronteira entre Camadas
+### Regras de Fronteira entre Camadas (MVVM Sofisticado — ADR 008)
 
 1. `src/app/` contém apenas definição de rotas, metadata, Route Handlers finos e composição das views exportadas por `src/features/*`.
-2. Cada pasta em `src/features/<feature>/` expõe sua API pública por `index.ts`; outras features importam apenas de `index.ts`.
-3. `src/shared/` **nunca** importa de `src/features/` ou `src/app/`.
-4. `src/shared/server/` contém código exclusivamente de servidor (banco, criptografia, sessões, cotas, Storage, rate limit) e nunca é importado em componentes cliente.
-5. Comunicação entre features (ex.: `Hoje` resumindo `Agenda`/`Foco`/`Hábitos`, `Chat IA` propondo itens para múltiplos módulos, `Metas` vinculadas a tarefas/hábitos/foco) ocorre via `CadernoProvider` e contratos tipados em `src/shared/types/`.
+2. Cada pasta em `src/features/<feature>/` segue o fluxo `view/ → viewmodel/ → usecase/ → model/ ← infra/` amarrado por `di/container.ts`, e expõe sua API pública por `index.ts`.
+3. Camadas puras (`model/` e `usecase/`) não importam `react`, `react-dom`, `next/*` nem executam `fetch(`.
+4. Camada `infra/` é a única autorizada a executar HTTP (`httpClient`/`fetch`) e traduz falhas técnicas para `DomainError`.
+5. Camada `viewmodel/` contém apenas arquivos `.ts` iniciados com `"use client";` (sem JSX e sem `next/navigation`), recebendo UseCases por parâmetro padrão.
+6. `src/shared/` **nunca** importa de `src/features/` ou `src/app/`.
+7. `src/shared/server/` contém código exclusivamente de servidor (banco, criptografia, sessões, cotas, Storage, rate limit) e nunca é importado em componentes cliente.
+8. Comunicação entre features ocorre via `CadernoProvider` (desacoplado via `sharedContainer.cadernoSyncUseCases`) e contratos tipados em `src/shared/types/`.
+9. Limite máximo de **1200 linhas** por arquivo e fronteiras MVVM verificados continuamente pelo harness `npm run check:arch` (`scripts/check-architecture.mjs`) e `npm run lint`.
 
 ## 3. Estratégia de Persistência, Segurança e Storage
 
