@@ -8,6 +8,7 @@ export const boardLayoutSchema = z.object({
   grid: z.enum(["dots", "lines", "none"]).optional(),
   snap: z.boolean().optional(),
   mini: z.boolean().optional(),
+  votes: z.number().int().min(0).max(99).optional(),
 });
 export type BoardLayout = z.infer<typeof boardLayoutSchema>;
 export const boardMarkSchema = z.object({

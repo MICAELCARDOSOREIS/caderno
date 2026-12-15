@@ -273,6 +273,59 @@ describe("BibliotecaView (F9)", () => {
     click("Catálogo");
   });
 
+  it("executa timer embutido, votação/priorização e IA na grade com consentimento explícito", () => {
+    renderBiblioteca();
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Abrir quadro de Planilha Q4");
+
+    // Timer embutido
+    click("Timer da grade");
+    const timer = screen.getByRole("region", { name: "Timer da grade" });
+    expect(within(timer).getByLabelText("Tempo restante na grade")).toHaveTextContent("25:00");
+    fireEvent.click(within(timer).getByRole("button", { name: "5 min" }));
+    expect(within(timer).getByLabelText("Tempo restante na grade")).toHaveTextContent("05:00");
+    fireEvent.click(within(timer).getByRole("button", { name: "Iniciar timer da grade" }));
+    expect(within(timer).getByRole("button", { name: "Pausar timer da grade" })).toBeInTheDocument();
+    fireEvent.click(within(timer).getByRole("button", { name: "Fechar timer da grade" }));
+
+    // Votação / Priorização em notas
+    click("Nova nota");
+    fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Opção Alpha" } });
+    click("Salvar nota");
+    click("Votar e priorizar");
+    const voteBar = screen.getByRole("region", { name: "Modo votação" });
+    const voteAlpha = screen.getByRole("button", { name: "Votar em Opção Alpha" });
+    fireEvent.click(voteAlpha);
+    fireEvent.click(voteAlpha);
+    expect(voteBar).toHaveTextContent("2 votos");
+    fireEvent.click(within(voteBar).getByRole("button", { name: "Destacar mais votados" }));
+    expect(screen.getByRole("group", { name: "Ações da seleção" })).toHaveTextContent("1");
+    fireEvent.click(within(voteBar).getByRole("button", { name: "Encerrar votação" }));
+    expect(screen.getByLabelText("2 votos em Opção Alpha")).toBeInTheDocument();
+
+    // IA na grade (gerar mapa mental local + resumir seleção com consentimento obrigatório)
+    click("IA na grade");
+    const aiPanel = screen.getByRole("region", { name: "Assistente IA na grade" });
+    fireEvent.change(within(aiPanel).getByLabelText("Tema para a IA na grade"), {
+      target: { value: "Estudo, Conceitos, Prática" },
+    });
+    fireEvent.click(within(aiPanel).getByRole("button", { name: "Gerar prévia" }));
+    fireEvent.click(within(aiPanel).getByRole("button", { name: "Inserir na grade" }));
+    expect(screen.getByRole("group", { name: "Mapa mental: Estudo" })).toBeInTheDocument();
+
+    // Seleciona nota e exige consentimento explícito antes de resumir
+    fireEvent.click(screen.getByText("Opção Alpha"), { shiftKey: true });
+    fireEvent.click(within(aiPanel).getByRole("button", { name: "Resumir seleção" }));
+    const generateBtn = within(aiPanel).getByRole("button", { name: "Gerar prévia" });
+    expect(generateBtn).toBeDisabled();
+    fireEvent.click(within(aiPanel).getByRole("checkbox"));
+    expect(generateBtn).toBeEnabled();
+    fireEvent.click(generateBtn);
+    fireEvent.click(within(aiPanel).getByRole("button", { name: "Inserir na grade" }));
+    expect(screen.getByText(/Resumo \(/)).toBeInTheDocument();
+    click("Catálogo");
+  });
+
   it("abre menu contextual ao clicar com botão direito no mapa mental e preserva malha ao desfazer", () => {
     renderBiblioteca();
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));

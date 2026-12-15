@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Award,
   BookOpen,
   BoxSelect,
   CalendarRange,
@@ -37,8 +38,11 @@ import {
   Plus,
   Search,
   Shapes,
+  Sparkles,
   StickyNote,
   Table2,
+  ThumbsUp,
+  Timer,
   Type,
   Workflow,
   X,
@@ -57,6 +61,7 @@ import {
 import type { LibraryItem } from "@/shared/types/domain";
 import { newSheet } from "@/shared/ui/studio/PageEditor";
 import { Studio } from "@/shared/ui/studio/Studio";
+import { BoardAiPanel, type BoardAiResult } from "./BoardAiPanel";
 import { BoardActions, BoardControls, MiniMap, type BoardCommand } from "./BoardControls";
 import { BoardDocument, isBoardDocument, limitWidth, sheetHeader, sheetWidth } from "./BoardDocument";
 import { BoardFrame, isBoardFrame, limitFrameSize } from "./BoardFrame";
@@ -75,6 +80,7 @@ import {
 import { BoardTable, isTableItem, tableSize } from "./BoardTable";
 import { BoardTemplatesModal } from "./BoardTemplatesModal";
 import { BoardTimeline, isTimelineItem, timelineSize } from "./BoardTimeline";
+import { BoardTimer } from "./BoardTimer";
 import { buildTemplateItems, type TemplateId } from "./boardTemplates";
 import { DEFAULT_MERMAID_CODE } from "./mermaidParser";
 import {
@@ -287,6 +293,9 @@ export function LibraryBoard({
   const [presenting, setPresenting] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
+  const [voting, setVoting] = useState(false);
   const [drawTone, setDrawTone] = useState<BoardMark["tone"]>("done");
   const [drawWidth, setDrawWidth] = useState(4.5);
   const [activeStroke, setActiveStroke] = useState<Point[] | null>(null);
@@ -690,6 +699,126 @@ export function LibraryBoard({
     search("");
     if (createdIds.length) setSelectedIds([createdIds[0]]);
     move(undefined);
+  }
+
+  function adjustVote(item: LibraryItem, delta: 1 | -1) {
+    const current = item.layout?.votes ?? 0;
+    const next = Math.max(0, Math.min(99, current + delta));
+    const nextLayout = { ...item.layout };
+    if (next === 0) delete nextLayout.votes;
+    else nextLayout.votes = next;
+    updateLibraryItem(item.id, {
+      layout: Object.keys(nextLayout).length ? nextLayout : undefined,
+    });
+  }
+
+  function highlightTopVoted() {
+    const ranked = boardObjects
+      .map(o => ({ obj: o, votes: o.item.layout?.votes ?? 0 }))
+      .filter(entry => entry.votes > 0);
+    if (!ranked.length) return;
+    const maxVotes = Math.max(...ranked.map(r => r.votes));
+    const top = ranked.filter(r => r.votes === maxVotes).map(r => r.obj);
+    setSelectedIds(top.map(t => t.item.id));
+    move(frame(top.map(t => t.box), size, true));
+  }
+
+  function clearAllVotes() {
+    for (const item of visible) {
+      if (!item.layout?.votes) continue;
+      const nextLayout = { ...item.layout };
+      delete nextLayout.votes;
+      updateLibraryItem(item.id, {
+        layout: Object.keys(nextLayout).length ? nextLayout : undefined,
+      });
+    }
+  }
+
+  function applyAiResult(result: BoardAiResult) {
+    const spot = freeSpotForMap(allBoxes);
+    if (result.kind === "mindmap") {
+      const data: Diagram = newDiagram(result.branches);
+      data.cards = true;
+      const id = addLibraryItem({
+        title: result.title || "Mapa IA",
+        studio: data,
+        content: studioText(data),
+        type: "Documento",
+        subtitle: "Mapa mental",
+        boardId: documentItem.id,
+        position: spot,
+      });
+      setSelectedIds([id]);
+      move(undefined);
+      return;
+    }
+    if (result.kind === "mermaid") {
+      const id = addLibraryItem({
+        title: result.title || "Fluxograma IA",
+        studio: { kind: "mermaid", code: result.code },
+        content: result.code,
+        type: "Documento",
+        subtitle: "Diagrama Mermaid",
+        boardId: documentItem.id,
+        position: spot,
+      });
+      setSelectedIds([id]);
+      move(undefined);
+      return;
+    }
+    if (result.kind === "summary") {
+      const id = addLibraryItem({
+        title: result.title || "Resumo IA",
+        content: result.content,
+        sticky: true,
+        mark: { kind: "nota", tone: "focus" },
+        type: "Documento",
+        subtitle: "Nota do quadro",
+        boardId: documentItem.id,
+        position: spot,
+      });
+      setSelectedIds([id]);
+      move(undefined);
+      return;
+    }
+    if (result.kind === "cluster") {
+      let cursorX = Math.round(spot.x);
+      const baseY = Math.round(spot.y);
+      const createdFrameIds: string[] = [];
+      for (const group of result.groups) {
+        const groupId = crypto.randomUUID();
+        const cols = Math.max(1, Math.min(2, group.itemIds.length));
+        const rows = Math.ceil(group.itemIds.length / cols);
+        const frameW = Math.max(280, cols * 212 + 48);
+        const frameH = Math.max(260, rows * 212 + 76);
+        const frameId = addLibraryItem({
+          title: group.title,
+          type: "Documento",
+          subtitle: "Moldura",
+          content: "",
+          sticky: true,
+          boardId: documentItem.id,
+          position: { x: cursorX, y: baseY },
+          mark: { kind: "retângulo", tone: "work" },
+          layout: { frame: { w: frameW, h: frameH } },
+        });
+        createdFrameIds.push(frameId);
+        group.itemIds.forEach((itemId, idx) => {
+          const item = items.find(i => i.id === itemId);
+          if (!item || item.layout?.locked) return;
+          updateLibraryItem(itemId, {
+            position: {
+              x: cursorX + 24 + (idx % cols) * 212,
+              y: baseY + 52 + Math.floor(idx / cols) * 212,
+            },
+            layout: { ...item.layout, group: groupId },
+          });
+        });
+        cursorX += frameW + 40;
+      }
+      if (createdFrameIds.length) setSelectedIds(createdFrameIds);
+      move(undefined);
+    }
   }
 
   function patchBoardLayout(patch: BoardLayout) {
@@ -2100,6 +2229,56 @@ export function LibraryBoard({
                     />
                   </svg>
                 )}
+
+                {!presenting &&
+                  boardObjects.map(({ item, box }) => {
+                    const votes = item.layout?.votes ?? 0;
+                    if (!voting && votes === 0) return null;
+                    if (isBoardFrame(item) && !votes && !voting) return null;
+                    return (
+                      <div
+                        key={`vote-${item.id}`}
+                        className={s.voteChip}
+                        data-active={votes > 0}
+                        style={{ left: box.x + box.w - 14, top: box.y - 14 }}
+                      >
+                        {voting ? (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={`Votar em ${item.title || "item"}`}
+                              title="Clique para adicionar voto (+1)"
+                              onClick={e => {
+                                e.stopPropagation();
+                                adjustVote(item, 1);
+                              }}
+                            >
+                              <ThumbsUp size={12} aria-hidden="true" />
+                              <span>{votes}</span>
+                            </button>
+                            {votes > 0 && (
+                              <button
+                                type="button"
+                                className={s.voteMinus}
+                                aria-label={`Remover voto de ${item.title || "item"}`}
+                                title="Remover 1 voto"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  adjustVote(item, -1);
+                                }}
+                              >
+                                −
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <span aria-label={`${votes} ${votes === 1 ? "voto" : "votos"} em ${item.title}`}>
+                            <Award size={12} aria-hidden="true" /> {votes}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
 
@@ -2313,6 +2492,34 @@ export function LibraryBoard({
                     <LayoutTemplate />
                   </button>
                   <i />
+                  <button
+                    type="button"
+                    title="IA na grade"
+                    aria-label="IA na grade"
+                    aria-pressed={aiOpen}
+                    onClick={() => setAiOpen(open => !open)}
+                  >
+                    <Sparkles />
+                  </button>
+                  <button
+                    type="button"
+                    title="Timer de foco na grade"
+                    aria-label="Timer da grade"
+                    aria-pressed={timerOpen}
+                    onClick={() => setTimerOpen(open => !open)}
+                  >
+                    <Timer />
+                  </button>
+                  <button
+                    type="button"
+                    title="Votar e priorizar itens"
+                    aria-label="Votar e priorizar"
+                    aria-pressed={voting}
+                    onClick={() => setVoting(open => !open)}
+                  >
+                    <ThumbsUp />
+                  </button>
+                  <i />
                   <button type="button" title="Adicionar material" aria-label="Adicionar material" onClick={add}>
                     <Paperclip />
                   </button>
@@ -2388,6 +2595,39 @@ export function LibraryBoard({
                   <X size={16} />
                 </button>
               </div>
+            )}
+
+            {!presenting && voting && (
+              <div className={s.voteBar} role="region" aria-label="Modo votação">
+                <ThumbsUp size={14} aria-hidden="true" />
+                <span>
+                  Votação · {visible.reduce((acc, i) => acc + (i.layout?.votes ?? 0), 0)} votos
+                </span>
+                <button type="button" onClick={highlightTopVoted}>
+                  Destacar mais votados
+                </button>
+                <button type="button" onClick={clearAllVotes}>
+                  Zerar votos
+                </button>
+                <button
+                  type="button"
+                  aria-label="Encerrar votação"
+                  onClick={() => setVoting(false)}
+                >
+                  <X size={15} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {!presenting && timerOpen && <BoardTimer onClose={() => setTimerOpen(false)} />}
+
+            {!presenting && aiOpen && (
+              <BoardAiPanel
+                boardTitle={documentItem.title}
+                selectedItems={selectedObjects.map(o => o.item)}
+                onApply={applyAiResult}
+                onClose={() => setAiOpen(false)}
+              />
             )}
 
             {!presenting && contextMenu && (

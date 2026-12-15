@@ -12,6 +12,7 @@ function layoutDataChanged(a: LibraryItem["layout"], b: LibraryItem["layout"]) {
   return (
     a?.group !== b?.group ||
     a?.locked !== b?.locked ||
+    a?.votes !== b?.votes ||
     a?.frame?.w !== b?.frame?.w ||
     a?.frame?.h !== b?.frame?.h
   );
