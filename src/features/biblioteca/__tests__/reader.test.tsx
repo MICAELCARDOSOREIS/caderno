@@ -16,7 +16,7 @@ const mockSampleItem: LibraryItem = {
 
 jest.mock("@/shared/lib/caderno-store", () => ({
   useCaderno: () => ({
-    state: { library: [mockSampleItem] },
+    state: { library: [mockSampleItem], user: { email: "teste@example.org" } },
     updateLibraryItem: mockUpdateLibraryItem,
   }),
 }));
@@ -66,10 +66,9 @@ describe("LibraryReader — Editor completo com IA", () => {
   it("consulta o Assistente IA e insere a sugestão no editor", async () => {
     stubGlobal(
       "fetch",
-      jest.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ content: "## Novos tópicos\n\n- IA aplicada" }),
-      }),
+      jest.fn(async (url: string) => url === "/api/ai-config"
+        ? Response.json({ models: [{ id: "pessoal", label: "Meu modelo", modelId: "vendor/model" }] })
+        : Response.json({ content: "## Novos tópicos\n\n- IA aplicada" })),
     );
 
     render(<LibraryReader id="doc-1" />);
@@ -82,6 +81,7 @@ describe("LibraryReader — Editor completo com IA", () => {
       screen.getByRole("complementary", { name: "Assistente de IA do editor" }),
     ).toBeInTheDocument();
 
+    await screen.findByRole("option", { name: "Meu modelo" });
     fireEvent.click(screen.getByRole("button", { name: "Resumir" }));
     await waitFor(() =>
       expect(screen.getByText("Novos tópicos")).toBeInTheDocument(),

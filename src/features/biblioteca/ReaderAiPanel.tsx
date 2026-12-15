@@ -1,8 +1,9 @@
 "use client";
+import { useCaderno } from "@/shared/lib/caderno-store";
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Loader2, Send, Sparkles, X } from "lucide-react";
-import { chatModels, effectiveModel, getSavedChatModel, providerModels, saveChatModel } from "@/shared/lib/chat-models";
+import { effectiveModel, getSavedChatModel, saveChatModel } from "@/shared/lib/chat-models";
 import { RichTextContent } from "@/shared/ui";
 
 const QUICK_ACTIONS = [
@@ -27,6 +28,7 @@ interface ReaderAiPanelProps {
   content: string;
   selectedText: string;
   editable: boolean;
+  writeDirectly?: boolean;
   autoInstruction?: { id: number; instruction: string } | null;
   onReplaceSelection?: (text: string) => void;
   onReplaceAll?: (text: string) => void;
@@ -39,56 +41,65 @@ export function ReaderAiPanel({
   content,
   selectedText,
   editable,
+  writeDirectly,
   autoInstruction,
   onReplaceSelection,
   onReplaceAll,
   onInsert,
   onClose,
 }: ReaderAiPanelProps) {
+  const { state } = useCaderno();
   const [prompt, setPrompt] = useState("");
+  const [inserted, setInserted] = useState(false);
+  const latest = useRef({ content, onInsert });
+  useEffect(() => { latest.current = { content, onInsert }; }, [content, onInsert]);
   const [reply, setReply] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const [model, setModel] = useState("ultra");
+  const [model, setModel] = useState("");
   const [customModels, setCustomModels] = useState<{ id: string; label: string; modelId: string }[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const lastAutoId = useRef<number | null>(null);
 
   useEffect(() => {
-    setModel(getSavedChatModel());
-    if (process.env.NODE_ENV === "test") return;
-    fetch("/api/ai-config", { cache: "no-store" })
+    setCustomModels([]);
+    setModel("");
+    const controller = new AbortController();
+    fetch("/api/ai-config", { cache: "no-store", signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data && Array.isArray(data.models)) {
-          setCustomModels(providerModels(data));
-          setModel(current => effectiveModel(current, data));
+        if (!controller.signal.aborted && Array.isArray(data?.models)) {
+          setCustomModels(data.models);
+          setModel(effectiveModel(getSavedChatModel(state.user.email), data));
         }
       })
       .catch(() => {});
-  }, []);
+    return () => controller.abort();
+  }, [state.user.email]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
-    if (autoInstruction && autoInstruction.id !== lastAutoId.current) {
+    if (model && autoInstruction && autoInstruction.id !== lastAutoId.current) {
       lastAutoId.current = autoInstruction.id;
       void runInstruction(autoInstruction.instruction);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoInstruction]);
+  }, [autoInstruction, model]);
 
   const hasSelection = selectedText.trim().length > 0;
   const targetText = (hasSelection ? selectedText : content).slice(0, 18000);
 
-  async function runInstruction(instruction: string) {
+  async function runInstruction(instruction: string, direct = false) {
     const clean = instruction.trim();
-    if (!clean || pending) return;
+    if (!clean || pending || !model) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setPending(true);
+    setInserted(false);
+    setReply("");
     setError("");
 
     const scopeLabel = hasSelection ? "Trecho selecionado" : "Conteúdo do documento";
@@ -123,7 +134,15 @@ export function ReaderAiPanel({
         );
       }
       const data = (await response.json()) as { content?: string };
-      setReply(data.content?.trim() || "A IA não retornou conteúdo.");
+      if (controller.signal.aborted) return;
+      const result = data.content?.trim();
+      if (!result) throw new Error("A IA não retornou conteúdo.");
+      if (direct && writeDirectly && editable && !hasSelection && latest.current.onInsert && latest.current.content === content) {
+        latest.current.onInsert(result);
+        setInserted(true);
+      } else {
+        setReply(result);
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : "Erro ao consultar a IA.");
@@ -142,7 +161,7 @@ export function ReaderAiPanel({
   return (
     <aside
       aria-label="Assistente de IA do editor"
-      className="flex max-h-[45dvh] w-full flex-col border-t border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] md:h-full md:max-h-none md:w-[22rem] md:shrink-0 md:border-l md:border-t-0"
+      className="flex min-h-0 max-h-[45dvh] w-full flex-col border-t border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] md:h-full md:max-h-none md:w-[22rem] md:shrink-0 md:border-l md:border-t-0"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--surface-dark-border)] px-4 py-3">
         <div className="flex items-center gap-2">
@@ -168,7 +187,7 @@ export function ReaderAiPanel({
             onChange={(e) => {
               const next = e.target.value;
               setModel(next);
-              saveChatModel(next);
+              saveChatModel(state.user.email, next);
             }}
             className="w-full cursor-pointer rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-2.5 py-2 text-xs text-[var(--text-dark-primary)]"
           >
@@ -181,16 +200,11 @@ export function ReaderAiPanel({
                 ))}
               </optgroup>
             )}
-            <optgroup label="NVIDIA">
-              {Object.entries(chatModels).map(([key, m]) => (
-                <option key={key} value={key}>
-                  {m.label}
-                </option>
-              ))}
-            </optgroup>
+            {!model && <option value="">Nenhum modelo configurado</option>}
           </select>
         </label>
 
+        {!model && <a className="underline" href="/configuracoes#config-api-heading">Configurar meus modelos</a>}
         <div className="space-y-2">
           <p className="text-xs text-[var(--text-dark-secondary)]">
             {hasSelection
@@ -202,7 +216,7 @@ export function ReaderAiPanel({
               <button
                 key={item.label}
                 type="button"
-                disabled={pending}
+                disabled={!model || pending}
                 onClick={() => void runInstruction(item.instruction)}
                 className="cursor-pointer rounded-lg border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-2.5 py-1.5 text-xs hover:bg-[var(--surface-dark-elevated)] disabled:opacity-50"
               >
@@ -228,6 +242,7 @@ export function ReaderAiPanel({
           </div>
         )}
 
+        {inserted && <p role="status">Texto inserido na folha. Use Desfazer para remover.</p>}
         {reply && (
           <div className="space-y-3 rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] p-3">
             <div className="max-h-72 overflow-y-auto text-sm">
@@ -287,9 +302,10 @@ export function ReaderAiPanel({
           e.preventDefault();
           const current = prompt;
           setPrompt("");
-          void runInstruction(current);
+          void runInstruction(current, true);
         }}
       >
+        {writeDirectly && !hasSelection && <p className="mb-2 text-xs text-[var(--text-dark-secondary)]">O texto gerado será inserido na folha.</p>}
         <div className="flex items-end gap-2">
           <textarea
             rows={2}
@@ -301,16 +317,16 @@ export function ReaderAiPanel({
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 const current = prompt;
-                if (!current.trim() || pending) return;
+                if (!model || !current.trim() || pending) return;
                 setPrompt("");
-                void runInstruction(current);
+                void runInstruction(current, true);
               }
             }}
             className="min-h-[2.5rem] flex-1 resize-none rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-secondary)]"
           />
           <button
             type="submit"
-            disabled={!prompt.trim() || pending}
+            disabled={!model || !prompt.trim() || pending}
             aria-label="Enviar instrução"
             className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-white text-[#111111] disabled:cursor-default disabled:opacity-40"
           >

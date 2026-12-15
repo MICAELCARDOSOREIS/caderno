@@ -27,6 +27,7 @@ const TYPE_ROLE_MAP: Record<LibraryItem["type"], SemanticRole> = {
 interface LibraryItemDetailModalProps {
   item: LibraryItem | null;
   readerUrl?: string;
+  onRead?: () => void;
   onClose: () => void;
   onUpdate?: (itemId: string, patch: Partial<Omit<LibraryItem, "id">>) => void;
 }
@@ -34,6 +35,7 @@ interface LibraryItemDetailModalProps {
 export function LibraryItemDetailModal({
   item,
   readerUrl,
+  onRead,
   onClose,
   onUpdate,
 }: LibraryItemDetailModalProps) {
@@ -194,7 +196,7 @@ export function LibraryItemDetailModal({
               </div>
             ) : null}
 
-            {readerUrl && (
+            {onRead ? <Button onClick={onRead}>Ler no quadro</Button> : readerUrl && (
               <a href={readerUrl} target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-black">
                 Ler em nova aba <ExternalLink size={15} aria-hidden="true" />

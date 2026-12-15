@@ -1,7 +1,9 @@
 "use client";
+import { isBoardDocument } from "./BoardDocument";
 import { LibraryBoard } from "./LibraryBoard";
+import { LibraryReader } from "./LibraryReader";
 import { Knowledge } from "./Knowledge";
-import { CreateStudio, Studio } from "@/shared/ui/studio/Studio";
+import { CreateStudio } from "@/shared/ui/studio/Studio";
 import { newDiagram, studioText } from "@/shared/lib/studio";
 import { Vault } from "./Vault";
 
@@ -64,6 +66,7 @@ export function BibliotecaView() {
   const [tag, setTag] = useState("");
   const [order, setOrder] = useState("Adicionados");
   const [boardId, setBoardId] = useState("");
+  const [readingId, setReadingId] = useState<string | null>("");
   const [grid, setGrid] = useState(false);
   const [checked, check] = useState<string[]>([]);
   const [optionsId, setOptionsId] = useState("");
@@ -71,14 +74,14 @@ export function BibliotecaView() {
   const [selecting, setSelecting] = useState(false);
   const [study, setStudy] = useState(false);
   const [undo, setUndo] = useState("");
-  const [editing,setEditing]=useState("");
   const all = state.library;
-  const studio=all.find(i=>i.id===editing && i.studio && !i.trashed);
   const readerUrl = useReaderLinks();
   const options = all.find(item => item.id === optionsId);
   const active = all.filter((i) => !i.archived && !i.trashed);
   const roots = new Map(active.filter(item => !item.boardId).map(item => [item.id, item]));
   const board = roots.get(boardId);
+  const readingItem = board && active.find(item => item.id === readingId &&
+    (item.id === board.id || item.boardId === board.id) && !isBoardDocument(item) && !item.sticky && !item.studio && readerLabel(item));
   const children = new Map<string, LibraryItem[]>();
   for (const item of active) {
     if (!item.boardId || !roots.has(item.boardId)) continue;
@@ -133,19 +136,24 @@ export function BibliotecaView() {
     setSelected(id);
     updateLibraryItem(id, { accessed: Date.now() });
   }
-  function navigate(id: string) {
-    const url = id ? "/biblioteca?quadro=" + encodeURIComponent(id) : "/biblioteca";
-    window.history.pushState(null, "", url);
+  function navigate(id: string, reading = "", replace = false) {
+    const params = new URLSearchParams();
+    if (id) params.set("quadro", id);
+    if (reading) params.set("ler", reading);
+    const url = id ? "/biblioteca?" + params : "/biblioteca";
+    if (replace) window.history.replaceState(null, "", url);
+    else window.history.pushState(reading && boardId === id ? { fromLibraryBoard: true } : null, "", url);
     setBoardId(id);
-    if (id) updateLibraryItem(id, { accessed: Date.now() });
+    setReadingId(reading);
+    if (reading || (id && !replace)) updateLibraryItem(reading || id, { accessed: Date.now() });
     document.querySelector("main")?.scrollIntoView?.();
   }
   useEffect(() => {
     function syncLocation() {
       const params = new URLSearchParams(location.search);
       setBoardId(params.get("quadro") || "");
+      setReadingId(params.get("ler") || "");
       setSelected(params.get("item") || "");
-      setEditing("");
       setOptionsId("");
       setAddModalOpen(false);
     }
@@ -184,15 +192,22 @@ export function BibliotecaView() {
         </Button>
       }
     >
-      {studio && <Studio item={studio} onClose={()=>setEditing("")}/>}
       {board ? (
+        readingItem ? <LibraryReader id={readingItem.id} onBack={() => {
+          if (window.history.state?.fromLibraryBoard) window.history.back();
+          else navigate(board.id, "", true);
+        }} /> :
         <LibraryBoard
           key={board.id}
           documentItem={board}
           items={[board, ...(children.get(board.id) ?? [])]}
-          readerUrl={readerUrl}
+          read={id => navigate(board.id, id)}
           open={open}
-          edit={setEditing}
+          pageId={readingId === null ? "" : readingId || board.id}
+          closePage={() => {
+            if (readingId) navigate(board.id, "", true);
+            setReadingId(null);
+          }}
           options={setOptionsId}
           add={() => setAddModalOpen(true)}
           catalog={() => navigate("")}
@@ -208,6 +223,10 @@ export function BibliotecaView() {
         </header>
         <CreateStudio
           attach={() => setAddModalOpen(true)}
+          onCreatePage={(title, studio) => {
+            const id = addLibraryItem({ title, studio, content: studioText(studio), type: "Documento", subtitle: "Página em blocos" });
+            navigate(id);
+          }}
           onCreateMap={() => {
             const data = newDiagram();
             const id = addLibraryItem({
@@ -225,15 +244,22 @@ export function BibliotecaView() {
           <section>
             <h2 className="mb-3 font-semibold">Continuar lendo</h2>
             <div className="grid gap-3 sm:grid-cols-3">
-              {reading.slice(0, 3).map((i) => (
+              {reading.slice(0, 3).map((i) => {
+                const root = roots.get(i.boardId || i.id);
+                const inline = root && !i.sticky && readerLabel(i);
+                return (
                 <a
                   key={i.id}
                   className="min-w-0 cursor-pointer rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-4 text-left hover:border-[var(--text-dark-muted)]"
-                  href={readerUrl(i) || `/biblioteca?item=${encodeURIComponent(i.id)}`}
-                  target={readerLabel(i) ? "_blank" : undefined}
+                  href={inline ? "/biblioteca?" + new URLSearchParams({ quadro: root.id, ler: i.id }) :
+                    readerUrl(i) || `/biblioteca?item=${encodeURIComponent(i.id)}`}
+                  target={!inline && readerLabel(i) ? "_blank" : undefined}
                   rel="noopener noreferrer"
                   onClick={(event) => {
-                    if (!readerLabel(i)) {
+                    if (inline && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                      event.preventDefault();
+                      navigate(root.id, i.id);
+                    } else if (!readerLabel(i)) {
                       event.preventDefault();
                       open(i.id);
                     }
@@ -253,7 +279,8 @@ export function BibliotecaView() {
                     value={percent(i)}
                   />
                 </a>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
@@ -463,6 +490,7 @@ export function BibliotecaView() {
                     <tbody>
                       {filteredItems.map((item) => {
                         const parent = item.boardId && roots.get(item.boardId);
+                        const childPage = parent && item.studio?.kind === "page" ? item.id : "";
                         const target = parent || (!item.boardId && item.type !== "Link" && !item.archived && !item.trashed && item);
                         const count = children.get(item.id)?.length ?? 0;
                         return (
@@ -487,7 +515,23 @@ export function BibliotecaView() {
                               />
                             )}
                             <Badge role={TYPE_ROLE_MAP[item.type]}>
-                              {item.sticky ? "Nota" : item.studio?.kind === "map" ? "Mapa mental" : item.studio ? "Página" : item.type}
+                              {item.sticky
+                                ? "Nota"
+                                : item.studio?.kind === "map"
+                                  ? "Mapa mental"
+                                  : item.studio?.kind === "mermaid"
+                                    ? "Diagrama"
+                                    : item.studio?.kind === "sketch"
+                                      ? "Desenho"
+                                      : item.studio?.kind === "table"
+                                        ? "Tabela"
+                                        : item.studio?.kind === "kanban"
+                                          ? "Kanban"
+                                          : item.studio?.kind === "timeline"
+                                            ? "Roadmap"
+                                            : item.studio
+                                              ? "Página"
+                                              : item.type}
                             </Badge>
                           </td>
                           <td className="py-4 px-4 align-middle [overflow-wrap:anywhere]">
@@ -502,18 +546,18 @@ export function BibliotecaView() {
                             )}
                             {target && !trash ? (
                               <a
-                                href={"/biblioteca?quadro=" + encodeURIComponent(target.id)}
+                                href={"/biblioteca?" + new URLSearchParams({ quadro: target.id, ...(childPage ? { ler: childPage } : {}) })}
                                 title={"Abrir quadro de " + target.title}
                                 className={styles.documentTitle}
                                 onClick={event => {
                                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                                   event.preventDefault();
-                                  navigate(target.id);
+                                  navigate(target.id, childPage);
                                 }}
                               >
                                 {item.title}
                               </a>
-                            ) : item.studio && !trash ? <button className="text-left font-medium underline" onClick={()=>setEditing(item.id)}>{item.title}</button> : readerLabel(item) && !trash ? (
+                            ) : item.studio ? item.title : readerLabel(item) && !trash ? (
                               <a
                                 href={readerUrl(item)}
                                 target="_blank"
@@ -582,12 +626,12 @@ export function BibliotecaView() {
                                     <Star size={16} fill={item.favorite ? "currentColor" : "none"} />
                                   </button>
                                   {target && (
-                                    <button className={styles.boardLink} onClick={() => navigate(target.id)}
+                                    <button className={styles.boardLink} onClick={() => navigate(target.id, childPage)}
                                       aria-label={"Abrir quadro de " + target.title} title="Abrir quadro">
                                       <PanelsTopLeft size={16} /> Quadro
                                     </button>
                                   )}
-                                  {item.studio ? <Button size="sm" onClick={()=>setEditing(item.id)}>{item.studio.kind==="map"?"Editar mapa":"Editar página"}</Button> : readerLabel(item) ? (
+                                  {item.studio ? null : readerLabel(item) ? !target && (
                                     <a
                                       href={readerUrl(item)}
                                       target="_blank"
@@ -653,14 +697,6 @@ export function BibliotecaView() {
             }}>
               Detalhes e anotações
             </button>
-            {options.studio && (
-              <button onClick={() => {
-                setOptionsId("");
-                setEditing(options.id);
-              }}>
-                {options.studio.kind === "map" ? "Abrir no Estúdio / Exportar" : "Abrir editor de página"}
-              </button>
-            )}
             <button onClick={() => {
               updateLibraryItem(options.id, { pinned: !options.pinned });
               setOptionsId("");
@@ -708,6 +744,11 @@ export function BibliotecaView() {
       <LibraryItemDetailModal
         item={selectedItem}
         readerUrl={selectedItem ? readerUrl(selectedItem) : undefined}
+        onRead={selectedItem && !selectedItem.studio && !selectedItem.sticky &&
+          roots.has(selectedItem.boardId || selectedItem.id) && readerLabel(selectedItem) ? () => {
+            setSelected("");
+            navigate(selectedItem.boardId || selectedItem.id, selectedItem.id);
+          } : undefined}
         onClose={() => setSelected("")}
         onUpdate={updateLibraryItem}
       />

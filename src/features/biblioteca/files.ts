@@ -82,3 +82,11 @@ export async function docxText(bytes: ArrayBuffer) {
   if (!content.trim()) throw Error("DOCX sem texto legível.");
   return content;
 }
+
+export async function loadDocumentText(item: LibraryItem, signal: AbortSignal) {
+  if (!item.fileId || (item.content !== undefined && !item.truncated)) return item.content ?? "";
+  const response = await fetch(fileUrl(item.fileId), { signal });
+  if (!response.ok) throw Error();
+  if (/\.docx$/i.test(item.fileName || "")) return docxText(await response.arrayBuffer());
+  return response.text();
+}

@@ -110,10 +110,13 @@ export interface ReviewCard {
 
 export interface LibraryItem {
   boardId?: string;
+  layout?: import("../lib/studio").BoardLayout;
   position?: { x: number; y: number };
+  sheetWidth?: number;
   sticky?: boolean;
+  mark?: import("../lib/studio").BoardMark;
   reviews?: ReviewCard[];
-  studio?: import("../lib/studio").Diagram | import("../lib/studio").Sheet;
+  studio?: import("../lib/studio").StudioData;
   related?: string[];
   versions?: { savedAt: number; title: string; content: string }[];
   bookmarks?: number[];

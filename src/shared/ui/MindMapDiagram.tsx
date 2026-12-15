@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
-import { newDiagram } from "../lib/studio";
+import { useRouter } from "next/navigation";
+import { useCaderno } from "../lib/caderno-store";
+import { newDiagram, studioText } from "../lib/studio";
 import { drawMap } from "./drawMap";
 
-const Studio = dynamic(()=>import("./studio/Studio").then(m=>m.Studio),{ssr:false});
 
 export interface MindMapBranch {
   title: string;
@@ -100,7 +100,13 @@ interface MindMapDiagramProps {
 }
 
 export function MindMapDiagram({ title, branches, ariaLabel = "Mapa mental" }: MindMapDiagramProps) {
-  const [editor,openEditor]=useState<ReturnType<typeof newDiagram>>();
+  const router = useRouter();
+  const { addLibraryItem } = useCaderno();
+  function copyToBoard() {
+    const studio = newDiagram(branches);
+    const id = addLibraryItem({ title, studio, type: "Documento", subtitle: "Mapa mental", content: studioText(studio) });
+    router.push("/biblioteca?" + new URLSearchParams({ quadro: id }));
+  }
   const canvas = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(false);
   const [ready, setReady] = useState(false);
@@ -132,8 +138,7 @@ export function MindMapDiagram({ title, branches, ariaLabel = "Mapa mental" }: M
   return <section aria-label={ariaLabel} className="min-w-0 max-w-full space-y-3 py-2">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="break-words font-semibold">{title}</h3>
-      <button type="button" className="min-h-10 text-xs underline" onClick={()=>openEditor(newDiagram(branches))}>Editar cópia na Biblioteca</button>
-      {editor && <Studio initial={{title,data:editor}} onClose={()=>openEditor(undefined)}/>}
+      <button type="button" className="min-h-10 text-xs underline" onClick={copyToBoard}>Abrir cópia no Quadro</button>
       {ready && <div className="flex flex-wrap items-center gap-4 text-xs">
         <button type="button" className="min-h-10 underline" onClick={() => setZoom(!zoom)}>{zoom ? "Ajustar à tela" : "Ampliar mapa"}</button>
         <button type="button" className="min-h-10 underline" onClick={download}>Baixar PNG</button>

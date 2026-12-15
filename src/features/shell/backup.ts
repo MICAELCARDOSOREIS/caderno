@@ -1,5 +1,5 @@
 import { diarySchema, journalsSchema, artSchema } from "@/shared/types/diary";
-import { diagramSchema, pageSchema, graphLink } from "@/shared/lib/studio";
+import { boardLayoutSchema, boardMarkSchema, studioSchema, graphLink } from "@/shared/lib/studio";
 import { z } from "zod";
 import { actionSchema } from "@/shared/lib/assistant-actions";
 import { readingStates } from "@/shared/types/domain";
@@ -42,8 +42,11 @@ export const backupSchema = z.object({
   library: z.array(z.object({
     boardId: id.optional(),
     position: z.object({ x: number, y: number }).optional(),
+    sheetWidth: number.min(280).max(1600).optional(),
+    layout: boardLayoutSchema.optional(),
+    mark: boardMarkSchema.optional(),
     sticky: flag.optional(),
-    studio:z.union([diagramSchema,pageSchema]).optional(),
+    studio: studioSchema.optional(),
     id, title: text, type: z.enum(["Livro", "Link", "Documento"]), subtitle: text, addedLabel: text, spaceId,
     url: link.optional(), cover: text.regex(/^https:\/\//i).optional(), fileId: text.regex(/^[a-f0-9]{64}$/).optional(),
     fileName: text.optional(), content: text.optional(), author: text.optional(), collection: text.optional(),

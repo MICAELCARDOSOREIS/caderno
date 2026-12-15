@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 
 interface ModalProps {
   wide?: boolean;
-  drawer?: boolean;
+  drawer?: boolean | "left" | "right";
   open: boolean;
   onClose: () => void;
   title: string;
@@ -48,6 +48,15 @@ export function Modal({
 
   if (!open) return null;
 
+  const isDrawer = Boolean(drawer);
+  const sizeClass = wide
+    ? "max-w-6xl"
+    : drawer === "left"
+      ? "mr-auto h-full max-w-sm"
+      : isDrawer
+        ? "ml-auto h-full max-w-2xl"
+        : "max-w-md";
+
   return (
     <dialog ref={ref}
       onKeyDown={event => {
@@ -69,10 +78,10 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        className={`${wide ? "max-w-6xl" : drawer ? "ml-auto h-full max-w-2xl" : "max-w-md"} max-h-[calc(100dvh-2rem)] w-full overflow-y-auto overscroll-contain rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-4 sm:p-6 text-[var(--text-dark-primary)] shadow-2xl`}
+        className={`${sizeClass} max-h-[calc(100dvh-2rem)] w-full ${isDrawer ? "flex flex-col overflow-hidden" : "overflow-y-auto overscroll-contain"} rounded-2xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] p-4 sm:p-6 text-[var(--text-dark-primary)] shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex shrink-0 items-start justify-between gap-4">
           <div>
             <h2 id={titleId} className="text-xl font-semibold">
               {title}
@@ -92,7 +101,7 @@ export function Modal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="mt-5">{children}</div>
+        <div className={isDrawer ? "mt-5 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1" : "mt-5"}>{children}</div>
       </div>
     </dialog>
   );

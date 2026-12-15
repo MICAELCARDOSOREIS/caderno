@@ -1,7 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Studio } from "@/shared/ui/studio/Studio";
 import Link from "next/link";
 import {
   Bold,
@@ -44,7 +44,7 @@ import {
   parseContentToSlides,
 } from "@/shared/lib/artifact-export";
 import { downloadDocumentPdf } from "@/shared/lib/pdf-generator";
-import { docxText, fileUrl, pdfDocument } from "./files";
+import { loadDocumentText, fileUrl, pdfDocument } from "./files";
 import { ReaderAiPanel } from "./ReaderAiPanel";
 import { ReaderNotesPanel } from "./ReaderNotesPanel";
 import { Organize } from "./Organize";
@@ -53,13 +53,28 @@ import { PageStickyNotes } from "./PageStickyNotes";
 import { readerLabel } from "./readerLinks";
 import { WordEditor, type WordEditorHandle } from "./WordEditor";
 import styles from "./library.module.css";
+import boardStyles from "./board.module.css";
 
 type Pdf = Awaited<ReturnType<typeof pdfDocument>>;
 type ViewMode = "word" | "edit" | "split" | "preview";
 
-export function LibraryReader({ id }: { id: string }) {
+export type BoardEditorSlots = {
+  side: HTMLDivElement | null;
+  footer: HTMLDivElement | null;
+  active: boolean;
+  reveal: (element: HTMLElement) => void;
+  focusSheet: (enabled: boolean) => void;
+};
+
+export function LibraryReader({ id, onBack, directLink }: { id: string; onBack?: () => void; directLink?: boolean }) {
   const { state } = useCaderno();
   const item = state.library.find((i) => i.id === id && readerLabel(i));
+  const pageBoard = item && (item.studio ||
+    (directLink && item.type === "Documento" && !item.studio && !item.sticky && readerLabel(item) !== "Ler PDF")) ? item.boardId || item.id : "";
+  useEffect(() => {
+    if (pageBoard) location.replace("/biblioteca?" + new URLSearchParams({ quadro: pageBoard, ler: id }));
+  }, [pageBoard, id]);
+  if (pageBoard) return null;
   if (!item)
     return (
       <main className="grid min-h-dvh place-content-center gap-4 text-center text-white">
@@ -69,33 +84,29 @@ export function LibraryReader({ id }: { id: string }) {
         </Link>
       </main>
     );
-  if(item.studio) return <Studio key={item.id} item={item} onClose={()=>location.assign("/biblioteca")}/>;
-  return <Reader key={JSON.stringify([item.id, item.fileId])} item={item} />;
+  return <Reader key={JSON.stringify([item.id, item.fileId])} item={item} onBack={onBack} />;
 }
 
 async function load(item: LibraryItem, signal: AbortSignal) {
-  if (!item.fileId) return item.content || "";
-  if (readerLabel(item) !== "Ler PDF" && item.content !== undefined && !item.truncated) return item.content;
+  if (!item.fileId || readerLabel(item) !== "Ler PDF") return loadDocumentText(item, signal);
   const response = await fetch(fileUrl(item.fileId), { signal });
   if (!response.ok) throw Error();
-  if (readerLabel(item) === "Ler PDF")
-    return pdfDocument(await response.arrayBuffer());
-  if (/\.docx$/i.test(item.fileName || ""))
-    return docxText(await response.arrayBuffer());
-  return response.text();
+  return pdfDocument(await response.arrayBuffer());
 }
 
-function Reader({ item }: { item: LibraryItem }) {
+export function Reader({ item, onBack, board }: { item: LibraryItem; onBack?: () => void; board?: BoardEditorSlots }) {
+  const embedded = Boolean(onBack);
   const { updateLibraryItem, syncStatus } = useCaderno();
-  const [source, setSource] = useState<Pdf | string>();
+  const immediate = board && (!item.fileId || (item.content !== undefined && !item.truncated)) ? item.content ?? "" : undefined;
+  const [source, setSource] = useState<Pdf | string | undefined>(immediate);
   const [error, setError] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [page, setPage] = useState(Math.max(1, item.page || 1));
 
   // Estado do editor
   const [title, setTitle] = useState(item.title);
-  const [draft, setDraft] = useState("");
-  const [history, setHistory] = useState<string[]>([]);
+  const [draft, setDraft] = useState(immediate ?? "");
+  const [history, setHistory] = useState<string[]>([immediate ?? ""]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [mode, setMode] = useState<ViewMode>("word");
   const [dirty, setDirty] = useState(false);
@@ -108,6 +119,7 @@ function Reader({ item }: { item: LibraryItem }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [paperLight, setPaperLight] = useState(true);
   const [zenMode, setZenMode] = useState(false);
+  const [wordSelection, setWordSelection] = useState("");
   const [selection, setSelection] = useState({ start: 0, end: 0 });
 
   const viewport = useRef<HTMLDivElement>(null);
@@ -117,6 +129,9 @@ function Reader({ item }: { item: LibraryItem }) {
   // A chave do leitor muda quando o arquivo é substituído. Alterações de notas
   // e salvamentos não devem baixar o arquivo de novo nem reposicionar a leitura.
   const [initialItem] = useState(item);
+  const [loadedInline] = useState(immediate !== undefined);
+  const inBoard = !!board;
+  const active = !board || board.active;
   const pdf = typeof source === "object" ? source : null;
   const editable = typeof source === "string";
 
@@ -139,11 +154,17 @@ function Reader({ item }: { item: LibraryItem }) {
   }, [editable, draft]);
 
   const jumpToOffset = (offset: number) => {
+    if (board && (mode === "word" || mode === "preview")) {
+      const heading = pageContainerRef.current?.querySelectorAll<HTMLElement>("h1,h2,h3")[outline.findIndex(entry => entry.offset === offset)];
+      if (heading) board.reveal(heading);
+      return;
+    }
     if (mode === "preview") setMode("split");
     window.requestAnimationFrame(() => {
       const el = editorRef.current;
       if (!el) return;
-      el.focus();
+      board?.reveal(el);
+      el.focus({ preventScroll: true });
       el.setSelectionRange(offset, offset);
       const before = draft.slice(0, offset).split(/\r?\n/).length;
       el.scrollTop = Math.max(0, (before - 3) * 22);
@@ -151,10 +172,12 @@ function Reader({ item }: { item: LibraryItem }) {
   };
 
   useEffect(() => {
+    if (inBoard) return;
     document.title = (title || item.title) + " · Caderno";
-  }, [title, item.title]);
+  }, [title, item.title, inBoard]);
 
   useEffect(() => {
+    if (loadedInline) return;
     const controller = new AbortController();
     const loading = load(initialItem, controller.signal);
     loading
@@ -178,17 +201,26 @@ function Reader({ item }: { item: LibraryItem }) {
         .then((result) => (typeof result === "string" ? undefined : result.destroy()))
         .catch(() => {});
     };
-  }, [initialItem]);
+  }, [initialItem, loadedInline]);
 
   useEffect(() => {
     if (source === undefined) return;
     if (viewport.current) viewport.current.scrollTop = 0;
     const name = location.hash.slice(1);
-    if (!pdf || !name.startsWith("leitura-") || !("BroadcastChannel" in window)) return;
+    if (!pdf) return;
+    if (embedded) {
+      updateLibraryItem(item.id, {
+        page,
+        reading: page === pdf.numPages ? "Concluído" : "Lendo",
+        accessed: Date.now(),
+      });
+      return;
+    }
+    if (!name.startsWith("leitura-") || !("BroadcastChannel" in window)) return;
     const connection = new BroadcastChannel(name);
     connection.postMessage({ id: item.id, page });
     connection.close();
-  }, [source, page, pdf, item.id]);
+  }, [source, page, pdf, item.id, embedded, updateLibraryItem]);
 
   useEffect(() => {
     if (!pdf) return;
@@ -225,6 +257,21 @@ function Reader({ item }: { item: LibraryItem }) {
     [editable, item.id, item.title, updateLibraryItem],
   );
 
+  // Trocar de folha, filtrar ou sair do quadro não pode descartar a última edição.
+  const pending = useRef<{ title: string; content: string } | null>(null);
+  useEffect(() => {
+    pending.current = inBoard && dirty ? { title: title.trim() || item.title, content: draft } : null;
+  }, [inBoard, dirty, title, draft, item.title]);
+  useEffect(() => () => {
+    if (pending.current) updateLibraryItem(item.id, { ...pending.current, truncated: false });
+  }, [item.id, updateLibraryItem]);
+  useEffect(() => {
+    if (!inBoard || !dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [inBoard, dirty]);
+
   // Salvamento automático com debounce
   useEffect(() => {
     if (!editable || !dirty) return;
@@ -235,9 +282,16 @@ function Reader({ item }: { item: LibraryItem }) {
     return () => window.clearTimeout(timer);
   }, [editable, dirty, title, draft, commitSave]);
 
+  useEffect(() => {
+    if ((!embedded && !inBoard) || !dirty) return;
+    const saveOnBack = () => commitSave(title, draft);
+    window.addEventListener("popstate", saveOnBack);
+    return () => window.removeEventListener("popstate", saveOnBack);
+  }, [embedded, inBoard, dirty, commitSave, title, draft]);
+
   // Atalho Ctrl+S / Cmd+S
   useEffect(() => {
-    if (!editable) return;
+    if (!editable || !active) return;
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -246,10 +300,11 @@ function Reader({ item }: { item: LibraryItem }) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editable, title, draft, commitSave]);
+  }, [editable, active, title, draft, commitSave]);
 
   function pushContent(next: string) {
     if (next === draft) return;
+    setWordSelection("");
     const truncated = history.slice(0, historyIndex + 1);
     const updated = [...truncated, next].slice(-50);
     setHistory(updated);
@@ -300,7 +355,9 @@ function Reader({ item }: { item: LibraryItem }) {
       }
       if (prefix === "==") {
         const selected = window.getSelection()?.toString().trim() || placeholder;
-        return wordRef.current.insertHtml(`<mark>${selected}</mark>`);
+        const mark = document.createElement("mark");
+        mark.textContent = selected;
+        return wordRef.current.insertHtml(mark.outerHTML);
       }
       if (prefix === "[") {
         return wordRef.current.insertHtml(`<a href="https://">${placeholder}</a>`);
@@ -394,20 +451,29 @@ function Reader({ item }: { item: LibraryItem }) {
     URL.revokeObjectURL(url);
   }
 
-  const selectedText = draft.slice(selection.start, selection.end);
+  const selectedText = mode === "word" ? wordSelection : mode === "preview" ? "" : draft.slice(selection.start, selection.end);
   const wordCount = draft.trim() ? draft.trim().split(/\s+/).length : 0;
   const charCount = draft.length;
   const pdfContext = pdf ? `PDF "${item.title}" (página ${page} de ${pdf.numPages})` : draft;
 
-  return (
-    <main className="flex h-dvh flex-col bg-[var(--surface-dark-bg)] text-[var(--text-dark-primary)]">
+  const Container = embedded ? "section" : "main";
+  const toolbar = (
+    <>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--surface-dark-border)] px-4 py-2.5 sm:px-6">
-        <Link
+        {board ? null : onBack ? (
+          <button type="button" className="inline-flex min-h-9 cursor-pointer items-center text-sm hover:underline"
+            onClick={() => {
+              if (dirty) commitSave(title, draft);
+              onBack();
+            }}>
+            <ChevronLeft size={16} /> Voltar ao quadro
+          </button>
+        ) : <Link
           href="/biblioteca"
           className="inline-flex min-h-9 items-center text-sm hover:underline"
         >
           <ChevronLeft size={16} /> Biblioteca
-        </Link>
+        </Link>}
 
         {editable ? (
           <input
@@ -559,7 +625,7 @@ function Reader({ item }: { item: LibraryItem }) {
             Assistente IA
           </button>
 
-          {item.fileId ? (
+          {item.fileId && (
             <a
               href={fileUrl(item.fileId)}
               download={item.fileName}
@@ -569,8 +635,8 @@ function Reader({ item }: { item: LibraryItem }) {
               <Download size={14} />
               <span className="hidden sm:inline">Baixar original</span>
             </a>
-          ) : (
-            editable && (
+          )}
+          {editable && (
               <div className="relative">
                 <button
                   type="button"
@@ -639,7 +705,6 @@ function Reader({ item }: { item: LibraryItem }) {
                   </div>
                 )}
               </div>
-            )
           )}
           {editable && (
             <button
@@ -647,7 +712,7 @@ function Reader({ item }: { item: LibraryItem }) {
               aria-pressed={zenMode}
               aria-label={zenMode ? "Sair do modo foco" : "Modo foco"}
               title={zenMode ? "Mostrar barra de formatação" : "Ocultar barra de formatação"}
-              onClick={() => setZenMode((v) => !v)}
+              onClick={() => { board?.focusSheet(!zenMode); setZenMode(v => !v); }}
               className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--surface-dark-border)] px-2.5 text-xs hover:bg-[var(--surface-dark-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               {zenMode ? <Minimize2 size={14} aria-hidden /> : <Maximize2 size={14} aria-hidden />}
@@ -693,17 +758,17 @@ function Reader({ item }: { item: LibraryItem }) {
               </>
             )}
             <button
-              aria-label="Diminuir zoom"
+              aria-label={board ? "Diminuir texto" : "Diminuir zoom"}
               disabled={zoom <= 50}
               onClick={() => setZoom(zoom - 25)}
             >
               <Minus size={16} />
             </button>
-            <button aria-label="Restaurar zoom" onClick={() => setZoom(100)}>
+            <button aria-label={board ? "Restaurar tamanho do texto" : "Restaurar zoom"} onClick={() => setZoom(100)}>
               {zoom}%
             </button>
             <button
-              aria-label="Aumentar zoom"
+              aria-label={board ? "Aumentar texto" : "Aumentar zoom"}
               disabled={zoom >= 250}
               onClick={() => setZoom(zoom + 25)}
             >
@@ -717,6 +782,7 @@ function Reader({ item }: { item: LibraryItem }) {
         <div
           role="toolbar"
           aria-label="Ferramentas de formatação"
+          onMouseDown={e => { if (mode === "word") e.preventDefault(); }}
           onKeyDown={(e) => {
             if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
             const buttons = Array.from(
@@ -814,7 +880,7 @@ function Reader({ item }: { item: LibraryItem }) {
           />
           <ToolbarButton
             label="Colar post-it na folha"
-            onClick={() => setNotesOpen(true)}
+            onClick={() => { setAiOpen(false); setNotesOpen(true); }}
             icon={<StickyNote size={15} />}
           />
           {(item.stickyNotes?.length ?? 0) > 0 && (
@@ -836,8 +902,10 @@ function Reader({ item }: { item: LibraryItem }) {
           </button>
         </div>
       )}
-
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+    </>
+  );
+  const outlinePanel = (
+    <>
         {editable && outlineOpen && (
           <aside
             aria-label="Sumário do documento"
@@ -867,9 +935,16 @@ function Reader({ item }: { item: LibraryItem }) {
             )}
           </aside>
         )}
+    </>
+  );
+  const paper = (
+    <>
         <div
           ref={viewport}
-          className="min-h-0 flex-1 overflow-auto p-2 sm:p-6"
+          className={board ? "min-w-0" : "min-h-0 flex-1 overflow-auto p-2 sm:p-6"}
+          onBlur={e => {
+            if (board && dirty && !e.currentTarget.contains(e.relatedTarget)) commitSave(title, draft);
+          }}
           tabIndex={0}
         >
           {error ? (
@@ -914,6 +989,7 @@ function Reader({ item }: { item: LibraryItem }) {
                   paperLight={paperLight}
                   zoom={zoom}
                   editorRef={wordRef}
+                  onSelection={setWordSelection}
                 />
               )}
               {(mode === "edit" || mode === "split") && (
@@ -944,7 +1020,7 @@ function Reader({ item }: { item: LibraryItem }) {
                   className={`${styles.paper} rounded-2xl border transition-colors ${
                     paperLight
                       ? "border-[#E4E4E2] bg-white text-[#111111]"
-                      : "border-[var(--surface-dark-border)]"
+                      : "border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] text-[var(--text-dark-primary)]"
                   }`}
                   style={{ fontSize: zoom * 0.18 + "px" }}
                 >
@@ -975,16 +1051,15 @@ function Reader({ item }: { item: LibraryItem }) {
             <p role="status">Abrindo material…</p>
           )}
         </div>
-
+    </>
+  );
+  const sidePanels = (
+    <>
         {notesOpen && (
           <ReaderNotesPanel
             stickyNotes={item.stickyNotes ?? []}
             generalNotes={item.notes ?? ""}
-            selectedText={
-              mode === "word"
-                ? (typeof window !== "undefined" ? window.getSelection()?.toString() ?? "" : "")
-                : selectedText
-            }
+            selectedText={selectedText}
             onChangeStickyNotes={(stickyNotes) =>
               updateLibraryItem(item.id, { stickyNotes })
             }
@@ -997,11 +1072,16 @@ function Reader({ item }: { item: LibraryItem }) {
 
         {aiOpen && (
           <ReaderAiPanel
+            writeDirectly={inBoard}
             title={title || item.title}
             content={pdf ? pdfContext : draft}
             selectedText={editable ? selectedText : ""}
             editable={editable}
             onReplaceSelection={(text) => {
+              if (mode === "word") {
+                wordRef.current?.replaceSelection(text);
+                return;
+              }
               const next =
                 draft.slice(0, selection.start) +
                 text +
@@ -1021,8 +1101,10 @@ function Reader({ item }: { item: LibraryItem }) {
             onClose={() => setAiOpen(false)}
           />
         )}
-      </div>
-
+    </>
+  );
+  const footer = (
+    <>
       {editable && (
         <>
           <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-dark-border)] px-4 py-1.5 text-xs text-[var(--text-dark-secondary)] sm:px-6">
@@ -1043,7 +1125,30 @@ function Reader({ item }: { item: LibraryItem }) {
           />
         </>
       )}
-    </main>
+    </>
+  );
+
+  if (board) {
+    return (
+      <>
+        {active && <div className={boardStyles.editorToolbar}>{toolbar}</div>}
+        {paper}
+        {active && board.side && createPortal(<>{outlinePanel}{sidePanels}</>, board.side)}
+        {active && board.footer && createPortal(footer, board.footer)}
+      </>
+    );
+  }
+
+  return (
+    <Container className={`flex h-dvh flex-col bg-[var(--surface-dark-bg)] text-[var(--text-dark-primary)] ${embedded ? "min-w-0 md:h-[max(36rem,calc(100dvh-8rem))]" : ""}`}>
+      {toolbar}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {outlinePanel}
+        {paper}
+        {sidePanels}
+      </div>
+      {footer}
+    </Container>
   );
 }
 

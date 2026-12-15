@@ -1,4 +1,4 @@
-import { MAP_NODE_MIN_HEIGHT, MAP_NODE_WIDTH, getMapBounds, nextConceptPosition, routeMapEdge } from "../mapGeometry";
+import { MAP_NODE_MIN_HEIGHT, MAP_NODE_WIDTH, getMapBounds, nextConceptPosition, routeMapEdge, toggleMapCards } from "../mapGeometry";
 import { newDiagram } from "@/shared/lib/studio";
 
 describe("mapGeometry", () => {
@@ -52,4 +52,14 @@ describe("mapGeometry", () => {
     expect(bounds.y).toBe(20 + diagram.nodes[0].y);
     expect(bounds.w).toBeGreaterThan(MAP_NODE_WIDTH);
   });
+});
+
+it("separa as explicações de cartões próximos ao alternar para círculos", () => {
+  const map = newDiagram([{ title: "A", items: [] }, { title: "B", items: [] }]);
+  const [first, second] = map.nodes;
+  second.x = first.x;
+  second.y = first.y + 100;
+  const expanded = toggleMapCards({ ...map, cards: true });
+  expect(expanded.nodes[1].y - expanded.nodes[0].y).toBeGreaterThanOrEqual(MAP_NODE_MIN_HEIGHT);
+  expect(second.y).toBe(first.y + 100);
 });

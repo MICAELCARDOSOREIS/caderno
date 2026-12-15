@@ -1,4 +1,3 @@
-import { assistedRequest } from "@/shared/lib/assisted-request";
 import { SaveCards } from "./Reviews";
 import { mapFormat } from "@/shared/lib/map-format";
 import { useState } from "react";
@@ -72,7 +71,7 @@ export function Study({
   close: () => void;
   open?: (id: string) => void;
 }) {
-  const { addTask, createConversation, addChatMessage } = useCaderno();
+  const { state, addTask, createConversation, addChatMessage } = useCaderno();
   const [mode, setMode] = useState<Mode>(search ? "Buscar" : "Perguntar");
   const [query, ask] = useState("");
   const [result, show] = useState("");
@@ -90,12 +89,12 @@ export function Study({
     mark([]);
     save(false);
     try {
-      const response = await assistedRequest({
+      const response = await fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Caderno-Context": "library",
-          "X-Caderno-Model": getSavedChatModel(),
+          "X-Caderno-Model": getSavedChatModel(state.user.email),
         },
         body: JSON.stringify([
           {
@@ -110,7 +109,7 @@ export function Study({
               preview,
           },
         ]),
-      }, "a consulta, a resposta anterior e os trechos selecionados");
+      });
       if (!response.ok) {
         const waitSec = Number(response.headers.get("Retry-After"));
         throw Error(

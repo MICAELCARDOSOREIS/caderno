@@ -1,4 +1,4 @@
-import { diagramSchema, pageSchema } from "@/shared/lib/studio";
+import { boardLayoutSchema, boardMarkSchema, studioSchema } from "@/shared/lib/studio";
 import { z } from "zod";
 import { readingStates, type LibraryItem } from "@/shared/types/domain";
 
@@ -43,10 +43,13 @@ export const catalog = z
     z.object({
       id: z.string().min(1).optional(),
       boardId: z.string().min(1).optional(),
+      layout: boardLayoutSchema.optional(),
+      mark: boardMarkSchema.optional(),
       sticky: z.boolean().optional(),
       position: z.object({ x: z.number(), y: z.number() }).optional(),
+      sheetWidth: z.number().min(280).max(1600).optional(),
       title: z.string().trim().min(1),
-      studio:z.union([diagramSchema,pageSchema]).optional(),
+      studio: studioSchema.optional(),
       subtitle: z.string(),
       type: z.enum(["Livro", "Documento", "Link"]),
       url: z

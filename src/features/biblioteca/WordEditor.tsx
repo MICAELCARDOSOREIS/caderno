@@ -7,6 +7,7 @@ export interface WordEditorHandle {
   exec: (command: string, value?: string) => void;
   insertHtml: (html: string) => void;
   focus: () => void;
+  replaceSelection: (text: string) => void;
 }
 
 interface WordEditorProps {
@@ -14,6 +15,7 @@ interface WordEditorProps {
   onChangeMarkdown: (next: string) => void;
   paperLight: boolean;
   zoom: number;
+  onSelection?: (text: string) => void;
   editorRef?: React.RefObject<WordEditorHandle | null>;
 }
 
@@ -103,8 +105,10 @@ export function WordEditor({
   paperLight,
   zoom,
   editorRef,
+  onSelection,
 }: WordEditorProps) {
   const [table, setTable] = React.useState<HTMLTableElement | null>(null);
+  const selection = useRef<Range | null>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const lastEmittedMarkdown = useRef<string>(markdown);
 
@@ -113,6 +117,7 @@ export function WordEditor({
     if (!el) return;
     if (markdown !== lastEmittedMarkdown.current || el.innerHTML === "") {
       setTable(null);
+      selection.current = null;
       el.innerHTML = markdown.trim()
         ? markdownToCleanHtml(markdown)
         : "<p><br></p>";
@@ -143,6 +148,20 @@ export function WordEditor({
         if (!el) return;
         el.focus();
         document.execCommand("insertHTML", false, html);
+        emitChange();
+      },
+      replaceSelection: text => {
+        const range = selection.current;
+        const current = window.getSelection();
+        const el = surfaceRef.current;
+        if (!current || !el || !range || range.collapsed || !el.contains(range.commonAncestorContainer)) return;
+        el.focus({ preventScroll: true });
+        current.removeAllRanges();
+        current.addRange(range);
+        const html = markdownToCleanHtml(text);
+        document.execCommand("insertHTML", false, html.replace(/^<p>([^<>]*)<\/p>$/, "$1"));
+        selection.current = null;
+        onSelection?.("");
         emitChange();
       },
       focus: () => surfaceRef.current?.focus(),
@@ -179,6 +198,14 @@ export function WordEditor({
       aria-label="Editor visual estilo Word"
       contentEditable
       suppressContentEditableWarning
+      onSelect={() => {
+        const current = window.getSelection();
+        if (!current?.rangeCount) return;
+        const range = current.getRangeAt(0);
+        if (!surfaceRef.current?.contains(range.commonAncestorContainer)) return;
+        selection.current = range.collapsed ? null : range.cloneRange();
+        onSelection?.(range.toString());
+      }}
       onInput={emitChange}
       style={{ fontSize: `${Math.round(zoom * 0.16)}px` }}
       className={`overflow-x-auto min-h-[calc(100dvh-13.5rem)] w-full rounded-2xl border px-8 py-10 leading-relaxed shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-14 sm:py-12 [&_h1]:mb-3 [&_h1]:mt-5 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2.5 [&_h2]:mt-5 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:text-lg [&_h3]:font-semibold [&_p]:mb-3 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:mb-1.5 [&_mark]:rounded [&_mark]:bg-[#FEF08A] [&_mark]:px-1 [&_mark]:text-[#111111] [&_blockquote]:my-4 [&_blockquote]:border-l-4 [&_blockquote]:pl-4 [&_blockquote]:italic [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:px-3 [&_td]:py-2 ${

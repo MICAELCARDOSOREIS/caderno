@@ -4,9 +4,9 @@ import type { LibraryItem } from "@/shared/types/domain";
 
 export function readerLabel(item: LibraryItem) {
   if (item.trashed) return;
-  if (item.studio) return item.studio.kind==="map"?"Editar mapa":"Editar página";
+  if (item.studio) return "Abrir no quadro";
   if (item.fileId && /\.pdf$/i.test(item.fileName || "")) return "Ler PDF";
-  if (item.fileId || item.content?.trim()) return "Ler documento";
+  if (item.fileId || item.content?.trim() || (item.type === "Documento" && item.content !== undefined)) return "Ler documento";
 }
 
 // Só a aba de origem grava o progresso, evitando conflitos de revisão entre abas.
@@ -35,7 +35,9 @@ export function useReaderLinks() {
     return () => connection.close();
   }, [channel, state.library, updateLibraryItem]);
 
-  return (item: LibraryItem) => readerLabel(item)
+  return (item: LibraryItem) => item.studio && !item.trashed
+    ? "/biblioteca?" + new URLSearchParams({ quadro: item.boardId || item.id, ler: item.id })
+    : readerLabel(item)
     ? `/biblioteca/ler/${encodeURIComponent(item.id)}#${channel}`
     : undefined;
 }
