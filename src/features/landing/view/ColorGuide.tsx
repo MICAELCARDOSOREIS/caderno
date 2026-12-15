@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { SISTEMA_DE_CORES } from "../model/landingData";
 import type { ColorRoleDoc } from "../model/landingTypes";
-import styles from "../components/landing.module.css";
+import styles from "./landingStyles";
 
 const ROLE_VARS: Record<ColorRoleDoc["id"], string> = {
   focus: "var(--l-focus)",
@@ -94,23 +94,29 @@ function SpecimenContext({ role }: { role: ColorRoleDoc }) {
 
 export function ColorGuide() {
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const selected = SISTEMA_DE_CORES[selectedIndex];
   const roleLabel = selected.name.split(" — ")[1];
   const selectedColor = ROLE_VARS[selected.id];
 
+  const selectAndFocus = (index: number) => {
+    setSelectedIndex(index);
+    buttonRefs.current[index]?.focus();
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setSelectedIndex((prev) => (prev + 1) % SISTEMA_DE_CORES.length);
+      selectAndFocus((selectedIndex + 1) % SISTEMA_DE_CORES.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setSelectedIndex((prev) => (prev - 1 + SISTEMA_DE_CORES.length) % SISTEMA_DE_CORES.length);
+      selectAndFocus((selectedIndex - 1 + SISTEMA_DE_CORES.length) % SISTEMA_DE_CORES.length);
     } else if (event.key === "Home") {
       event.preventDefault();
-      setSelectedIndex(0);
+      selectAndFocus(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      setSelectedIndex(SISTEMA_DE_CORES.length - 1);
+      selectAndFocus(SISTEMA_DE_CORES.length - 1);
     }
   };
 
@@ -143,6 +149,9 @@ export function ColorGuide() {
                 return (
                   <button
                     key={role.id}
+                    ref={(el) => {
+                      buttonRefs.current[index] = el;
+                    }}
                     type="button"
                     onClick={() => setSelectedIndex(index)}
                     aria-pressed={active}

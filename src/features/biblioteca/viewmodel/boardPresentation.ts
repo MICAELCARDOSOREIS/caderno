@@ -1,8 +1,10 @@
 "use client";
 
+export { calculate, sheetValues, blockText } from "../usecase/workspaceBlocks";
 export {
   alignDrag,
   arrange,
+  computeLinkGeometry,
   containsBox,
   createSketchFromStroke,
   enclosing,
@@ -57,3 +59,4 @@ export {
   percent,
   readerLabel,
 } from "../usecase/libraryCatalog";
+export { alignObjects } from "../usecase/boardTransform";

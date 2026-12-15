@@ -6,7 +6,7 @@ import {
   useFocusTimerViewModel,
   type FocusTimerViewModel,
 } from "../viewmodel/useFocusTimerViewModel";
-import styles from "../components/landing.module.css";
+import styles from "./landingStyles";
 
 const TimerContext = createContext<FocusTimerViewModel | null>(null);
 

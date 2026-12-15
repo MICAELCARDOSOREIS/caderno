@@ -234,5 +234,45 @@ describe("DiaryUseCases & DataSources", () => {
     expect(useCases.buildDiaryMarkdown("Viagens", {
       "2026-12-10": { title: "Dia", text: "Nota" },
     })).toContain("# Viagens");
+
+    const weeklySummary = useCases.buildWeeklyReviewSummary({
+      todayISO: "2026-12-15",
+      tasks: [
+        {
+          id: "t1",
+          title: "Estudar MVVM",
+          subtitle: "",
+          category: "work",
+          date: "2026-12-14",
+          time: "09:00",
+          completed: true,
+        },
+      ],
+      habits: [
+        {
+          id: "h1",
+          title: "Leitura",
+          description: "",
+          frequency: "Diário",
+          completedToday: true,
+        },
+      ],
+      goals: [
+        {
+          id: "g1",
+          title: "Projeto X",
+          description: "",
+          badgeLabel: "Projeto",
+          role: "work",
+          current: 2,
+          target: 5,
+          unitLabel: "etapas",
+        },
+      ],
+      focusSessions: [{ id: "f1", date: "2026-12-15", minutes: 50, label: "Foco" }],
+    });
+    expect(weeklySummary).toContain("Tarefas concluídas na semana: 1/1");
+    expect(weeklySummary).toContain("Minutos de foco acumulados: 50 min");
+    expect(weeklySummary).toContain("Projeto X: 2/5 etapas");
   });
 });

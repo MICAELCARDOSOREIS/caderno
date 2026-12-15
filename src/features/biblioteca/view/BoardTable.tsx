@@ -2,7 +2,7 @@
 
 import { Columns3, Ellipsis, Lock, Plus, StickyNote, Table2, Trash2 } from "lucide-react";
 import type { BoardTableData } from "@/shared/lib/studio";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import type { Point, TableLibraryItem } from "../model/libraryTypes";
 import { tableSize } from "../viewmodel/boardPresentation";
 

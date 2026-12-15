@@ -17,7 +17,7 @@ import { useInteractivePreviewViewModel } from "../viewmodel/useInteractivePrevi
 import { PreviewProvider, useOptionalPreview, usePreview } from "./PreviewState";
 import { FocusTimer, useOptionalFocusTimer } from "./FocusTimer";
 import { Today } from "./Today";
-import styles from "../components/landing.module.css";
+import styles from "./landingStyles";
 
 const PREVIEW_VIEWS: {
   id: PreviewViewId;
@@ -148,44 +148,52 @@ function PreviewContent() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12">
         {/* Sidebar espelhando o aplicativo real */}
-        <aside
-          aria-hidden="true"
-          className="hidden border-r border-[var(--l-dark-line)] bg-[#141414] p-4 lg:col-span-2 lg:flex lg:flex-col lg:justify-between"
-        >
-          <ul className="space-y-1 text-sm">
-            {SIDEBAR_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isSelected = item.id === view;
-              return (
-                <li
-                  key={item.id}
-                  className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors ${
-                    isSelected
-                      ? "bg-[#222220] font-medium text-[#F5F5F3]"
-                      : "text-[#9A9A96]"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 truncate">
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.id === "agenda" && pendingAgendaCount > 0 && (
-                    <span className={`${styles.mono} text-[11px] text-[#A6A6A2]`}>
-                      {pendingAgendaCount}
-                    </span>
-                  )}
-                  {item.id === "foco" && focusRunning && (
-                    <span className="size-1.5 shrink-0 rounded-full bg-[var(--l-focus)]" />
-                  )}
-                  {item.id === "habitos" && (
-                    <span className={`${styles.mono} text-[11px] text-[var(--l-habit)]`}>
-                      {completedHabits}/{habits.length}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+        <aside className="hidden border-r border-[var(--l-dark-line)] bg-[#141414] p-4 lg:col-span-2 lg:flex lg:flex-col lg:justify-between">
+          <nav aria-label="Módulos da prévia">
+            <ul className="space-y-1 text-sm">
+              {SIDEBAR_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const targetView: PreviewViewId =
+                  item.id === "agenda" || item.id === "foco" || item.id === "habitos"
+                    ? "hoje"
+                    : item.id;
+                const isSelected = item.id === view;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      aria-label={`Ir para ${item.label}`}
+                      aria-current={isSelected ? "page" : undefined}
+                      onClick={() => setView(targetView)}
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                        isSelected
+                          ? "bg-[#222220] font-medium text-[#F5F5F3]"
+                          : "text-[#9A9A96] hover:bg-[#1E1E1C] hover:text-[#F5F5F3]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 truncate">
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.id === "agenda" && pendingAgendaCount > 0 && (
+                        <span className={`${styles.mono} text-[11px] text-[#A6A6A2]`}>
+                          {pendingAgendaCount}
+                        </span>
+                      )}
+                      {item.id === "foco" && focusRunning && (
+                        <span className="size-1.5 shrink-0 rounded-full bg-[var(--l-focus)]" />
+                      )}
+                      {item.id === "habitos" && (
+                        <span className={`${styles.mono} text-[11px] text-[var(--l-habit)]`}>
+                          {completedHabits}/{habits.length}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
 
           <div className="border-t border-[var(--l-dark-line)] pt-3 text-xs text-[#8E8E8A]">
             <p className={styles.mono}>Exportação</p>

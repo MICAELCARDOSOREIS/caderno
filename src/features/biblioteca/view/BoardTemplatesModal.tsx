@@ -2,7 +2,7 @@
 
 import { LayoutTemplate } from "lucide-react";
 import { Modal } from "@/shared/ui";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import { BOARD_TEMPLATES } from "../model/boardConstants";
 import type { TemplateId } from "../model/libraryTypes";
 

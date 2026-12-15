@@ -68,6 +68,7 @@ export interface DiarioViewModelActions {
   removeJournal: (journalId: string) => void;
   buildExportMarkdownPayload: () => { filename: string; content: string } | null;
   saveCoverStickers: (stickers?: Sticker[]) => void;
+  insertWeeklyReview: () => void;
   formatCivilDate: (key: string) => string;
   clearError: () => void;
 }
@@ -92,7 +93,7 @@ function getDomainErrorMessage(err: unknown, fallback: string): string {
 export function useDiarioViewModel(
   useCases: IDiaryUseCases = defaultDiaryUseCases,
 ): [DiarioViewModelState, DiarioViewModelActions] {
-  const { state, updateJournals, deleteJournal, writeCoverStickers } = useCaderno();
+  const { state, updateJournals, deleteJournal, writeDiary, writeCoverStickers } = useCaderno();
 
   const [active, setActive] = useState("principal");
   const [deepLink, setDeepLink] = useState<DiaryDeepLink | null>(null);
@@ -328,6 +329,60 @@ export function useDiarioViewModel(
     [useCases],
   );
 
+  const insertWeeklyReview = useCallback(() => {
+    const reviewText = useCases.buildWeeklyReviewSummary({
+      todayISO: today,
+      tasks: state.tasks,
+      habits: state.habits,
+      goals: state.goals,
+      focusSessions: state.focus.sessions ?? [],
+    });
+    const existing = useCases.getSheets(diary[today]);
+    const hasOnlyEmptyFirst =
+      existing.length === 1 && !existing[0].title.trim() && !existing[0].text.trim();
+    const targetSheet: Sheet = {
+      title: `Revisão semanal (${useCases.formatCivilDate(today)})`,
+      text: reviewText,
+    };
+    let nextPages: Sheet[];
+    let targetIndex: number;
+    if (hasOnlyEmptyFirst) {
+      nextPages = [targetSheet];
+      targetIndex = 0;
+    } else if (existing.length <= 5) {
+      nextPages = [...existing, targetSheet];
+      targetIndex = nextPages.length - 1;
+    } else {
+      targetIndex = existing.length - 1;
+      const last = existing[targetIndex];
+      const merged: Sheet = {
+        ...last,
+        text: [last.text.trim(), `--- ${targetSheet.title} ---\n${reviewText}`]
+          .filter(Boolean)
+          .join("\n\n"),
+      };
+      nextPages = existing.map((sheet, idx) => (idx === targetIndex ? merged : sheet));
+    }
+    const entryToPersist = useCases.buildPersistedEntry(
+      nextPages,
+      targetIndex,
+      nextPages[targetIndex],
+    );
+    writeDiary(active, today, entryToPersist);
+    writeDate(today, targetIndex);
+  }, [
+    active,
+    diary,
+    state.focus.sessions,
+    state.goals,
+    state.habits,
+    state.tasks,
+    today,
+    useCases,
+    writeDate,
+    writeDiary,
+  ]);
+
   const clearError = useCallback(() => setError(null), []);
 
   const scaleIndex = DIARY_SCALES.indexOf(scale);
@@ -384,6 +439,7 @@ export function useDiarioViewModel(
       removeJournal,
       buildExportMarkdownPayload,
       saveCoverStickers,
+      insertWeeklyReview,
       formatCivilDate,
       clearError,
     },

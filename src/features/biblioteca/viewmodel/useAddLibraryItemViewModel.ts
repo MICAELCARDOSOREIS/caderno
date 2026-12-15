@@ -12,15 +12,16 @@ export function useAddLibraryItemViewModel(
   onAdd: (input: Omit<LibraryItem, "id" | "addedLabel">) => void,
   onClose: () => void,
   libraryUseCases: ILibraryUseCases = defaultLibraryUseCases,
+  initialFile?:File,
 ) {
   const { state } = useCaderno();
   const [type, setType] = useState<LibraryItem["type"]>("Documento");
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialFile?.name.replace(/\.[^.]+$/, "")??"");
   const [subtitle, setSubtitle] = useState("");
   const [url, setUrl] = useState("");
   const [spaceId, setSpaceId] = useState("");
   const [error, setError] = useState("");
-  const [file, setFile] = useState<File>();
+  const [file, setFile] = useState<File|undefined>(initialFile);
   const [busy, setBusy] = useState(false);
 
   function clear() {
@@ -105,6 +106,7 @@ export function useAddLibraryItemViewModel(
       error,
       busy,
       spaces: state.spaces,
+      fileName:file?.name,
     },
     {
       setType,

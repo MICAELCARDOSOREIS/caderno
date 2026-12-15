@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Pause, Play, RotateCcw, Timer, X } from "lucide-react";
-import s from "../board.module.css";
+import s from "./boardStyles";
 
 const PRESETS = [5, 15, 25] as const;
 

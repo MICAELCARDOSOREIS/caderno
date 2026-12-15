@@ -1,6 +1,7 @@
 "use client";
+import { WorkspaceBlockCard } from "./WorkspaceBlockCard";
 
-import type { CSSProperties, RefObject } from "react";
+import { memo, type CSSProperties, type RefObject } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import { studioText } from "@/shared/lib/studio";
 import type { LibraryItem } from "@/shared/types/domain";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import { BOARD_CARD_HEIGHT, BOARD_CARD_WIDTH } from "../model/boardConstants";
 import type { BoardTool, BoardView, Point } from "../model/libraryTypes";
 import {
@@ -39,6 +40,7 @@ import { BoardTimeline } from "./BoardTimeline";
 
 type CardItemProps = {
   item: LibraryItem;
+  linkedBadge?: string;
   point: Point;
   dims: { w: number; h: number };
   documentId: string;
@@ -51,6 +53,7 @@ type CardItemProps = {
   searching: boolean;
   view: BoardView;
   size: Point;
+  documentTools?: HTMLDivElement | null;
   side: HTMLDivElement | null;
   footer: HTMLDivElement | null;
   rootRef: RefObject<HTMLDivElement | null>;
@@ -71,8 +74,9 @@ type CardItemProps = {
   onFrameCard: (p: Point) => BoardView;
 };
 
-export function BoardCardItem({
+export const BoardCardItem = memo(function BoardCardItem({
   item,
+  linkedBadge,
   point,
   dims,
   documentId,
@@ -85,6 +89,7 @@ export function BoardCardItem({
   searching,
   view,
   size,
+  documentTools,
   side,
   footer,
   rootRef,
@@ -100,12 +105,13 @@ export function BoardCardItem({
   onCreateConvertedNotes,
   onFrameCard,
 }: CardItemProps) {
+  if (item.block) return <WorkspaceBlockCard item={item} point={point} onSelect={onSelectItem} onUpdate={onUpdateItem}/>;
   if (isSketchItem(item)) {
     return (
       <BoardSketch
         item={item}
         point={point}
-        tool={presenting ? "pan" : tool}
+        tool={itemTool}
         selected={isSelected}
         onSelect={(additive) => onSelectItem(item.id, additive)}
         onActivateLink={() => onActivate(item)}
@@ -123,7 +129,7 @@ export function BoardCardItem({
       <BoardMermaid
         item={item}
         point={point}
-        tool={presenting ? "pan" : tool}
+        tool={itemTool}
         selected={isSelected}
         onSelect={(additive) => onSelectItem(item.id, additive)}
         onActivateLink={() => onActivate(item)}
@@ -145,7 +151,7 @@ export function BoardCardItem({
       <BoardTable
         item={item}
         point={point}
-        tool={presenting ? "pan" : tool}
+        tool={itemTool}
         selected={isSelected}
         onSelect={(additive) => onSelectItem(item.id, additive)}
         onActivateLink={() => onActivate(item)}
@@ -166,7 +172,7 @@ export function BoardCardItem({
       <BoardKanban
         item={item}
         point={point}
-        tool={presenting ? "pan" : tool}
+        tool={itemTool}
         selected={isSelected}
         onSelect={(additive) => onSelectItem(item.id, additive)}
         onActivateLink={() => onActivate(item)}
@@ -186,7 +192,7 @@ export function BoardCardItem({
       <BoardTimeline
         item={item}
         point={point}
-        tool={presenting ? "pan" : tool}
+        tool={itemTool}
         selected={isSelected}
         onSelect={(additive) => onSelectItem(item.id, additive)}
         onActivateLink={() => onActivate(item)}
@@ -214,6 +220,7 @@ export function BoardCardItem({
         onSelect={(additive) => onSelectItem(item.id, additive)}
         onHeight={onMeasure}
         board={{
+          documentTools,
           side,
           footer,
           active: isActiveSheet,
@@ -329,6 +336,7 @@ export function BoardCardItem({
         }}
       >
         <Icon size={15} /> {item.id === documentId ? "Principal" : kind}
+        {linkedBadge && <span className={s.linkedBadge}>{linkedBadge}</span>}
         {locked && <Lock size={13} aria-label="Item travado" className={s.cardLock} />}
         <GripHorizontal size={16} className={s.grip} />
         <button
@@ -368,4 +376,4 @@ export function BoardCardItem({
       )}
     </article>
   );
-}
+});

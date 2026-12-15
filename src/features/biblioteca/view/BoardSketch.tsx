@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import { Check, Ellipsis, Highlighter, Lock, PenTool, X } from "lucide-react";
 import type { BoardMark } from "@/shared/lib/studio";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import type { Point, SketchLibraryItem } from "../model/libraryTypes";
 import { pointsToPath, strokeColor } from "../viewmodel/boardPresentation";
 
@@ -75,6 +75,7 @@ export function BoardSketch({
         {strokes.map((st) => (
           <path
             key={st.id}
+            data-stroke={st.id}
             d={pointsToPath(st.points)}
             fill="none"
             stroke={strokeColor(st.tone)}

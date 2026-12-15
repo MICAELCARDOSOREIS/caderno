@@ -9,9 +9,10 @@ import {
   studioText,
   type Diagram,
 } from "@/shared/lib/studio";
-import type { LibraryItem } from "@/shared/types/domain";
+import type { ActionCue } from "@/shared/lib/caderno-store";
+import type { AgendaTask, GoalItem, LibraryItem } from "@/shared/types/domain";
 import { newSheet } from "@/shared/ui/studio/PageEditor";
-import { DEFAULT_MERMAID_CODE, MAP_HEADER_HEIGHT } from "../model/boardConstants";
+import { EMPTY_MERMAID_CODE, MAP_HEADER_HEIGHT } from "../model/boardConstants";
 import type {
   BoardAiResult,
   BoardCommand,
@@ -35,6 +36,7 @@ import {
 type UseBoardCommandsParams = {
   boardUseCases: IBoardUseCases;
   documentId: string;
+  documentItem: LibraryItem;
   items: LibraryItem[];
   visible: LibraryItem[];
   frameItems: LibraryItem[];
@@ -65,12 +67,25 @@ type UseBoardCommandsParams = {
   addLibraryItem: (input: Omit<LibraryItem, "id" | "addedLabel">) => string;
   updateLibraryItem: (id: string, patch: Partial<Omit<LibraryItem, "id">>) => void;
   deleteLibraryItem: (id: string) => void;
+  hasManualCamera: () => boolean;
+  addTask?: (input: Omit<AgendaTask, "id" | "completed">) => string | void;
+  addGoal?: (input: Omit<GoalItem, "id">) => string | void;
+  triggerActionCue?: (cue: Omit<ActionCue, "id">) => void;
+  onExport?: (format: "md" | "png", frameId?: string) => void;
 };
+
+function localTodayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate(),
+  ).padStart(2, "0")}`;
+}
 
 export function useBoardCommands(params: UseBoardCommandsParams) {
   const {
     boardUseCases,
     documentId,
+    documentItem,
     items,
     visible,
     frameItems,
@@ -101,7 +116,16 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     addLibraryItem,
     updateLibraryItem,
     deleteLibraryItem,
+    hasManualCamera,
+    addTask,
+    addGoal,
+    triggerActionCue,
+    onExport,
   } = params;
+
+  function resetHomeIfAuto() {
+    if (!hasManualCamera()) move(undefined);
+  }
 
   function saveDiagram(itemId: string, studio: Diagram, action?: "undo" | "redo") {
     const previous = mapItems.find((item) => item.id === itemId)?.studio;
@@ -123,15 +147,15 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
       title: "Diagrama Mermaid",
       type: "Documento",
       subtitle: "Diagrama Mermaid",
-      content: DEFAULT_MERMAID_CODE,
-      studio: { kind: "mermaid", code: DEFAULT_MERMAID_CODE },
+      content: EMPTY_MERMAID_CODE,
+      studio: { kind: "mermaid", code: EMPTY_MERMAID_CODE },
       boardId: documentId,
       position: spot,
     });
     choose("select");
     search("");
     setSelectedIds([id]);
-    move(undefined);
+    resetHomeIfAuto();
   }
 
   function createTableFromSelection() {
@@ -161,7 +185,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     choose("select");
     search("");
     setSelectedIds([id]);
-    move(undefined);
+    resetHomeIfAuto();
   }
 
   function createKanbanFromSelection() {
@@ -191,7 +215,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     choose("select");
     search("");
     setSelectedIds([id]);
-    move(undefined);
+    resetHomeIfAuto();
   }
 
   function createTimeline() {
@@ -209,7 +233,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     choose("select");
     search("");
     setSelectedIds([id]);
-    move(undefined);
+    resetHomeIfAuto();
   }
 
   function applyTemplate(templateId: TemplateId) {
@@ -219,7 +243,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     choose("select");
     search("");
     if (createdIds.length) setSelectedIds([createdIds[0]]);
-    move(undefined);
+    resetHomeIfAuto();
   }
 
   function adjustVote(item: LibraryItem, delta: 1 | -1) {
@@ -262,7 +286,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
         boardUseCases.buildAiMindmapDraft(result.title, result.branches, documentId, spot),
       );
       setSelectedIds([id]);
-      move(undefined);
+      resetHomeIfAuto();
       return;
     }
     if (result.kind === "mermaid") {
@@ -270,7 +294,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
         boardUseCases.buildAiMermaidDraft(result.title, result.code, documentId, spot),
       );
       setSelectedIds([id]);
-      move(undefined);
+      resetHomeIfAuto();
       return;
     }
     if (result.kind === "summary") {
@@ -278,7 +302,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
         boardUseCases.buildAiSummaryDraft(result.title, result.content, documentId, spot),
       );
       setSelectedIds([id]);
-      move(undefined);
+      resetHomeIfAuto();
       return;
     }
     if (result.kind === "cluster") {
@@ -300,7 +324,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
         }
       }
       if (createdFrameIds.length) setSelectedIds(createdFrameIds);
-      move(undefined);
+      resetHomeIfAuto();
     }
   }
 
@@ -448,6 +472,127 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
         setPresenting(true);
         break;
       }
+      case "align-left":
+      case "align-center":
+      case "align-top": {
+        const alignment =
+          action === "align-left" ? "left" : action === "align-center" ? "center" : "top";
+        const updates = boardUseCases.buildAlignUpdates(selectedObjects, alignment);
+        for (const { id, position } of updates) {
+          updateLibraryItem(id, { position });
+        }
+        break;
+      }
+      case "distribute-h":
+      case "distribute-v": {
+        const axis = action === "distribute-h" ? "horizontal" : "vertical";
+        const updates = boardUseCases.buildDistributeUpdates(selectedObjects, axis);
+        for (const { id, position } of updates) {
+          updateLibraryItem(id, { position });
+        }
+        break;
+      }
+      case "promote-task": {
+        const target = selectedObjects[0]?.item;
+        if (!target) break;
+        const title =
+          target.title && target.title !== "Sem título"
+            ? target.title
+            : target.content?.trim().slice(0, 60) || "Item do quadro";
+        const taskId = addTask?.({
+          title,
+          subtitle: target.subtitle || "Quadro",
+          category: "work",
+          date: localTodayIso(),
+          time: "09:00",
+        });
+        if (typeof taskId === "string" && taskId) {
+          updateLibraryItem(target.id, {
+            layout: { ...target.layout, linkedTaskId: taskId },
+          });
+        }
+        triggerActionCue?.({
+          label: "Enviado para Agenda",
+          detail: title,
+          role: "work",
+          color: "var(--role-work)",
+          route: "/agenda",
+          routeLabel: "Agenda",
+        });
+        break;
+      }
+      case "promote-goal": {
+        const target = selectedObjects[0]?.item;
+        if (!target) break;
+        const title =
+          target.title && target.title !== "Sem título"
+            ? target.title
+            : target.content?.trim().slice(0, 60) || "Meta do quadro";
+        const goalId = addGoal?.({
+          title,
+          description: target.content?.trim().slice(0, 140) || "Criada a partir do quadro",
+          badgeLabel: "Projeto",
+          role: "work",
+          current: 0,
+          target: 1,
+          unitLabel: "etapa",
+        });
+        if (typeof goalId === "string" && goalId) {
+          updateLibraryItem(target.id, {
+            layout: { ...target.layout, linkedGoalId: goalId },
+          });
+        }
+        triggerActionCue?.({
+          label: "Transformado em Meta",
+          detail: title,
+          role: "focus",
+          color: "var(--role-focus)",
+          route: "/metas",
+          routeLabel: "Metas",
+        });
+        break;
+      }
+      case "frame-flashcards": {
+        const frame = selectedObjects.length === 1 ? selectedObjects[0].item : undefined;
+        if (!frame || !isBoardFrame(frame)) break;
+        const generated = boardUseCases.buildFlashcardsFromFrame(
+          boardObjects,
+          frame.id,
+          localTodayIso(),
+        );
+        if (!generated.length) break;
+        const existing = documentItem.reviews ?? [];
+        const known = new Set(
+          existing.map((r) => `${r.question.trim().toLowerCase()}::${r.answer.trim().toLowerCase()}`),
+        );
+        const fresh = generated.filter(
+          (r) => !known.has(`${r.question.trim().toLowerCase()}::${r.answer.trim().toLowerCase()}`),
+        );
+        if (fresh.length) {
+          updateLibraryItem(documentItem.id, { reviews: [...existing, ...fresh] });
+        }
+        triggerActionCue?.({
+          label:
+            fresh.length > 0
+              ? `${fresh.length} flashcard(s) criados`
+              : "Flashcards já atualizados",
+          detail: frame.title || "Moldura",
+          role: "habit",
+          color: "var(--role-habit)",
+          route: "/biblioteca",
+          routeLabel: "Biblioteca",
+        });
+        break;
+      }
+      case "export-md":
+      case "export-png": {
+        const singleFrame =
+          selectedObjects.length === 1 && isBoardFrame(selectedObjects[0].item)
+            ? selectedObjects[0].item.id
+            : undefined;
+        onExport?.(action === "export-md" ? "md" : "png", singleFrame);
+        break;
+      }
     }
   }
 
@@ -478,20 +623,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
 
   function createMap(cards: boolean) {
     const data: Diagram = newDiagram();
-    const first = data.nodes[0];
-    if (cards) {
-      data.cards = true;
-      const branches = [
-        ["Ideia", "marrom", 360, -86],
-        ["Ação", "azul", 360, 86],
-        ["Revisar", "vermelho", -30, 160],
-      ] as const;
-      for (const [title, color, dx, dy] of branches) {
-        const id = crypto.randomUUID();
-        data.nodes.push({ id, title, text: "", color, x: first.x + dx, y: first.y + dy });
-        data.edges.push({ id: crypto.randomUUID(), from: first.id, to: id, label: "" });
-      }
-    }
+    if (cards) data.cards = true;
     const spot = boardUseCases.computeFreeSpotForMap(allBoxes, MAP_HEADER_HEIGHT);
     const bounds = getMapBounds(data.nodes, { x: 0, y: 0 }, cards);
     addLibraryItem({
@@ -505,11 +637,11 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     });
     choose("select");
     search("");
-    move(undefined);
+    resetHomeIfAuto();
   }
 
   function addMapConcept(mapItem: { id: string; studio: Diagram }) {
-    move(undefined);
+    resetHomeIfAuto();
     const ref =
       (selectedNode?.itemId === mapItem.id
         ? mapItem.studio.nodes.find((n) => n.id === selectedNode.nodeId)
@@ -625,6 +757,22 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     read(id);
   }
 
+  function insertMark(mark: NonNullable<LibraryItem["mark"]>) {
+    const id = addLibraryItem({
+      title: "Sem título",
+      type: "Documento",
+      subtitle: "Elemento do quadro",
+      sticky: true,
+      mark,
+      boardId: documentId,
+      position: markPosition(mark) ?? { x: 0, y: 0 },
+    });
+    choose("select");
+    search("");
+    setSelectedIds([id]);
+    resetHomeIfAuto();
+  }
+
   function saveMarkDraft(data: Pick<MarkDraft, "title" | "content" | "mark">) {
     if (!note) return;
     if (note.id) updateLibraryItem(note.id, data);
@@ -642,6 +790,18 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     write(undefined);
   }
 
+  function importMarkdown(markdown: string): number {
+    if (!markdown.trim()) return 0;
+    const spot = boardUseCases.computeFreeSpotForMap(allBoxes, MAP_HEADER_HEIGHT);
+    const drafts = boardUseCases.parseMarkdownToDrafts(markdown, documentId, spot);
+    const createdIds = drafts.map((draft) => addLibraryItem(draft));
+    choose("select");
+    search("");
+    if (createdIds.length) setSelectedIds([createdIds[0]]);
+    resetHomeIfAuto();
+    return createdIds.length;
+  }
+
   return {
     saveDiagram,
     createMermaid,
@@ -649,6 +809,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     createKanbanFromSelection,
     createTimeline,
     applyTemplate,
+    importMarkdown,
     adjustVote,
     highlightTopVoted,
     clearAllVotes,
@@ -662,6 +823,7 @@ export function useBoardCommands(params: UseBoardCommandsParams) {
     addMapSibling,
     createSheet,
     createPage,
+    insertMark,
     saveMarkDraft,
   };
 }

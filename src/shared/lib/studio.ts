@@ -2,6 +2,11 @@ import { z } from "zod";
 const id = z.string().min(1);
 const color = z.enum(["marrom","azul","vermelho"]);
 export const boardLayoutSchema = z.object({
+  sections:z.array(z.string().max(60)).max(50).optional(),
+  section:z.string().max(60).optional(),
+  scale: z.number().min(0.1).max(8).optional(),
+  angle: z.number().min(-360).max(360).optional(),
+  layer: z.number().int().min(-10000).max(10000).optional(),
   group: z.string().optional(),
   locked: z.boolean().optional(),
   frame: z.object({ w: z.number().positive(), h: z.number().positive() }).optional(),
@@ -9,10 +14,27 @@ export const boardLayoutSchema = z.object({
   snap: z.boolean().optional(),
   mini: z.boolean().optional(),
   votes: z.number().int().min(0).max(99).optional(),
+  linkMeta: z.record(
+    z.string(),
+    z.object({
+      label: z.string().max(60).optional(),
+      style: z.enum(["solid", "dashed"]).optional(),
+      arrow: z.boolean().optional(),
+    }),
+  ).optional(),
+  linkedTaskId: z.string().optional(),
+  linkedGoalId: z.string().optional(),
 });
 export type BoardLayout = z.infer<typeof boardLayoutSchema>;
 export const boardMarkSchema = z.object({
-  kind: z.enum(["nota", "texto", "retângulo", "elipse", "losango", "seta"]),
+  kind: z.enum(["nota", "texto", "retângulo", "elipse", "losango", "seta",
+    "arredondado", "triângulo", "pentágono", "hexágono", "estrela", "início", "paralelogramo",
+    "documento", "banco de dados", "trapézio", "seta esquerda", "seta dupla"]),
+  size: z.number().int().min(10).max(48).optional(),
+  font: z.enum(["sans-serif", "serif", "monospace"]).optional(),
+  bold: z.boolean().optional(),
+  italic: z.boolean().optional(),
+  align: z.enum(["left", "center", "right"]).optional(),
   tone: z.enum(["work", "focus", "personal", "habit", "urgent", "done"]),
 });
 export type BoardMark = z.infer<typeof boardMarkSchema>;
@@ -123,22 +145,12 @@ export type StudioData = z.infer<typeof studioSchema>;
 export type Concept = Diagram["nodes"][number];
 export type Block = Sheet["blocks"][number];
 export function newBoardTable(
-  columns: string[] = ["Item", "Responsável", "Status"],
-  rows: string[][] = [
-    ["Definir escopo", "Você", "Em andamento"],
-    ["Revisar referências", "Você", "Pendente"],
-  ],
+  columns: string[] = ["A", "B", "C"],
+  rows: string[][] = Array.from({ length: 3 }, () => columns.map(() => "")),
 ): BoardTableData {
   return { kind: "table", columns, rows };
 }
-export function newBoardKanban(initialCards?: KanbanCard[]): BoardKanbanData {
-  const todoCards: KanbanCard[] =
-    initialCards && initialCards.length
-      ? initialCards
-      : [
-          { id: crypto.randomUUID(), title: "Mapear prioridades", tone: "personal" },
-          { id: crypto.randomUUID(), title: "Separar referências", tone: "work" },
-        ];
+export function newBoardKanban(todoCards: KanbanCard[] = []): BoardKanbanData {
   return {
     kind: "kanban",
     columns: [
@@ -147,7 +159,7 @@ export function newBoardKanban(initialCards?: KanbanCard[]): BoardKanbanData {
         id: crypto.randomUUID(),
         title: "Em andamento",
         tone: "focus",
-        cards: [{ id: crypto.randomUUID(), title: "Bloco de foco principal", tone: "focus" }],
+        cards: [],
       },
       {
         id: crypto.randomUUID(),
@@ -159,14 +171,7 @@ export function newBoardKanban(initialCards?: KanbanCard[]): BoardKanbanData {
   };
 }
 export function newBoardTimeline(): BoardTimelineData {
-  return {
-    kind: "timeline",
-    milestones: [
-      { id: crypto.randomUUID(), period: "Semana 1", title: "Pesquisa e estrutura", status: "concluido", tone: "done" },
-      { id: crypto.randomUUID(), period: "Semana 2", title: "Construção principal", status: "andamento", tone: "focus" },
-      { id: crypto.randomUUID(), period: "Semana 3", title: "Revisão e entrega", status: "planejado", tone: "work" },
-    ],
-  };
+  return { kind: "timeline", milestones: [] };
 }
 export function newDiagram(branches: { title: string; items: string[]; relation?: string; reverse?: string }[] = [{ title: "Tema", items: [] }]) {
   const nodes: Concept[] = branches.map((b, i) => ({

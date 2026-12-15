@@ -20,11 +20,6 @@ function renderBiblioteca() {
   );
 }
 
-function pickMenu(menuName: string, itemName: RegExp) {
-  fireEvent.click(screen.getByRole("button", { name: menuName }));
-  fireEvent.click(screen.getByRole("menuitem", { name: itemName }));
-}
-
 describe("BibliotecaView (F9)", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -38,12 +33,14 @@ describe("BibliotecaView (F9)", () => {
     fireEvent.click(screen.getByText("Planilha Q4"));
     const board = screen.getByRole("region", { name: "Quadro de Planilha Q4" });
     expect(screen.queryByText("Proposta de arquitetura")).toBeNull();
+    click("Planejamento");
     click("Nova nota");
     fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Reunião de equipe" } });
     fireEvent.change(screen.getByLabelText("Texto da nota"), { target: { value: "Revisar prazos" } });
     click("Salvar nota");
     click("Conectar materiais");
     fireEvent.click(within(board).getByRole("button", { name: "Conectar Planilha Q4" }));
+    click("Planejamento");
     fireEvent.click(screen.getByText("Reunião de equipe"));
     expect(board.querySelectorAll("path[data-link]")).toHaveLength(1);
     click("Catálogo");
@@ -53,6 +50,7 @@ describe("BibliotecaView (F9)", () => {
     expect(screen.queryByText("Revisar prazos")).toBeNull();
     click("Catálogo");
     click("Abrir quadro de Planilha Q4");
+    click("Planejamento");
     fireEvent.click(screen.getByText("Reunião de equipe"));
     expect(screen.getByLabelText("Texto da nota")).toHaveValue("Revisar prazos");
     click("Fechar modal");
@@ -63,23 +61,29 @@ describe("BibliotecaView (F9)", () => {
     renderBiblioteca();
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     click("Abrir quadro de Planilha Q4");
-    pickMenu("Mapas e documentos", /Criar mapa em cartões/i);
+    click("Mapas mentais");
+    click("Criar mapa em cartões");
+    expect(screen.getByText("1 conceito")).toBeInTheDocument();
+    click("Adicionar conceito ao mapa");
     const map = screen.getByRole("group", { name: "Mapa mental: Novo mapa" });
-    expect(map.querySelectorAll("[data-node]")).toHaveLength(4);
-    expect(map.querySelector("path[stroke-dasharray]")).toBeInTheDocument();
+    expect(map.querySelectorAll("[data-node]")).toHaveLength(2);
+    expect(map.querySelector("path[stroke-width='3']")).toBeInTheDocument();
     click("Mapa em cartões");
-    expect(map.querySelectorAll("[data-node] circle")).toHaveLength(4);
+    expect(map.querySelectorAll("[data-node] circle:not([data-control])")).toHaveLength(2);
     click("Desfazer no mapa");
     expect(map).toHaveAttribute("data-cards", "true");
-    pickMenu("Texto e formas", /^Formas/i);
-    click("Losango");
+    click("Diagramas");
+    click("Formas de diagramas");
     click("Violeta");
+    fireEvent.change(screen.getByLabelText("Pesquisar formas"), { target: { value: "losan" } });
+    expect(screen.queryByRole("button", {name:"Triângulo"})).toBeNull();
+    click("Losango");
     fireEvent.change(screen.getByLabelText("Texto do elemento"), { target: { value: "Decisão" } });
-    click("Salvar forma");
+    fireEvent.change(screen.getByLabelText("Tamanho da letra"), { target: { value: "24" } });
+    expect(screen.getByText("Decisão")).toHaveStyle({fontSize:"24px"});
     expect(screen.getByText("Decisão").closest("article")).toHaveAttribute("data-mark", "losango");
-    pickMenu("Texto e formas", /Adicionar texto/i);
+    click("Adicionar texto");
     fireEvent.change(screen.getByLabelText("Texto do elemento"), { target: { value: "Resumo" } });
-    click("Salvar texto");
     expect(screen.getByText("Resumo").closest("article")).toHaveAttribute("data-mark", "texto");
     click("Catálogo");
   });
@@ -90,6 +94,7 @@ describe("BibliotecaView (F9)", () => {
     click("Abrir quadro de Planilha Q4");
     const board = screen.getByRole("region", { name: "Quadro de Planilha Q4" });
     expect(board).toHaveAttribute("data-grid", "dots");
+    click("Planejamento");
     click("Grade e alinhamento");
     click("Quadriculado");
     expect(board).toHaveAttribute("data-grid", "lines");
@@ -123,9 +128,11 @@ describe("BibliotecaView (F9)", () => {
     click("Abrir quadro de Planilha Q4");
 
     // Cria duas notas na grade
+    click("Planejamento");
     click("Nova nota");
     fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Ideia A" } });
     click("Salvar nota");
+    click("Planejamento");
     click("Nova nota");
     fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Ideia B" } });
     click("Salvar nota");
@@ -185,7 +192,8 @@ describe("BibliotecaView (F9)", () => {
     const board = screen.getByRole("region", { name: "Quadro de Planilha Q4" });
 
     // Mapa mental: Tab cria filho, Enter cria irmão, botão recolhe e expande galho
-    pickMenu("Mapas e documentos", /Criar mapa mental/i);
+    click("Mapas mentais");
+    click("Criar mapa mental");
     const rootInput = screen.getByLabelText("Nome de Tema");
     fireEvent.keyDown(rootInput, { key: "Tab" });
     expect(screen.getByText("2 conceitos")).toBeInTheDocument();
@@ -198,7 +206,8 @@ describe("BibliotecaView (F9)", () => {
     expect(screen.getAllByLabelText("Nome de Novo conceito")).toHaveLength(2);
 
     // Desenho livre com marca-texto + desfazer no quadro
-    click("Desenhar");
+    click("Desenho");
+    click("Caneta");
     expect(screen.getByRole("toolbar", { name: "Opções de desenho" })).toBeInTheDocument();
     click("Modo marca-texto");
     fireEvent(
@@ -215,20 +224,27 @@ describe("BibliotecaView (F9)", () => {
     );
     expect(screen.getByRole("article", { name: "Desenho: Marcação" })).toBeInTheDocument();
     click("Sair do modo desenho");
+    click("Borracha");
+    fireEvent(screen.getByRole("article", { name: "Desenho: Marcação" }).querySelector("path")!, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    expect(screen.queryByRole("article", { name: "Desenho: Marcação" })).toBeNull();
+    click("Desfazer no quadro");
+    expect(screen.getByRole("article", { name: "Desenho: Marcação" })).toBeInTheDocument();
     click("Desfazer no quadro");
     expect(screen.queryByRole("article", { name: "Desenho: Marcação" })).toBeNull();
 
     // Diagrama Mermaid editável
-    pickMenu("Mapas e documentos", /Novo diagrama Mermaid/i);
+    click("Diagramas");
+    click("Novo diagrama Mermaid");
     expect(screen.getByRole("article", { name: "Diagrama Mermaid: Diagrama Mermaid" })).toBeInTheDocument();
-    click("Editar código Mermaid");
+    expect(screen.getByLabelText("Código Mermaid")).toHaveValue("flowchart LR");
     fireEvent.change(screen.getByLabelText("Código Mermaid"), {
       target: { value: "sequenceDiagram\n  Usuario->>Caderno: Organizar dia" },
     });
     expect(screen.getByText("Organizar dia")).toBeInTheDocument();
 
     // Templates prontos (Matriz SWOT)
-    pickMenu("Mais blocos e templates", /Templates/i);
+    click("Planejamento");
+    click("Templates");
     fireEvent.click(screen.getByRole("button", { name: /Matriz SWOT/i }));
     expect(screen.getByText("Forças")).toBeInTheDocument();
     expect(screen.getByText("Fraquezas")).toBeInTheDocument();
@@ -243,12 +259,13 @@ describe("BibliotecaView (F9)", () => {
     click("Abrir quadro de Planilha Q4");
 
     // Cria nota, seleciona e transforma em Tabela
+    click("Planejamento");
     click("Nova nota");
     fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Definir arquitetura" } });
     fireEvent.change(screen.getByLabelText("Texto da nota"), { target: { value: "Validar schema" } });
     click("Salvar nota");
     fireEvent.click(screen.getByText("Definir arquitetura"), { shiftKey: true });
-    pickMenu("Mais blocos e templates", /Nova tabela/i);
+    click("Converter notas em tabela");
     const tableCard = screen.getByRole("article", { name: "Tabela: Tabela de notas" });
     expect(within(tableCard).getByDisplayValue("Definir arquitetura")).toBeInTheDocument();
     click("Adicionar linha na tabela");
@@ -257,7 +274,7 @@ describe("BibliotecaView (F9)", () => {
 
     // Quadro Kanban: adiciona cartão e move para a próxima coluna
     click("Limpar seleção");
-    pickMenu("Mais blocos e templates", /Novo Kanban/i);
+    click("Novo Kanban");
     const kanban = screen.getByRole("article", { name: "Quadro Kanban: Quadro Kanban" });
     fireEvent.click(within(kanban).getByRole("button", { name: "Adicionar cartão em A fazer" }));
     expect(within(kanban).getByDisplayValue("Novo cartão")).toBeInTheDocument();
@@ -266,7 +283,7 @@ describe("BibliotecaView (F9)", () => {
     expect(within(inProgressCol).getByDisplayValue("Novo cartão")).toBeInTheDocument();
 
     // Linha do tempo / Roadmap: adiciona marco e alterna status
-    pickMenu("Mais blocos e templates", /Nova linha do tempo/i);
+    click("Nova linha do tempo");
     const timeline = screen.getByRole("article", { name: "Linha do tempo: Roadmap" });
     fireEvent.click(within(timeline).getByRole("button", { name: "Adicionar marco na linha do tempo" }));
     expect(within(timeline).getByDisplayValue("Novo marco")).toBeInTheDocument();
@@ -294,6 +311,7 @@ describe("BibliotecaView (F9)", () => {
     fireEvent.click(within(timer).getByRole("button", { name: "Fechar timer da grade" }));
 
     // Votação / Priorização em notas
+    click("Planejamento");
     click("Nova nota");
     fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Opção Alpha" } });
     click("Salvar nota");
@@ -310,7 +328,7 @@ describe("BibliotecaView (F9)", () => {
 
     // IA na grade (gerar mapa mental local + resumir seleção com consentimento obrigatório)
     click("IA na grade");
-    const aiPanel = screen.getByRole("region", { name: "Assistente IA na grade" });
+    let aiPanel = screen.getByRole("region", { name: "Assistente IA na grade" });
     fireEvent.change(within(aiPanel).getByLabelText("Tema para a IA na grade"), {
       target: { value: "Estudo, Conceitos, Prática" },
     });
@@ -318,6 +336,9 @@ describe("BibliotecaView (F9)", () => {
     fireEvent.click(within(aiPanel).getByRole("button", { name: "Inserir na grade" }));
     expect(screen.getByRole("group", { name: "Mapa mental: Estudo" })).toBeInTheDocument();
 
+    click("Planejamento");
+    click("IA na grade");
+    aiPanel = screen.getByRole("region", { name: "Assistente IA na grade" });
     // Seleciona nota e exige consentimento explícito antes de resumir
     fireEvent.click(screen.getByText("Opção Alpha"), { shiftKey: true });
     fireEvent.click(within(aiPanel).getByRole("button", { name: "Resumir seleção" }));
@@ -338,7 +359,8 @@ describe("BibliotecaView (F9)", () => {
     const board = screen.getByRole("region", { name: "Quadro de Planilha Q4" });
 
     // Cria mapa mental e aciona menu contextual direto no conceito
-    pickMenu("Mapas e documentos", /Criar mapa mental/i);
+    click("Mapas mentais");
+    click("Criar mapa mental");
     const node = screen.getByLabelText("Nome de Tema").closest("[data-map-node]")!;
     fireEvent.contextMenu(node);
     const lockButtons = screen.getAllByRole("button", { name: "Bloquear" });
@@ -365,7 +387,7 @@ describe("BibliotecaView (F9)", () => {
       const board = screen.getByRole("region", { name: "Quadro de Planilha Q4" });
       expect(screen.queryByText("Voltar ao quadro")).toBeNull();
       expect(screen.getByRole("toolbar", { name: "Ferramentas de formatação" })).toBeInTheDocument();
-      pickMenu("Mapas e documentos", /Nova folha de texto/i);
+      click("Novo documento");
       expect(screen.getByLabelText("Título do documento")).toHaveValue("Novo documento");
       click("Assistente IA");
       await screen.findByRole("option", { name: "Meu modelo" });
@@ -387,6 +409,36 @@ describe("BibliotecaView (F9)", () => {
     } finally {
       unstubAllGlobals();
     }
+  });
+
+  it("alterna modos e preserva edição, estilo e conteúdo oculto no mesmo quadro", () => {
+    renderBiblioteca();
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Abrir quadro de Planilha Q4");
+    click("Documentos");
+    expect(screen.queryByLabelText("Nova nota")).toBeNull();
+    click("Formatar folha");
+    fireEvent.change(screen.getByLabelText("Tamanho"), { target: { value: "24" } });
+    const editor = screen.getByLabelText("Editor visual estilo Word");
+    editor.innerHTML = "<p>Rascunho salvo</p>";
+    fireEvent.input(editor);
+    click("Mapas mentais");
+    expect(screen.queryByText("Rascunho salvo")).toBeNull();
+    click("Criar mapa mental");
+    expect(screen.getByRole("group", { name: /Mapa mental:/ })).toBeInTheDocument();
+    click("Desenho");
+    expect(screen.queryByRole("group", { name: /Mapa mental:/ })).toBeNull();
+    click("Caneta");
+    click("Diagramas");
+    expect(screen.queryByLabelText("Opções de desenho")).toBeNull();
+    click("Novo diagrama Mermaid");
+    click("Documentos");
+    expect(screen.getByLabelText("Editor visual estilo Word")).toHaveTextContent("Rascunho salvo");
+    expect(screen.getByLabelText("Editor visual estilo Word")).toHaveStyle({ fontSize: "24px" });
+    expect(screen.queryByRole("button", { name: "Geral" })).toBeNull();
+    click("Mapas mentais");
+    expect(screen.getByRole("group", { name: /Mapa mental:/ })).toBeInTheDocument();
+    expect(screen.getByText("1 item")).toBeInTheDocument();
   });
 
   it("edita, move e redimensiona a folha na grade e preserva o conteúdo ao reabrir", () => {
@@ -419,6 +471,7 @@ describe("BibliotecaView (F9)", () => {
     renderBiblioteca();
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     click("Abrir quadro de Planilha Q4");
+    click("Planejamento");
     click("Nova nota");
     fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Mover sem arrastar" } });
     click("Salvar nota");
@@ -441,7 +494,8 @@ describe("BibliotecaView (F9)", () => {
     renderBiblioteca();
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     fireEvent.click(screen.getByText("Planilha Q4"));
-    pickMenu("Mapas e documentos", /Criar mapa mental/i);
+    click("Mapas mentais");
+    click("Criar mapa mental");
 
     // Continua no próprio quadro, com o mapa já expandido fora
     expect(screen.getByRole("region", { name: "Quadro de Planilha Q4" })).toBeInTheDocument();
@@ -531,7 +585,7 @@ describe("BibliotecaView (F9)", () => {
     expect(screen.queryByText("Editar página")).toBeNull();
     click("Abrir quadro de Nova página");
     expect(screen.getByLabelText("Bloco 1")).toHaveValue("Texto no quadro");
-    pickMenu("Mapas e documentos", /Criar página/i);
+    click("Nova página em blocos");
     expect(screen.getByLabelText("Bloco 1")).toHaveValue("");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -737,6 +791,7 @@ describe("Biblioteca pessoal", () => {
     renderBiblioteca();
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
     click("Abrir quadro de Planilha Q4");
+    click("Planejamento");
     click("Nova nota");
     fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Filho recuperável" } });
     click("Salvar nota");
@@ -751,6 +806,7 @@ describe("Biblioteca pessoal", () => {
     click("Desarquivar quadro");
     fireEvent.change(screen.getByLabelText("Exibir"), { target: { value: "Ativos" } });
     click("Abrir quadro de Planilha Q4");
+    click("Planejamento");
     expect(screen.getByText("Filho recuperável")).toBeInTheDocument();
   });
 
@@ -763,6 +819,7 @@ describe("Biblioteca pessoal", () => {
     try {
       const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
       click("Abrir quadro de Planilha Q4");
+      click("Planejamento");
       click("Nova nota");
       fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Filho restaurável" } });
       click("Salvar nota");
@@ -777,6 +834,7 @@ describe("Biblioteca pessoal", () => {
       click("Restaurar");
       fireEvent.change(screen.getByLabelText("Exibir"), { target: { value: "Ativos" } });
       click("Abrir quadro de Planilha Q4");
+      click("Planejamento");
       expect(screen.getByText("Filho restaurável")).toBeInTheDocument();
     } finally {
       unstubAllGlobals();
@@ -793,6 +851,7 @@ describe("Biblioteca pessoal", () => {
     try {
       const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
       click("Abrir quadro de Planilha Q4");
+      click("Planejamento");
       click("Nova nota");
       fireEvent.change(screen.getByLabelText("Título da nota"), { target: { value: "Filho da lixeira" } });
       click("Salvar nota");

@@ -507,6 +507,8 @@ export function useLibraryReaderViewModel(
       undo,
       redo,
       syncSelection,
+      setTypography: (patch: NonNullable<LibraryItem["typography"]>) =>
+        updateLibraryItem(item.id, { typography: { ...item.typography, ...patch } }),
       applyFormat,
       insertDivider,
       insertTable,

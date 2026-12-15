@@ -18,14 +18,9 @@ const SRC_DIR = path.join(ROOT, "src");
 const MAX_LINES = 1200;
 
 /**
- * Trava temporária (ratchet) para os 3 módulos CSS legados acima de 1200 linhas.
- * Todos os arquivos `.ts` e `.tsx` do projeto respeitam o teto de 1200 linhas.
+ * Todos os arquivos `.ts`, `.tsx` e `.css` do projeto respeitam o teto de 1200 linhas.
  */
-const LEGACY_LINE_LIMITS = {
-  "src/features/biblioteca/board.module.css": 2285,
-  "src/features/diario/diario.module.css": 2267,
-  "src/features/landing/components/landing.module.css": 1865,
-};
+const LEGACY_LINE_LIMITS = {};
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 

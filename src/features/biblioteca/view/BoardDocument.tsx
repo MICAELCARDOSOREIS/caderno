@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Ellipsis, GripHorizontal, Lock, Minus, Plus, Scaling } from "lucide-react";
 import type { LibraryItem } from "@/shared/types/domain";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import type { BoardEditorSlots, Point } from "../model/libraryTypes";
 import { sheetWidth } from "../viewmodel/boardPresentation";
 import { Reader } from "./LibraryReader";

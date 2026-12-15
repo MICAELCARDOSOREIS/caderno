@@ -84,7 +84,33 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
       "Moldura com colunas A fazer, Em andamento e Concluído usando notas na grade.",
     tone: "work",
   },
+  {
+    id: "cornell",
+    name: "Método Cornell",
+    category: "Estudo",
+    description:
+      "Estrutura clássica com coluna de tópicos-chave, anotações principais e síntese final.",
+    tone: "personal",
+  },
+  {
+    id: "eisenhower",
+    name: "Matriz de Prioridades (Eisenhower)",
+    category: "Priorização",
+    description:
+      "Quatro quadrantes para separar o que fazer agora, agendar, delegar ou eliminar.",
+    tone: "urgent",
+  },
+  {
+    id: "weekly-review",
+    name: "Revisão Semanal Visual",
+    category: "Planejamento",
+    description:
+      "Moldura para revisar conquistas, pendências, aprendizados e foco da próxima semana.",
+    tone: "habit",
+  },
 ];
+
+export const EMPTY_MERMAID_CODE = "flowchart LR";
 
 export const DEFAULT_MERMAID_CODE = `flowchart LR
   A[Ideia] --> B{Faz sentido?}
@@ -93,6 +119,12 @@ export const DEFAULT_MERMAID_CODE = `flowchart LR
   C --> E((Lançar))`;
 
 export const STUDY_MODES: Record<StudyMode, string> = {
+  Traduzir: "Traduza para o idioma solicitado, mantendo os títulos e as referências.",
+  Exercícios: "Crie exercícios graduais com gabarito comentado em seção separada.",
+  Feynman: "Explique com palavras simples, use analogias e aponte lacunas na explicação do estudante.",
+  Relações: "Identifique relações entre conceitos e justifique com trechos das fontes.",
+  Revisar: "Analise os erros do estudante, explique cada correção e proponha uma revisão.",
+  Níveis: "Resuma em três níveis de dificuldade, do iniciante ao avançado.",
   Perguntar: "Responda à pergunta.",
   Resumir: "Resuma os pontos centrais de cada fonte.",
   Flashcards:

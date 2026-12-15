@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, Ellipsis, Kanban, Lock, Plus, Trash2 } from "lucide-react";
 import type { BoardKanbanData, KanbanCard } from "@/shared/lib/studio";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import type { KanbanLibraryItem, Point } from "../model/libraryTypes";
 import { kanbanSize } from "../viewmodel/boardPresentation";
 

@@ -1,5 +1,5 @@
 import type { FeatureResource } from "../model/landingTypes";
-import styles from "../components/landing.module.css";
+import styles from "./landingStyles";
 
 export function FeatureVisual({ id }: { id: FeatureResource["id"] }) {
   if (id === "diario") {

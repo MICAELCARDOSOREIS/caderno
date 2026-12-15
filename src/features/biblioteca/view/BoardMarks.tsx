@@ -4,7 +4,8 @@ import { ArrowRight, Check, Circle, Diamond, RectangleHorizontal, Type } from "l
 import type { BoardMark } from "@/shared/lib/studio";
 import type { LibraryItem } from "@/shared/types/domain";
 import { Button, Modal } from "@/shared/ui";
-import s from "../board.module.css";
+import { ShapeGlyph, tones } from "./ShapePicker";
+import s from "./boardStyles";
 import { DEFAULT_BOARD_MARK } from "../model/boardConstants";
 import type { MarkDraft } from "../model/libraryTypes";
 
@@ -17,34 +18,20 @@ export const shapes = [
   ["seta", ArrowRight, "Seta"],
 ] as const;
 
-const tones = {
-  work: "Azul",
-  focus: "Âmbar",
-  personal: "Violeta",
-  habit: "Celeste",
-  urgent: "Carmesim",
-  done: "Grafite",
-};
-
 export function MarkContent({ item }: { item: LibraryItem }) {
-  const { kind } = item.mark ?? DEFAULT_BOARD_MARK;
+  const { kind, font, size, bold, italic, align } = item.mark ?? DEFAULT_BOARD_MARK;
+  const style = {
+    width: "100%", position: "relative" as const, fontFamily: font, fontSize: size,
+    fontWeight: bold === false ? 400 : bold ? 700 : undefined,
+    fontStyle: italic ? "italic" : undefined, textAlign: align,
+  };
   return (
     <>
-      {kind === "seta" && (
-        <svg viewBox="0 0 210 32" aria-hidden="true">
-          <path
-            d="M4 16 H205 M190 3 L205 16 L190 29"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-        </svg>
+      <ShapeGlyph kind={kind} />
+      {(item.title !== "Sem título" || (!item.content && (kind === "nota" || kind === "texto"))) && (
+        <strong style={style}>{item.title === "Sem título" ? "Texto" : item.title}</strong>
       )}
-      {(item.title !== "Sem título" || (kind === "nota" && !item.content)) && (
-        <strong>{item.title}</strong>
-      )}
-      {item.content && <span className={s.excerpt}>{item.content}</span>}
+      {item.content && <span style={style} className={s.excerpt}>{item.content}</span>}
     </>
   );
 }

@@ -1,4 +1,10 @@
 import type {
+  AgendaTask,
+  FocusSessionRecord,
+  GoalItem,
+  HabitItem,
+} from "@/shared/types/domain";
+import type {
   Art,
   DiaryConversationArtSource,
   DiaryDeepLinkResolution,
@@ -120,4 +126,11 @@ export interface IDiaryUseCases {
     userName: string;
     volumeName?: string;
   }): DiaryVolumeSummary;
+  buildWeeklyReviewSummary(params: {
+    todayISO: string;
+    tasks: AgendaTask[];
+    habits: HabitItem[];
+    goals: GoalItem[];
+    focusSessions: FocusSessionRecord[];
+  }): string;
 }

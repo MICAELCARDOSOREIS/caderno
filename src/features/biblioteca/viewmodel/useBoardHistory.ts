@@ -14,6 +14,7 @@ const fields = [
   "position",
   "sheetWidth",
   "mark",
+  "block",
   "trashed",
   "archived",
   "studio",
@@ -24,6 +25,8 @@ const fields = [
 function layoutDataChanged(a: LibraryItem["layout"], b: LibraryItem["layout"]) {
   if (a === b) return false;
   return (
+    a?.section!==b?.section || a?.sections!==b?.sections ||
+    a?.scale !== b?.scale || a?.angle !== b?.angle || a?.layer !== b?.layer ||
     a?.group !== b?.group ||
     a?.locked !== b?.locked ||
     a?.votes !== b?.votes ||
@@ -126,7 +129,7 @@ export function useBoardHistory(
         // Preferências de grade/snap/minimapa não devem poluir a pilha de Desfazer.
         if (key === "layout" && !layoutDataChanged(last.layout, item.layout)) continue;
         // O editor de documentos tem salvamento e histórico próprios.
-        if ((key === "title" || key === "content") && !item.sticky && !item.studio) continue;
+        if ((key === "title" || key === "content") && !item.sticky && !item.studio && !item.block) continue;
         Object.assign(patch.before, { [key]: last[key] });
         Object.assign(patch.after, { [key]: item[key] });
       }
@@ -179,6 +182,7 @@ export function useBoardHistory(
 
   return {
     restore,
+    entries:history.undo,
     canUndo: !!history.undo.length,
     canRedo: !!history.redo.length,
     persistenceMessage: stored.message,

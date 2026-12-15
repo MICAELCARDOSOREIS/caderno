@@ -1,22 +1,31 @@
 "use client";
 
-import { List, Maximize, Minus, Plus, Search } from "lucide-react";
+import { useState } from "react";
+import { blockLabels,isBlockKind } from "@/shared/lib/workspace-block";
+import { BoardWorkbench } from "./BoardWorkbench";
+import { List, Maximize, Minus, Plus, Search, Trash2, X } from "lucide-react";
 import type { LibraryItem } from "@/shared/types/domain";
 import { Studio } from "@/shared/ui/studio/Studio";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import { BOARD_CARD_HEIGHT, BOARD_CARD_WIDTH } from "../model/boardConstants";
-import { expandSelection, isBoardFrame } from "../viewmodel/boardPresentation";
+import type { BoardCommand } from "../model/libraryTypes";
+import { computeLinkGeometry, expandSelection, isBoardFrame } from "../viewmodel/boardPresentation";
 import { useLibraryBoardViewModel } from "../viewmodel/useLibraryBoardViewModel";
+import { downloadMarkdownFile, exportBoardToPng } from "./boardExport";
+import { BoardCommandPalette } from "./BoardCommandPalette";
+import { ObjectLayer, ResizeControls } from "./BoardTransform";
 import { BoardAiPanel } from "./BoardAiPanel";
 import { BoardCardItem } from "./BoardCardItem";
 import { BoardActions, BoardControls, MiniMap } from "./BoardControls";
 import { BoardFrame } from "./BoardFrame";
 import { BoardMapGroup, MapConnectBar } from "./BoardMap";
+import { MarkTools } from "./ShapePicker";
 import { MarkEditor } from "./BoardMarks";
 import { BoardHudOverlays, BoardWorldOverlays } from "./BoardOverlays";
 import { DrawOptionsBar } from "./BoardSketch";
 import { BoardTemplatesModal } from "./BoardTemplatesModal";
 import { BoardTimer } from "./BoardTimer";
+import { BoardModes } from "./BoardModes";
 import { BoardToolRail } from "./BoardToolRail";
 
 type Props = {
@@ -27,7 +36,7 @@ type Props = {
   pageId: string;
   closePage: () => void;
   options: (id: string) => void;
-  add: () => void;
+  add: (file?:File) => void;
   catalog: () => void;
 };
 
@@ -44,11 +53,45 @@ export function LibraryBoard({
 }: Props) {
   const vm = useLibraryBoardViewModel({ documentItem, items, pageId, read, open });
 
+  const [more,toggleMore]=useState(false);
+  const kind = isBlockKind(vm.mode)?vm.mode:null;
+  const selected = vm.selectedObjects.length === 1 ? vm.selectedObjects[0].item : undefined;
+  const selectedLinkMeta = vm.selectedLink
+    ? vm.boardLayout.linkMeta?.[vm.selectedLink.key]
+    : undefined;
+
+  function handleCommand(action: BoardCommand) {
+    if (action === "export-md" || action === "export-png") {
+      const singleFrame =
+        vm.selectedObjects.length === 1 && isBoardFrame(vm.selectedObjects[0].item)
+          ? vm.selectedObjects[0].item.id
+          : undefined;
+      if (action === "export-md") {
+        const md = vm.exportMarkdown(singleFrame);
+        downloadMarkdownFile(
+          `${documentItem.title || "quadro"}${singleFrame ? "-moldura" : ""}`,
+          md,
+        );
+      } else {
+        exportBoardToPng(documentItem.title || "Quadro", vm.boardObjects, singleFrame);
+      }
+      vm.setContextMenu(null);
+      return;
+    }
+    vm.runCommand(action);
+  }
   return (
     <div className={s.desk} data-present={vm.presenting}>
       <div className={s.boardRow}>
         <div className={s.workspace} data-page-open={!!vm.page}>
-          <div className={s.board} data-presenting={vm.presenting} ref={vm.root}>
+          <div className={s.board} data-presenting={vm.presenting} ref={vm.root}
+            onDragOver={e=>{if(e.dataTransfer.types.includes("Files"))e.preventDefault();}}
+            onDrop={e=>{
+              if(!e.dataTransfer.files.length)return;
+              e.preventDefault();
+              vm.changeMode("documents");
+              add(e.dataTransfer.files[0]);
+            }}>
             <h1 className="sr-only">Quadro de {documentItem.title}</h1>
             <div
               className={s.viewport}
@@ -68,7 +111,7 @@ export function LibraryBoard({
               }}
               onWheel={(e) => {
                 if (!e.currentTarget.contains(e.target as Node)) return;
-                if ((e.target as Element).closest("textarea") && !e.ctrlKey) return;
+                if ((e.target as Element).closest("textarea,fieldset[data-editor]") && !e.ctrlKey) return;
                 vm.setSmooth(false);
                 if (vm.focused && !e.ctrlKey && !e.metaKey) {
                   vm.move({ ...vm.view, y: vm.view.y - e.deltaY });
@@ -105,6 +148,7 @@ export function LibraryBoard({
                       width={dims.w}
                       height={dims.h}
                       memberCount={vm.frameMemberCounts.get(item.id) ?? 0}
+                      progress={vm.frameProgress.get(item.id)}
                       tool={vm.itemTool}
                       selected={
                         vm.source === item.id ||
@@ -136,26 +180,64 @@ export function LibraryBoard({
                   );
                 })}
 
-                <svg className={s.paths} width="1" height="1" aria-hidden="true">
+                <svg className={s.paths} width="1" height="1">
+                  <defs>
+                    <marker
+                      id="board-link-arrow"
+                      viewBox="0 0 10 10"
+                      refX="8"
+                      refY="5"
+                      markerWidth="6"
+                      markerHeight="6"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="currentColor" />
+                    </marker>
+                  </defs>
                   {vm.state.links?.map(({ from, to }) => {
                     if (!from.startsWith("lib:") || !to.startsWith("lib:")) return null;
-                    const a = vm.linkAnchor(from.slice(4));
-                    const b = vm.linkAnchor(to.slice(4));
-                    if (!a || !b) return null;
-                    const mid = (a.x + b.x) / 2;
+                    const boxA = vm.linkBox(from.slice(4));
+                    const boxB = vm.linkBox(to.slice(4));
+                    if (!boxA || !boxB) return null;
+                    const { path, midX, midY } = computeLinkGeometry(boxA, boxB);
+                    const key = `${from}->${to}`;
+                    const meta = vm.boardLayout.linkMeta?.[key];
+                    const selectedLink = vm.selectedLink?.key === key;
+                    const selectLink = (e: React.MouseEvent) => {
+                      if (vm.tool !== "select" || vm.presenting) return;
+                      e.stopPropagation();
+                      vm.setSelectedIds([]);
+                      vm.setSelectedNode(null);
+                      vm.setSelectedLink({ key, from, to });
+                    };
                     return (
-                      <path
-                        data-link=""
-                        key={from + to}
-                        d={`M${a.x} ${a.y} C${mid} ${a.y},${mid} ${b.y},${b.x} ${b.y}`}
-                      />
+                      <g key={key} data-link-group="" data-selected={selectedLink}>
+                        <path
+                          data-link=""
+                          d={path}
+                          strokeDasharray={meta?.style === "solid" ? "none" : undefined}
+                          markerEnd={meta?.arrow ? "url(#board-link-arrow)" : undefined}
+                          onClick={selectLink}
+                        />
+                        {meta?.label && (
+                          <text
+                            x={midX}
+                            y={midY - 8}
+                            textAnchor="middle"
+                            className={s.linkLabel}
+                            onClick={selectLink}
+                          >
+                            {meta.label}
+                          </text>
+                        )}
+                      </g>
                     );
                   })}
                 </svg>
 
                 {vm.mapItems.map((mapItem) => (
+                  <ObjectLayer key={mapItem.id} object={vm.objectById.get(mapItem.id)!} point={vm.mapOrigin(mapItem.id)}>
                   <BoardMapGroup
-                    key={mapItem.id}
                     item={mapItem}
                     origin={vm.mapOrigin(mapItem.id)}
                     isMain={mapItem.id === documentItem.id}
@@ -218,19 +300,21 @@ export function LibraryBoard({
                       });
                     }}
                   />
+                  </ObjectLayer>
                 ))}
 
                 {vm.cardItems.map((item) => {
                   const p = vm.cardPoint(item.id)!;
-                  const dims = vm.sizes.get(item.id)!;
+                  const dims = vm.naturalSizes.get(item.id)!;
                   const isSelected =
                     vm.source === item.id ||
                     vm.selectedSet.has(item.id) ||
                     Boolean(vm.movingItems?.has(item.id));
                   return (
+                    <ObjectLayer key={item.id} object={vm.objectById.get(item.id)!} point={p}>
                     <BoardCardItem
-                      key={item.id}
                       item={item}
+                      linkedBadge={vm.linkedBadgeByItemId.get(item.id)}
                       point={p}
                       dims={dims}
                       documentId={documentItem.id}
@@ -243,6 +327,7 @@ export function LibraryBoard({
                       searching={vm.searching}
                       view={vm.view}
                       size={vm.size}
+                      documentTools={vm.documentTools}
                       side={vm.side}
                       footer={vm.footer}
                       rootRef={vm.root}
@@ -283,9 +368,13 @@ export function LibraryBoard({
                         )
                       }
                     />
+                    </ObjectLayer>
                   );
                 })}
 
+                {vm.lasso && <svg width="1" height="1" style={{position:"absolute",overflow:"visible",pointerEvents:"none",zIndex:22000}}>
+                  <polygon points={vm.lasso.map(p=>p.x+","+p.y).join(" ")} stroke="var(--role-work)" fill="var(--role-work)" fillOpacity=".1" strokeWidth={1/vm.view.zoom}/>
+                </svg>}
                 <BoardWorldOverlays
                   guides={vm.guides}
                   marqueeBox={vm.marqueeBox}
@@ -310,6 +399,12 @@ export function LibraryBoard({
                     placeholder="Buscar…"
                     aria-label="Buscar no quadro"
                     value={vm.query}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        vm.focusNextMatch();
+                      }
+                    }}
                     onChange={(e) => {
                       vm.setSelectedNode(null);
                       vm.setSelectedIds([]);
@@ -323,7 +418,7 @@ export function LibraryBoard({
                 <BoardControls
                   layout={vm.boardLayout}
                   patch={vm.patchBoardLayout}
-                  run={vm.runCommand}
+                  run={handleCommand}
                   history={vm.boardHistory}
                   settings={vm.settingsOpen}
                   toggle={() => {
@@ -340,23 +435,42 @@ export function LibraryBoard({
                     (o) => o.item.id !== documentItem.id && !o.item.layout?.locked,
                   )}
                   onToggleMoveByClick={() => vm.setMoveByClick((v) => !v)}
-                />
+                  toneFilter={vm.toneFilter}
+                  onToneFilterChange={vm.setToneFilter}
+                  kindFilter={vm.kindFilter}
+                  onKindFilterChange={vm.setKindFilter}
+                  onOpenCommandPalette={() => {
+                    vm.setSettingsOpen(false);
+                    vm.setPaletteOpen(true);
+                  }}
+                  onOpenImportMarkdown={() => {
+                    vm.setSettingsOpen(false);
+                    vm.setImportMdOpen(true);
+                  }}
+                >
+                  <BoardModes mode={vm.mode} change={mode=>{toggleMore(false);vm.changeMode(mode);}} />
+                  <button type="button" aria-label="Mais ferramentas" aria-expanded={more} title={kind?blockLabels[kind]:"Mais ferramentas (/)"} onClick={()=>toggleMore(!more)}><Plus size={16}/><span>{vm.activeSection|| (kind?blockLabels[kind]:"Mais")}</span></button>
+                </BoardControls>
 
                 <BoardToolRail
+                  key={vm.mode}
+                  onNewBlock={kind?()=>vm.createBlock(kind):undefined}
+                  mode={vm.mode}
+                  documentToolsRef={vm.setDocumentTools}
+                  onAddConcept={vm.mapItems.length ? () => {
+                    const map = vm.activeMap ?? vm.mapItems.find(item => vm.selectedSet.has(item.id)) ?? vm.mapItems[0];
+                    if (vm.selectedNode && vm.activeMap) vm.addMapChild(map, vm.selectedNode.nodeId);
+                    else vm.addMapConcept(map);
+                  } : undefined}
                   tool={vm.tool}
                   aiOpen={vm.aiOpen}
-                  hasSelection={vm.selectedObjects.length > 0}
                   hasStickySelection={vm.selectedObjects.some(
                     (o) => o.item.sticky && !isBoardFrame(o.item),
                   )}
                   onChooseTool={vm.choose}
                   onCreateFrame={() => vm.createFrame(vm.selectedObjects.length > 0)}
-                  onCreateText={() =>
-                    vm.write({ id: "", title: "", mark: { kind: "texto", tone: "done" } })
-                  }
-                  onCreateShape={() =>
-                    vm.write({ id: "", title: "", mark: { kind: "retângulo", tone: "work" } })
-                  }
+                  onCreateText={() => vm.insertMark({ kind: "texto", tone: "done" })}
+                  onCreateShape={vm.insertMark}
                   onCreateNote={() => vm.write({ id: "", title: "", content: "" })}
                   onCreateSheet={vm.createSheet}
                   onCreatePage={vm.createPage}
@@ -366,7 +480,7 @@ export function LibraryBoard({
                   onCreateKanban={vm.createKanbanFromSelection}
                   onCreateTimeline={vm.createTimeline}
                   onOpenTemplates={() => vm.setTemplatesOpen(true)}
-                  onAttachMaterial={add}
+                  onAttachMaterial={()=>add()}
                   onToggleAi={() => vm.setAiOpen((v) => !v)}
                   onClearNode={() => vm.setSelectedNode(null)}
                 />
@@ -377,6 +491,31 @@ export function LibraryBoard({
               </div>
             )}
 
+            {!vm.visible.length && !vm.searching && !vm.presenting && !vm.isDrawing && (
+              <div className={s.empty}>
+                <strong>{isBlockKind(vm.mode)?blockLabels[vm.mode]:{
+                  planning: "Organize suas ideias",
+                  documents: "Crie seu primeiro documento",
+                  maps: "Comece com uma ideia central",
+                  drawing: "Desenhe livremente no quadro",
+                  diagrams: "Crie seu primeiro diagrama",
+                }[vm.mode]}</strong>
+                <p>Use a barra de ferramentas para começar.</p>
+                {kind && <button onClick={()=>vm.createBlock(kind)}>Criar {blockLabels[kind]}</button>}
+                {vm.mode === "planning" && <button onClick={() => vm.write({ id: "", title: "", content: "" })}>Criar nota</button>}
+                {vm.mode === "documents" && <button onClick={vm.createSheet}>Criar documento</button>}
+                {vm.mode === "maps" && <button onClick={() => vm.createMap(false)}>Criar mapa</button>}
+                {vm.mode === "drawing" && <button onClick={() => vm.choose("pen")}>Usar caneta</button>}
+                {vm.mode === "diagrams" && <button onClick={() => vm.insertMark({kind:"retângulo", tone:"work"})}>Inserir retângulo</button>}
+              </div>
+            )}
+
+            {!vm.presenting && vm.tool === "select" && selected?.sticky && !isBoardFrame(selected) && !selected.layout?.locked && (
+              <MarkTools item={selected} update={patch => vm.updateLibraryItem(selected.id, patch)}
+                edit={() => vm.write({ ...selected, title: selected.title === "Sem título" ? "" : selected.title })} />
+            )}
+            <ResizeControls vm={vm} />
+            {!vm.presenting && <BoardWorkbench vm={vm} open={more} toggle={toggleMore}/>}
             <BoardHudOverlays
               presenting={vm.presenting}
               orderedFrameSlides={vm.orderedFrameSlides}
@@ -388,7 +527,7 @@ export function LibraryBoard({
                 vm.setPresenting(false);
                 vm.move(undefined);
               }}
-              hasVisible={vm.visible.length > 0}
+              hasVisible={vm.visible.length > 0 || (!vm.searching)}
               onClearSearch={() => vm.search("")}
               tool={vm.tool}
               source={vm.source}
@@ -406,18 +545,24 @@ export function LibraryBoard({
 
             {!vm.presenting && vm.aiOpen && (
               <BoardAiPanel
+                only={vm.mode === "maps" ? "mindmap" : vm.mode === "diagrams" ? "mermaid" : undefined}
                 boardTitle={documentItem.title}
                 selectedItems={vm.selectedObjects.map((o) => o.item)}
-                onApply={vm.applyAiResult}
+                onApply={result => {
+                  if (result.kind === "mindmap") vm.changeMode("maps");
+                  if (result.kind === "mermaid") vm.changeMode("diagrams");
+                  vm.applyAiResult(result);
+                }}
                 onClose={() => vm.setAiOpen(false)}
               />
             )}
 
             {!vm.presenting && vm.contextMenu && (
               <BoardActions
+                canFrame={vm.mode === "planning" || vm.mode === "documents"}
                 selected={vm.selectedObjects}
                 rootId={documentItem.id}
-                run={vm.runCommand}
+                run={handleCommand}
                 menu={vm.contextMenu}
                 close={() => vm.setContextMenu(null)}
                 searching={vm.searching}
@@ -464,11 +609,62 @@ export function LibraryBoard({
                     onWidthChange={vm.setDrawWidth}
                     onClose={() => vm.choose("select")}
                   />
+                ) : vm.selectedLink && vm.tool === "select" ? (
+                  <div className={s.linkInspector} role="group" aria-label="Propriedades da conexão">
+                    <input
+                      type="text"
+                      aria-label="Rótulo da conexão"
+                      placeholder="Rótulo da conexão…"
+                      maxLength={60}
+                      value={selectedLinkMeta?.label ?? ""}
+                      onChange={(e) =>
+                        vm.updateLinkMeta(vm.selectedLink!.key, { label: e.target.value })
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        vm.updateLinkMeta(vm.selectedLink!.key, {
+                          style: selectedLinkMeta?.style === "solid" ? "dashed" : "solid",
+                        })
+                      }
+                    >
+                      {selectedLinkMeta?.style === "solid" ? "Tracejada" : "Sólida"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(selectedLinkMeta?.arrow)}
+                      onClick={() =>
+                        vm.updateLinkMeta(vm.selectedLink!.key, {
+                          arrow: !selectedLinkMeta?.arrow,
+                        })
+                      }
+                    >
+                      {selectedLinkMeta?.arrow ? "Sem seta" : "Seta"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Remover conexão"
+                      title="Remover conexão"
+                      onClick={vm.removeSelectedLink}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Fechar conexão"
+                      title="Fechar"
+                      onClick={() => vm.setSelectedLink(null)}
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
                 ) : vm.selectedObjects.length > 0 && vm.tool === "select" ? (
                   <BoardActions
+                    canFrame={vm.mode === "planning" || vm.mode === "documents"}
                     selected={vm.selectedObjects}
                     rootId={documentItem.id}
-                    run={vm.runCommand}
+                    run={handleCommand}
                     close={() => vm.setSelectedIds([])}
                     searching={vm.searching}
                   />
@@ -531,7 +727,27 @@ export function LibraryBoard({
             <BoardTemplatesModal
               open={vm.templatesOpen}
               onClose={() => vm.setTemplatesOpen(false)}
-              onApply={vm.applyTemplate}
+              onApply={template => {
+                if (template === "fluxograma") vm.changeMode("diagrams");
+                if (template === "estudo") vm.changeMode("maps");
+                vm.applyTemplate(template);
+              }}
+            />
+            <BoardCommandPalette
+              paletteOpen={vm.paletteOpen}
+              onClosePalette={() => vm.setPaletteOpen(false)}
+              importMdOpen={vm.importMdOpen}
+              onCloseImportMd={() => vm.setImportMdOpen(false)}
+              onOpenImportMd={() => vm.setImportMdOpen(true)}
+              onCommand={handleCommand}
+              onImportMarkdown={vm.importMarkdown}
+              hasSelection={vm.selectedObjects.length > 0}
+              hasSingleItem={
+                vm.selectedObjects.length === 1 && !isBoardFrame(vm.selectedObjects[0].item)
+              }
+              hasSingleFrame={
+                vm.selectedObjects.length === 1 && isBoardFrame(vm.selectedObjects[0].item)
+              }
             />
           </div>
           {vm.page?.studio?.kind === "page" && (

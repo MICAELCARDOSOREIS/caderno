@@ -2,11 +2,13 @@
 
 import React, { useEffect, useRef } from "react";
 import { markdownToCleanHtml } from "@/shared/lib/artifact-export";
+import type { LibraryItem } from "@/shared/types/domain";
 import type { WordEditorHandle } from "../viewmodel/useLibraryReaderViewModel";
 
 export type { WordEditorHandle };
 
 interface WordEditorProps {
+  typography?: LibraryItem["typography"];
   markdown: string;
   onChangeMarkdown: (next: string) => void;
   paperLight: boolean;
@@ -96,6 +98,7 @@ export function htmlElementToMarkdown(root: HTMLElement): string {
 }
 
 export function WordEditor({
+  typography,
   markdown,
   onChangeMarkdown,
   paperLight,
@@ -228,7 +231,12 @@ export function WordEditor({
           onSelection?.(range.toString());
         }}
         onInput={emitChange}
-        style={{ fontSize: `${Math.round(zoom * 0.16)}px` }}
+        style={{
+          fontSize: Math.round(zoom * (typography?.size ?? 16) / 100),
+          fontFamily: typography?.font,
+          textAlign: typography?.align,
+          lineHeight: typography?.spacing,
+        }}
         className={`min-h-[calc(100dvh-13.5rem)] w-full overflow-x-auto rounded-2xl border px-8 py-10 leading-relaxed shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:px-14 sm:py-12 [&_blockquote]:my-4 [&_blockquote]:border-l-4 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h1]:mb-3 [&_h1]:mt-5 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mb-2.5 [&_h2]:mt-5 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:text-lg [&_h3]:font-semibold [&_li]:mb-1.5 [&_mark]:rounded [&_mark]:bg-[#FEF08A] [&_mark]:px-1 [&_mark]:text-[#111111] [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-3 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6 ${
           paperLight
             ? "border-[#E4E4E2] bg-white text-[#111111] [&_blockquote]:border-[#111111] [&_td]:border-[#E4E4E2] [&_th]:border-[#E4E4E2] [&_th]:bg-[#F6F6F5]"

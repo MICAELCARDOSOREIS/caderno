@@ -27,7 +27,7 @@ import {
   useDiaryStickersViewModel,
   type DiaryStickersSurface,
 } from "../viewmodel/useDiaryStickersViewModel";
-import s from "../diario.module.css";
+import s, { cssSelector } from "./diarioStyles";
 
 // A posição salva continua em porcentagem, mesmo quando o zoom muda a proporção do livro.
 function stickerVariables(item: Sticker): CSSProperties {
@@ -169,7 +169,7 @@ export function Editor({
   useEffect(() => {
     if (vm.activeStickerIndex === -1) return;
     function dismiss(e: PointerEvent) {
-      if (!(e.target instanceof Element && e.target.closest(`.${s.sticker}[aria-pressed="true"], .${s.tools}`))) {
+      if (!(e.target instanceof Element && e.target.closest(`${cssSelector(s.sticker)}[aria-pressed="true"], ${cssSelector(s.tools)}`))) {
         actions.setActiveStickerIndex(-1);
       }
     }

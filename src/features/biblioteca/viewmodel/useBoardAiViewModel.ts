@@ -18,9 +18,10 @@ export function useBoardAiViewModel(
   boardTitle: string,
   selectedItems: LibraryItem[],
   boardUseCases: IBoardUseCases = defaultBoardUseCases,
+  initialAction: BoardAiAction = "mindmap",
 ) {
   const { state } = useCaderno();
-  const [action, setAction] = useState<BoardAiAction>("mindmap");
+  const [action, setAction] = useState<BoardAiAction>(initialAction);
   const [prompt, setPrompt] = useState("");
   const [approvedContextKey, setApprovedContextKey] = useState("");
   const [model, setModel] = useState("local");

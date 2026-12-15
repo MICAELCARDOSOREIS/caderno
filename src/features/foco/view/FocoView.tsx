@@ -9,8 +9,17 @@ import { ChangePriorityModal } from "./ChangePriorityModal";
 import { FocusTimerCard } from "./FocusTimerCard";
 
 export function FocoView() {
-  const [{ priorityTitle, priorityDescription, todaySummary }] =
-    useFocoViewModel();
+  const [
+    {
+      priorityTitle,
+      priorityDescription,
+      todaySummary,
+      focusTargets,
+      selectedTargetKey,
+      completeTaskOnFinish,
+    },
+    { applyFocusTarget, setCompleteTaskOnFinish },
+  ] = useFocoViewModel();
   const [priorityModalOpen, setPriorityModalOpen] = useState(false);
 
   return (
@@ -49,6 +58,37 @@ export function FocoView() {
                   {todaySummary.formattedSummary}
                 </span>
               </div>
+              {focusTargets.length > 0 && (
+                <div className="mt-4 space-y-2 border-t border-[var(--surface-dark-border)] pt-3">
+                  <label className="block text-xs text-[var(--text-dark-secondary)]">
+                    Conectar tarefa da Agenda ou cartão do Quadro
+                    <select
+                      aria-label="Focar em tarefa ou cartão"
+                      value={selectedTargetKey}
+                      onChange={(e) => applyFocusTarget(e.target.value)}
+                      className="mt-1.5 w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3 py-2 text-xs text-[var(--text-dark-primary)]"
+                    >
+                      <option value="">Selecionar item conectado…</option>
+                      {focusTargets.map((target) => (
+                        <option key={target.key} value={target.key}>
+                          {target.kind === "task" ? "[Agenda] " : "[Quadro] "}
+                          {target.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {selectedTargetKey.startsWith("task:") && (
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-dark-secondary)]">
+                      <input
+                        type="checkbox"
+                        checked={completeTaskOnFinish}
+                        onChange={(e) => setCompleteTaskOnFinish(e.target.checked)}
+                      />
+                      Concluir tarefa automaticamente ao finalizar ciclo
+                    </label>
+                  )}
+                </div>
+              )}
             </Card>
 
             {GUIDANCE_CARDS.map((card) => (

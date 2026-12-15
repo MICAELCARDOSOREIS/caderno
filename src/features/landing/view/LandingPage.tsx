@@ -11,12 +11,14 @@ import Link from "next/link";
 import { PreviewProvider } from "./PreviewState";
 import { FocusTimerProvider } from "./FocusTimer";
 import { ColorGuide } from "./ColorGuide";
+import { EditorialShowcase } from "./EditorialShowcase";
 import { HeroMindMapCanvas } from "./HeroMindMapCanvas";
 import { HeroQuickStart } from "./HeroQuickStart";
 import { InteractivePreview } from "./InteractivePreview";
 import { FeatureVisual } from "./FeatureVisuals";
+import { MobileNav } from "./MobileNav";
 import { ProofRibbon } from "./ProofRibbon";
-import styles from "../components/landing.module.css";
+import styles from "./landingStyles";
 import {
   COMO_FUNCIONA,
   DUVIDAS_FREQUENTES,
@@ -34,20 +36,14 @@ const COMPACT_ICONS: Record<
   Exclude<FeatureResource["id"], "diario" | "biblioteca">,
   { icon: typeof Clock; color: string; bg: string }
 > = {
-  foco: { icon: Clock, color: "var(--l-focus-ink)", bg: "#FFF2E6" },
-  agenda: { icon: Calendar, color: "var(--l-work-ink)", bg: "#ECF3FF" },
-  habitos: { icon: Target, color: "var(--l-habit-ink)", bg: "#E7F6FC" },
-  chat: { icon: Sparkles, color: "var(--l-habit-ink)", bg: "#E7F6FC" },
+  foco: { icon: Clock, color: "var(--l-focus-ink)", bg: "var(--l-focus-tint)" },
+  agenda: { icon: Calendar, color: "var(--l-work-ink)", bg: "var(--l-work-tint)" },
+  habitos: { icon: Target, color: "var(--l-habit-ink)", bg: "var(--l-habit-tint)" },
+  chat: { icon: Sparkles, color: "var(--l-habit-ink)", bg: "var(--l-habit-tint)" },
 };
 
 export function LandingPage() {
-  return (
-    <FocusTimerProvider>
-      <PreviewProvider>
-        <LandingContent />
-      </PreviewProvider>
-    </FocusTimerProvider>
-  );
+  return <LandingContent />;
 }
 
 function LandingContent() {
@@ -103,6 +99,7 @@ function LandingContent() {
                 <span className={styles.btnNavFull}>Comece gratuitamente</span>
                 <span className={styles.btnNavShort}>Criar conta</span>
               </Link>
+              <MobileNav />
             </div>
           </div>
         </div>
@@ -115,11 +112,11 @@ function LandingContent() {
             <div className={styles.heroGrid}>
               <div className={styles.heroCopy}>
                 <h1 id="hero-title" className={`${styles.heroTitle} ${styles.stagger1}`}>
-                  Foco, agenda e estudos conectados no mesmo caderno
+                  Foco, agenda e estudos no mesmo caderno.
                 </h1>
 
                 <p className={`${styles.heroLead} ${styles.stagger2}`}>
-                  Anotações soltas fragmentam seu dia. O Caderno. reúne prioridade em blocos de 25 minutos, agenda 24h, diário pautado, hábitos e mapas mentais em um espaço monocromático feito para pensar com calma.
+                  Chega de pular entre cinco apps para organizar o dia. Reúna prioridade em blocos de 25 minutos, agenda 24h, hábitos, diário privado e mapas mentais em um espaço silencioso.
                 </p>
 
                 <div className={`${styles.heroFormWrap} ${styles.stagger3}`}>
@@ -128,7 +125,7 @@ function LandingContent() {
 
                 <div className={`${styles.heroSubRow} ${styles.stagger3}`}>
                   <span className={styles.heroMeta}>
-                    Grátis para começar · Sem anúncios · Backup em JSON e Markdown
+                    Grátis para começar · Sem anúncios · Seus dados em JSON e Markdown
                   </span>
                   <a href="#previa" className={styles.heroSubLink}>
                     <span>Testar sem conta</span>
@@ -158,9 +155,9 @@ function LandingContent() {
               <div className="max-w-2xl">
                 <p className={styles.sectionEyebrow}>Prévia ao vivo</p>
                 <h2 id="previa-heading" className={`${styles.h2} mt-2.5`}>
-                  Experimente um dia no Caderno.{" "}
+                  Teste um dia real no Caderno.{" "}
                   <span className={`muted ${styles.h2Muted}`}>
-                    Cronômetro, agenda, hábitos e módulos funcionam nesta prévia.
+                    Inicie o cronômetro, marque hábitos e explore os módulos direto aqui.
                   </span>
                 </h2>
               </div>
@@ -172,7 +169,11 @@ function LandingContent() {
             </div>
 
             <div className="mt-8">
-              <InteractivePreview />
+              <FocusTimerProvider>
+                <PreviewProvider>
+                  <InteractivePreview />
+                </PreviewProvider>
+              </FocusTimerProvider>
             </div>
           </div>
         </section>
@@ -190,7 +191,7 @@ function LandingContent() {
                 <h2 id="recursos-heading" className={`${styles.h2} mt-2.5`}>
                   Recursos.{" "}
                   <span className={`muted ${styles.h2Muted}`}>
-                    Diário, foco, agenda, hábitos e estudos na mesma rotina.
+                    Tudo o que sustenta sua rotina, sem ruído visual.
                   </span>
                 </h2>
               </div>
@@ -303,6 +304,9 @@ function LandingContent() {
             </ol>
           </div>
         </section>
+
+        {/* Vitrine editorial: claro para pensar, escuro para executar */}
+        <EditorialShowcase />
 
         {/* Sistema de cores em faixa de contraste escura */}
         <ColorGuide />

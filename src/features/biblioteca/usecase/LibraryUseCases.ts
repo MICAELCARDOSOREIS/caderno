@@ -15,9 +15,11 @@ import {
   duplicate,
   excerpts,
   grade,
+  gradeDifficulty,
   matches,
   parseCards,
   pdfDocument,
+  type ReviewDifficulty,
 } from "./libraryCatalog";
 
 export interface CatalogFilterInput {
@@ -86,6 +88,7 @@ export interface ILibraryUseCases {
   buildStudyExcerpts(items: LibraryItem[], query: string): string;
   parseReviewCards(text: string): { question: string; answer: string }[];
   gradeReviewCard(card: ReviewCard, correct: boolean, today: string): ReviewCard;
+  gradeReviewByDifficulty(card: ReviewCard, rating: ReviewDifficulty, today: string): ReviewCard;
 }
 
 export class LibraryUseCases implements ILibraryUseCases {
@@ -397,5 +400,13 @@ export class LibraryUseCases implements ILibraryUseCases {
 
   gradeReviewCard(card: ReviewCard, correct: boolean, today: string): ReviewCard {
     return grade(card, correct, today);
+  }
+
+  gradeReviewByDifficulty(
+    card: ReviewCard,
+    rating: ReviewDifficulty,
+    today: string,
+  ): ReviewCard {
+    return gradeDifficulty(card, rating, today);
   }
 }

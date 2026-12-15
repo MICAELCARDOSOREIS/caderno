@@ -12,10 +12,14 @@ import {
 } from "../model/boardConstants";
 import type {
   BoardGridMode,
+  BoardKindFilter,
+  BoardLinkMeta,
+  BoardMode,
   BoardObject,
   BoardTool,
   BoardView,
   Box,
+  FrameProgress,
   MarkDraft,
   Point,
 } from "../model/libraryTypes";
@@ -41,8 +45,13 @@ import {
   tableSize,
   timelineSize,
 } from "../usecase/boardLayout";
+import { materialsForMode, modeForItem } from "../usecase/boardMode";
 import { matches } from "../usecase/libraryCatalog";
-import { getMapBounds, moveConcept } from "../usecase/mapGeometry";
+import { getMapBounds } from "../usecase/mapGeometry";
+import { buildBlockItem } from "../usecase/workspaceBlocks";
+import type { BlockKind } from "@/shared/lib/workspace-block";
+import { scaledBox } from "../usecase/boardTransform";
+import { useObjectTransform } from "./useObjectTransform";
 import { useBoardCommands } from "./useBoardCommands";
 import { useBoardHistory } from "./useBoardHistory";
 import { useBoardInteractions } from "./useBoardInteractions";
@@ -82,24 +91,48 @@ export function useLibraryBoardViewModel(
     pageId: string;
     read: (id: string) => void;
     open: (id: string) => void;
+    onExport?: (format: "md" | "png", frameId?: string) => void;
   },
   boardUseCases: IBoardUseCases = defaultBoardUseCases,
 ) {
-  const { documentItem, items, pageId, read, open } = params;
-  const { state, toggleLink, addLibraryItem, updateLibraryItem, deleteLibraryItem } = useCaderno();
+  const { documentItem, items:allItems, pageId, read, open } = params;
+  const [section,setSection]=useState("");
+  const sections=documentItem.layout?.sections??[];
+  const activeSection=sections.includes(section)?section:"";
+  const items=useMemo(()=>allItems.filter(item=>(item.layout?.section??"")===activeSection),[allItems,activeSection]);
+  const {
+    state,
+    toggleLink,
+    addLibraryItem: addItem,
+    updateLibraryItem,
+    deleteLibraryItem,
+    addTask,
+    addGoal,
+    triggerActionCue,
+  } = useCaderno();
+  const addLibraryItem:typeof addItem = draft=>addItem(activeSection?{...draft,layout:{...draft.layout,section:activeSection}}:draft);
   const boardHistory = useBoardHistory(documentItem.id, boardUseCases);
   const root = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ x: 960, y: 640 });
   const [tool, setTool] = useState<BoardTool>("select");
   const [source, connect] = useState("");
   const [query, search] = useState("");
-  const page = items.find((item) => item.id === pageId && item.studio?.kind === "page");
+  const [mode, setMode] = useState<BoardMode>(() => modeForItem(documentItem));
+  const [documentTools, setDocumentTools] = useState<HTMLDivElement | null>(null);
+  const [camera, move] = useState<BoardView>();
+  const cameraRef = useRef<BoardView | undefined>(camera);
+  cameraRef.current = camera;
+  const transform = useObjectTransform(updateLibraryItem, move);
+  const scopedItems = useMemo(
+    () => tool === "link" && mode === "planning" ? items : materialsForMode(items, mode, state.links),
+    [items, mode, tool, state.links],
+  );
+  const page = mode === "documents" ? scopedItems.find(item => item.id === pageId && item.studio?.kind === "page") : undefined;
   const [side, setSide] = useState<HTMLDivElement | null>(null);
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const [selectedSheet, selectSheet] = useState(pageId);
   const [note, write] = useState<MarkDraft>();
   const [focusId, focus] = useState("");
-  const [camera, move] = useState<BoardView>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [contextMenu, setContextMenu] = useState<Point | null>(null);
   const [presenting, setPresenting] = useState(false);
@@ -108,6 +141,11 @@ export function useLibraryBoardViewModel(
   const [aiOpen, setAiOpen] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
   const [voting, setVoting] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [importMdOpen, setImportMdOpen] = useState(false);
+  const [toneFilter, setToneFilter] = useState<BoardMark["tone"] | "">("");
+  const [kindFilter, setKindFilter] = useState<BoardKindFilter>("all");
+  const matchCursorRef = useRef(0);
   const [drawTone, setDrawTone] = useState<BoardMark["tone"]>("done");
   const [drawWidth, setDrawWidth] = useState(4.5);
   const [smooth, setSmooth] = useState(false);
@@ -117,6 +155,9 @@ export function useLibraryBoardViewModel(
     null,
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedLink, setSelectedLink] = useState<{ key: string; from: string; to: string } | null>(
+    null,
+  );
   const [moveByClick, setMoveByClick] = useState(false);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const [resizingSize, setResizingSize] = useState<{ id: string; width: number }>();
@@ -131,7 +172,32 @@ export function useLibraryBoardViewModel(
   const miniOpen = boardLayout.mini !== false;
 
   const searching = !!query.trim();
-  const visible = useMemo(() => items.filter((i) => matches(i, query)), [items, query]);
+  const hasVisualFilter = searching || toneFilter !== "" || kindFilter !== "all";
+  const visible = useMemo(
+    () =>
+      scopedItems
+        .filter((i) => {
+          if (!matches(i, query)) return false;
+          if (toneFilter && i.mark?.tone !== toneFilter) return false;
+          if (kindFilter === "notes") return Boolean(i.sticky && !isBoardFrame(i));
+          if (kindFilter === "frames") return isBoardFrame(i);
+          if (kindFilter === "maps") return isMapItem(i) || isMermaidItem(i);
+          if (kindFilter === "structured") {
+            return (
+              isTableItem(i) ||
+              isKanbanItem(i) ||
+              isTimelineItem(i) ||
+              isBoardDocument(i) ||
+              i.studio?.kind === "page"
+            );
+          }
+          return true;
+        })
+        .map((item) =>
+          transform.preview?.id === item.id ? { ...item, ...transform.preview.patch } : item,
+        ),
+    [scopedItems, query, toneFilter, kindFilter, transform.preview],
+  );
   const visibleIds = useMemo(() => new Set(visible.map((i) => i.id)), [visible]);
   const selectedSet = useMemo(
     () => new Set(selectedIds.filter((id) => visibleIds.has(id))),
@@ -150,7 +216,7 @@ export function useLibraryBoardViewModel(
     selectSheet(pageId);
   }, [pageId]);
 
-  const mainIsMap = isMapItem(documentItem);
+  const mainIsMap = isMapItem(documentItem) && visibleIds.has(documentItem.id);
 
   const mainMapReserved = useMemo(() => {
     if (!mainIsMap) return [] as Box[];
@@ -162,12 +228,12 @@ export function useLibraryBoardViewModel(
       main.studio.cards,
     );
     return [
-      {
+      scaledBox(main, {
         x: bounds.x,
         y: bounds.y - MAP_HEADER_HEIGHT - 10,
         w: bounds.w,
         h: bounds.h + MAP_HEADER_HEIGHT + 10,
-      },
+      }),
     ];
   }, [mainIsMap, mapItems, documentItem.id]);
 
@@ -175,10 +241,11 @@ export function useLibraryBoardViewModel(
     setHeights((old) => (old[id] === value ? old : { ...old, [id]: value }));
   }, []);
 
-  const sizes = useMemo(
+  const naturalSizes = useMemo(
     () =>
       new Map(
         regularItems.map((item) => {
+          if (item.block) return [item.id, {w:660,h:455}];
           if (isBoardFrame(item)) {
             const frameDim =
               resizingFrameSize?.id === item.id ? resizingFrameSize.size : item.layout!.frame!;
@@ -204,6 +271,11 @@ export function useLibraryBoardViewModel(
     [regularItems, heights, resizingSize, resizingFrameSize],
   );
 
+  const sizes = useMemo(() => new Map(regularItems.map(item => {
+    const { w, h } = scaledBox(item, {x:0, y:0, ...naturalSizes.get(item.id)!});
+    return [item.id, {w,h}];
+  })), [regularItems, naturalSizes]);
+
   const columns = Math.max(
     1,
     Math.min(
@@ -212,9 +284,10 @@ export function useLibraryBoardViewModel(
       Math.ceil(Math.sqrt(Math.max(1, regularItems.length))),
     ),
   );
+  const autoArrange = searching || (mode==="planning" && tool==="link");
   const cardPositions = useMemo(
-    () => layoutCards(regularItems, columns, searching, mainMapReserved, sizes),
-    [regularItems, columns, searching, mainMapReserved, sizes],
+    () => layoutCards(regularItems, columns, autoArrange, mainMapReserved, sizes),
+    [regularItems, columns, autoArrange, mainMapReserved, sizes],
   );
 
   const mapOrigins = useMemo(() => {
@@ -230,45 +303,43 @@ export function useLibraryBoardViewModel(
 
     for (const item of mapItems) {
       if (item.id === documentItem.id) {
-        origins.set(item.id, !searching && item.position ? item.position : { x: 0, y: 0 });
+        origins.set(item.id, !autoArrange && item.position ? item.position : { x: 0, y: 0 });
         continue;
       }
-      if (!searching && item.position) {
+      if (!autoArrange && item.position) {
         origins.set(item.id, item.position);
         continue;
       }
       const localBounds = getMapBounds(item.studio.nodes, { x: 0, y: 0 }, item.studio.cards);
       const origin = { x: baseX - localBounds.x, y: nextY - localBounds.y };
       origins.set(item.id, origin);
-      nextY += localBounds.h + MAP_HEADER_HEIGHT + 64;
+      nextY += scaledBox(item, localBounds).h + MAP_HEADER_HEIGHT + 64;
     }
     return origins;
-  }, [mapItems, regularItems.length, cardPositions, documentItem.id, searching, sizes]);
+  }, [mapItems, regularItems.length, cardPositions, documentItem.id, autoArrange, sizes]);
 
   const boardObjects = useMemo<BoardObject[]>(() => {
     const list: BoardObject[] = [];
     for (const item of regularItems) {
       const origin = cardPositions.get(item.id);
       if (!origin) continue;
-      list.push({ item, origin, box: { x: origin.x, y: origin.y, ...sizes.get(item.id)! } });
+      const rawBox = { ...origin, ...naturalSizes.get(item.id)! };
+      list.push({ item, origin, rawBox, box: scaledBox(item, rawBox) });
     }
     for (const item of mapItems) {
       const origin = mapOrigins.get(item.id) ?? { x: 0, y: 0 };
       const bounds = getMapBounds(item.studio.nodes, origin, item.studio.cards);
-      const padX = Math.max(0, 480 - bounds.w) / 2;
-      list.push({
-        item,
-        origin,
-        box: {
-          x: bounds.x - padX,
-          y: bounds.y - MAP_HEADER_HEIGHT - 10,
-          w: Math.max(480, bounds.w),
-          h: bounds.h + MAP_HEADER_HEIGHT + 10,
-        },
-      });
+      const rawBox = {
+        x: bounds.x - Math.max(0, 480 - bounds.w) / 2,
+        y: bounds.y - MAP_HEADER_HEIGHT - 10,
+        w: Math.max(480, bounds.w),
+        h: bounds.h + MAP_HEADER_HEIGHT + 10,
+      };
+      list.push({ item, origin, rawBox, box: scaledBox(item, rawBox) });
     }
     return list;
-  }, [regularItems, cardPositions, mapItems, mapOrigins, sizes]);
+  }, [regularItems, cardPositions, mapItems, mapOrigins, naturalSizes]);
+  const objectById = useMemo(() => new Map(boardObjects.map(o => [o.item.id, o])), [boardObjects]);
 
   const selectedObjects = useMemo(
     () => boardObjects.filter((o) => selectedSet.has(o.item.id)),
@@ -294,33 +365,22 @@ export function useLibraryBoardViewModel(
     return counts;
   }, [boardObjects]);
 
-  const allBoxes = useMemo(() => {
-    const list: Box[] = [];
-    for (const item of regularItems) {
-      const p = cardPositions.get(item.id);
-      if (p) list.push({ x: p.x, y: p.y, ...sizes.get(item.id)! });
+  const frameProgress = useMemo(() => {
+    const map = new Map<string, FrameProgress>();
+    for (const obj of boardObjects) {
+      if (!isBoardFrame(obj.item)) continue;
+      map.set(obj.item.id, boardUseCases.computeFrameProgress(boardObjects, obj.box));
     }
-    for (const item of mapItems) {
-      const bounds = getMapBounds(
-        item.studio.nodes,
-        mapOrigins.get(item.id) ?? { x: 0, y: 0 },
-        item.studio.cards,
-      );
-      list.push({
-        x: bounds.x - Math.max(0, 540 - bounds.w) / 2,
-        y: bounds.y - MAP_HEADER_HEIGHT - 10,
-        w: Math.max(540, bounds.w),
-        h: bounds.h + MAP_HEADER_HEIGHT + 10,
-      });
-    }
-    return list;
-  }, [regularItems, cardPositions, mapItems, mapOrigins, sizes]);
+    return map;
+  }, [boardObjects, boardUseCases]);
+
+  const allBoxes = useMemo(() => boardObjects.map(o => o.box), [boardObjects]);
 
   const hasSheet = regularItems.some(isBoardDocument);
   const home = frameBoxes(
     allBoxes,
     size,
-    mainIsMap || hasSheet || !!mapItems.length || regularItems.some((i) => i.sticky),
+    mainIsMap || hasSheet || !!mapItems.length || regularItems.some((i) => i.sticky || i.block || i.layout?.scale || i.layout?.angle),
   );
   if (activeSheet && home.zoom < 0.32) {
     const first = allBoxes[regularItems.indexOf(activeSheet)];
@@ -328,7 +388,7 @@ export function useLibraryBoardViewModel(
     home.x = (size.x - first.w * home.zoom) / 2 - first.x * home.zoom;
     home.y = (size.x <= 660 ? 120 : 88) - first.y * home.zoom;
   }
-  if (!mapItems.length && !hasSheet && !regularItems.some((i) => i.sticky)) {
+  if (!mapItems.length && !hasSheet && !regularItems.some((i) => i.sticky || i.block || i.layout?.scale || i.layout?.angle)) {
     const first = cardPositions.get(documentItem.id) ?? cardPositions.values().next().value;
     if (
       first &&
@@ -373,10 +433,26 @@ export function useLibraryBoardViewModel(
     move(frameBoxes([orderedFrameSlides[clamped].box], size, true));
   }, [presenting, slideIndex, size, orderedFrameSlides, allBoxes]);
 
+  const previousIds = useRef(new Set(allItems.map(item => item.id)));
+  useEffect(() => {
+    const added = allItems.find(item => !previousIds.current.has(item.id));
+    previousIds.current = new Set(allItems.map(item => item.id));
+    if (added && activeSection && !added.layout?.section && added.boardId===documentItem.id) {
+      updateLibraryItem(added.id,{layout:{...added.layout,section:activeSection}});
+    }
+    if (added && !added.studio && !added.sticky && modeForItem(added) !== mode) {
+      setMode(modeForItem(added));
+      setTool("select");
+      setSelectedIds([]);
+      setSelectedNode(null);
+      setAiOpen(false);
+    }
+  }, [allItems, mode, activeSection,documentItem.id,updateLibraryItem]);
+
   const newest = items[1]?.id;
   useEffect(() => {
     search("");
-    move(undefined);
+    if (!cameraRef.current) move(undefined);
     connect("");
   }, [newest]);
 
@@ -385,8 +461,9 @@ export function useLibraryBoardViewModel(
     setTool(next);
     connect("");
     setSelectedNode(null);
+    setSelectedLink(null);
     setContextMenu(null);
-    if (next === "link" || next === "pan" || next === "pen" || next === "highlighter") {
+    if (next === "link" || next === "pan" || next === "eraser" || next === "pen" || next === "highlighter") {
       setSelectedIds([]);
     }
     if (next === "pen") {
@@ -404,6 +481,35 @@ export function useLibraryBoardViewModel(
     });
   }
 
+  function updateLinkMeta(key: string, patch: BoardLinkMeta | null) {
+    const current = { ...(documentItem.layout?.linkMeta ?? {}) };
+    const merged = patch ? { ...current[key], ...patch } : {};
+    if (
+      !patch ||
+      (!merged.label?.trim() && (!merged.style || merged.style === "dashed") && !merged.arrow)
+    ) {
+      delete current[key];
+    } else {
+      current[key] = {
+        ...(merged.label ? { label: merged.label } : {}),
+        ...(merged.style ? { style: merged.style } : {}),
+        ...(merged.arrow ? { arrow: true } : {}),
+      };
+    }
+    patchBoardLayout({ linkMeta: Object.keys(current).length ? current : undefined });
+  }
+
+  function removeSelectedLink() {
+    if (!selectedLink) return;
+    toggleLink(selectedLink.from, selectedLink.to);
+    updateLinkMeta(selectedLink.key, null);
+    setSelectedLink(null);
+  }
+
+  function exportMarkdown(frameId?: string) {
+    return boardUseCases.exportBoardToMarkdown(documentItem, boardObjects, frameId);
+  }
+
   function zoom(factor: number, x = size.x / 2, y = size.y / 2, animate = false) {
     setSmooth(animate);
     const scale = Math.max(Math.min(view.zoom, 0.05), Math.min(2, view.zoom * factor));
@@ -416,6 +522,7 @@ export function useLibraryBoardViewModel(
 
   function selectItem(id: string, additive: boolean) {
     setSelectedNode(null);
+    setSelectedLink(null);
     setContextMenu(null);
     const expanded = expandSelection(boardObjects, [id], false).map((o) => o.item.id);
     setSelectedIds((prev) => {
@@ -444,7 +551,9 @@ export function useLibraryBoardViewModel(
       selectItem(item.id, true);
       return;
     }
-    if (item.sticky) {
+    if (item.sticky && item.mark && item.mark.kind !== "nota") {
+      selectItem(item.id, false);
+    } else if (item.sticky) {
       write({ ...item, title: item.title === "Sem título" ? "" : item.title });
     } else if (item.studio?.kind === "page") read(item.id);
     else open(item.id);
@@ -455,7 +564,8 @@ export function useLibraryBoardViewModel(
   const commands = useBoardCommands({
     boardUseCases,
     documentId: documentItem.id,
-    items,
+    documentItem,
+    items: visible,
     visible,
     frameItems,
     mapItems,
@@ -485,12 +595,17 @@ export function useLibraryBoardViewModel(
     addLibraryItem,
     updateLibraryItem,
     deleteLibraryItem,
+    hasManualCamera: () => Boolean(cameraRef.current),
+    addTask,
+    addGoal,
+    triggerActionCue,
+    onExport: params.onExport,
   });
 
   const interactions = useBoardInteractions({
     root,
     documentId: documentItem.id,
-    items,
+    items: visible,
     mapItems,
     boardObjects,
     selectedObjects,
@@ -522,8 +637,10 @@ export function useLibraryBoardViewModel(
     focusSlide: commands.focusSlide,
     runCommand: commands.runCommand,
     saveDiagram: commands.saveDiagram,
+    deleteLibraryItem,
     addLibraryItem,
     updateLibraryItem,
+    onToggleCommandPalette: () => setPaletteOpen((prev) => !prev),
   });
 
   useEffect(() => {
@@ -539,22 +656,101 @@ export function useLibraryBoardViewModel(
   const mapOrigin = (id: string) =>
     interactions.movingItems?.get(id) ?? mapOrigins.get(id) ?? { x: 0, y: 0 };
 
+  function linkBox(id: string): Box | undefined {
+    const p = cardPoint(id);
+    if (p) {
+      const dims = sizes.get(id);
+      if (dims) return { x: p.x, y: p.y, w: dims.w, h: dims.h };
+    }
+    const mapItem = mapItems.find((m) => m.id === id);
+    if (!mapItem) return undefined;
+    const origin = mapOrigin(id);
+    const obj = objectById.get(id);
+    if (!obj) return undefined;
+    return {
+      x: obj.box.x + origin.x - obj.origin.x,
+      y: obj.box.y + origin.y - obj.origin.y,
+      w: obj.box.w,
+      h: obj.box.h,
+    };
+  }
+
+  function focusNextMatch() {
+    if (!boardObjects.length) return;
+    const idx = matchCursorRef.current % boardObjects.length;
+    matchCursorRef.current = idx + 1;
+    const target = boardObjects[idx];
+    setSelectedIds([target.item.id]);
+    setSmooth(true);
+    move(frameBoxes([target.box], size, true));
+  }
+
+  const linkedBadgeByItemId = useMemo(() => {
+    const badges = new Map<string, string>();
+    const tasksById = new Map(state.tasks.map((t) => [t.id, t]));
+    const goalsById = new Map(state.goals.map((g) => [g.id, g]));
+    for (const item of visible) {
+      if (item.layout?.linkedTaskId) {
+        const task = tasksById.get(item.layout.linkedTaskId);
+        if (task) {
+          badges.set(item.id, task.completed ? "Agenda · Concluída" : "Agenda · Pendente");
+          continue;
+        }
+      }
+      if (item.layout?.linkedGoalId) {
+        const goal = goalsById.get(item.layout.linkedGoalId);
+        if (goal) {
+          badges.set(item.id, `Meta · ${goal.current}/${goal.target}`);
+        }
+      }
+    }
+    return badges;
+  }, [visible, state.tasks, state.goals]);
+
   function linkAnchor(id: string): Point | undefined {
     const p = cardPoint(id);
     if (p) return { x: p.x + sizes.get(id)!.w / 2, y: p.y + sizes.get(id)!.h / 2 };
     const mapItem = mapItems.find((m) => m.id === id);
     if (!mapItem) return undefined;
     const origin = mapOrigin(id);
-    const activeNodes =
-      interactions.movingNode?.itemId === id
-        ? mapItem.studio.nodes.map((n) =>
-            n.id === interactions.movingNode!.nodeId
-              ? moveConcept(n, interactions.movingNode!.point, interactions.movingNode!.body)
-              : n,
-          )
-        : mapItem.studio.nodes;
-    const b = getMapBounds(activeNodes, origin, mapItem.studio.cards);
-    return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const obj = objectById.get(id)!;
+    return { x: obj.box.x + obj.box.w / 2 + origin.x - obj.origin.x,
+      y: obj.box.y + obj.box.h / 2 + origin.y - obj.origin.y };
+  }
+
+  function changeMode(next: BoardMode) {
+    if (mode === next) return;
+    setMode(next);
+    choose("select");
+    setSelectedIds([]);
+    setSettingsOpen(false);
+    setAiOpen(false);
+    setVoting(false);
+    setSlideIndex(0);
+    focus("");
+    search("");
+    move(undefined);
+  }
+
+  function switchSection(name:string,transfer=false){
+    if(!sections.includes(name)&&name){
+      if(sections.length>=50)return;
+      updateLibraryItem(documentItem.id,{layout:{...documentItem.layout,sections:[...sections,name]}});
+    }
+    if(transfer)for(const {item} of selectedObjects){
+      if(item.id!==documentItem.id&&!item.layout?.locked)updateLibraryItem(item.id,{layout:{...item.layout,section:name}});
+    }
+    setSection(name);setSelectedIds([]);setSelectedNode(null);choose("select");
+    focus("");search("");move(undefined);setAiOpen(false);selectSheet("");
+  }
+
+  function createBlock(kind: BlockKind, source?: LibraryItem) {
+    changeMode(kind);
+    choose("select");
+    search("");
+    const id = addLibraryItem(buildBlockItem(kind, documentItem.id, source));
+    setSelectedIds([id]);
+    move(undefined);
   }
 
   const activeMap = selectedNode ? mapItems.find((m) => m.id === selectedNode.itemId) : undefined;
@@ -562,11 +758,13 @@ export function useLibraryBoardViewModel(
   const stepPx = gridStep(view.zoom) * view.zoom;
   const isDrawing = tool === "pen" || tool === "highlighter";
   const itemTool: "select" | "marquee" | "pan" | "link" =
-    presenting || isDrawing ? "pan" : tool;
+    presenting || isDrawing || tool === "eraser" ? "pan" : tool;
   const currentSlide = orderedFrameSlides[slideIndex];
 
   return {
     root,
+    sections, activeSection, switchSection, boardId:documentItem.id,
+    mode, changeMode, createBlock, documentTools, setDocumentTools, transform, naturalSizes, objectById,
     state,
     boardHistory,
     size,
@@ -583,6 +781,7 @@ export function useLibraryBoardViewModel(
     movingItems: interactions.movingItems,
     guides: interactions.guides,
     marqueeBox: interactions.marqueeBox,
+    lasso: interactions.lasso,
     settingsOpen,
     contextMenu,
     presenting,
@@ -592,6 +791,11 @@ export function useLibraryBoardViewModel(
     aiOpen,
     timerOpen,
     voting,
+    paletteOpen,
+    importMdOpen,
+    toneFilter,
+    kindFilter,
+    hasVisualFilter,
     drawTone,
     drawWidth,
     activeStroke: interactions.activeStroke,
@@ -614,6 +818,9 @@ export function useLibraryBoardViewModel(
     selectedObjects,
     orderedFrameSlides,
     frameMemberCounts,
+    frameProgress,
+    linkedBadgeByItemId,
+    selectedLink,
     allBoxes,
     activeMap,
     activeConcept,
@@ -624,6 +831,8 @@ export function useLibraryBoardViewModel(
     cardPoint,
     mapOrigin,
     linkAnchor,
+    linkBox,
+    focusNextMatch,
     setSide,
     setFooter,
     selectSheet,
@@ -637,11 +846,19 @@ export function useLibraryBoardViewModel(
     setAiOpen,
     setTimerOpen,
     setVoting,
+    setPaletteOpen,
+    setImportMdOpen,
+    setToneFilter,
+    setKindFilter,
     setDrawTone,
     setDrawWidth,
     setSmooth,
     setSelectedNode,
     setSelectedIds,
+    setSelectedLink,
+    updateLinkMeta,
+    removeSelectedLink,
+    exportMarkdown,
     setMoveByClick,
     connect,
     search,

@@ -30,7 +30,7 @@ describe("LandingPage (Feature F1)", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "Foco, agenda e estudos conectados no mesmo caderno",
+        name: "Foco, agenda e estudos no mesmo caderno.",
       })
     ).toBeInTheDocument();
 
@@ -159,7 +159,7 @@ describe("LandingPage (Feature F1)", () => {
   it("alterna entre as telas reais da prévia interativa (Hoje, Diário, Estúdio e Chat IA)", () => {
     render(<LandingPage />);
     const preview = within(
-      screen.getByRole("region", { name: /Experimente um dia no Caderno\./i })
+      screen.getByRole("region", { name: /Teste um dia real no Caderno\./i })
     );
 
     const diarioTab = preview.getByRole("button", { name: "Diário" });
@@ -193,7 +193,7 @@ describe("LandingPage (Feature F1)", () => {
   it("filtra compromissos da prévia entre Tudo, Trabalho e Pessoal", () => {
     render(<LandingPage />);
     const preview = within(
-      screen.getByRole("region", { name: /Experimente um dia no Caderno\./i })
+      screen.getByRole("region", { name: /Teste um dia real no Caderno\./i })
     );
 
     expect(preview.getByText("Reunião de produto")).toBeInTheDocument();
@@ -221,7 +221,7 @@ describe("LandingPage (Feature F1)", () => {
   it("alterna o estado dos chips de hábitos e itens da agenda na prévia", () => {
     render(<LandingPage />);
     const preview = within(
-      screen.getByRole("region", { name: /Experimente um dia no Caderno\./i })
+      screen.getByRole("region", { name: /Teste um dia real no Caderno\./i })
     );
 
     const aguaBtn = preview.getByRole("button", { name: "Água 2L" });
@@ -297,5 +297,116 @@ describe("LandingPage (Feature F1)", () => {
       screen.getByText("Itens finalizados que recuam da vista")
     ).toBeInTheDocument();
     expect(screen.queryByText("Renovar matrícula até as 17h")).toBeNull();
+  });
+
+  it("abre e fecha o menu mobile acessível com botão e tecla Escape", () => {
+    render(<LandingPage />);
+
+    const toggleButton = screen.getByRole("button", { name: "Abrir menu" });
+    expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("navigation", { name: "Menu mobile" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(toggleButton);
+    expect(
+      screen.getByRole("button", { name: "Fechar menu" })
+    ).toHaveAttribute("aria-expanded", "true");
+
+    const mobileNav = screen.getByRole("navigation", { name: "Menu mobile" });
+    expect(within(mobileNav).getByRole("link", { name: "Prévia" })).toHaveAttribute(
+      "href",
+      "#previa"
+    );
+    expect(within(mobileNav).getByRole("link", { name: "Ajuda" })).toHaveAttribute(
+      "href",
+      "/ajuda"
+    );
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("navigation", { name: "Menu mobile" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("valida e-mail inválido no formulário rápido do hero e permite envio vazio", () => {
+    render(<LandingPage />);
+
+    const input = screen.getByPlaceholderText("Digite seu e-mail");
+    const submitButton = screen.getByRole("button", {
+      name: "Comece gratuitamente",
+    });
+
+    fireEvent.change(input, { target: { value: "email-invalido" } });
+    fireEvent.click(submitButton);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Digite um e-mail válido para continuar."
+    );
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(mockPush).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(submitButton);
+
+    expect(mockPush).toHaveBeenCalledWith("/criar-conta");
+  });
+
+  it("move o foco de teclado para o próximo papel no guia de cores", () => {
+    render(<LandingPage />);
+
+    const colorGroup = screen.getByRole("group", { name: "Exemplos por cor" });
+    const focusButton = within(colorGroup).getByRole("button", {
+      name: /Âmbar — Foco do Dia/i,
+    });
+    const workButton = within(colorGroup).getByRole("button", {
+      name: /Azul — Trabalho/i,
+    });
+
+    focusButton.focus();
+    fireEvent.keyDown(colorGroup, { key: "ArrowDown" });
+
+    expect(workButton).toHaveAttribute("aria-pressed", "true");
+    expect(workButton).toHaveFocus();
+  });
+
+  it("permite navegar pela sidebar interativa da prévia", () => {
+    render(<LandingPage />);
+
+    const preview = within(
+      screen.getByRole("region", { name: /Teste um dia real no Caderno\./i })
+    );
+    const sidebarNav = within(
+      preview.getByRole("navigation", { name: "Módulos da prévia" })
+    );
+
+    fireEvent.click(sidebarNav.getByRole("button", { name: /Diário/i }));
+    expect(
+      preview.getByText("Fechar o plano da semana com calma")
+    ).toBeInTheDocument();
+    expect(
+      sidebarNav.getByRole("button", { name: /Diário/i })
+    ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("exibe a vitrine editorial com as duas imagens geradas para os modos claro e escuro", () => {
+    render(<LandingPage />);
+
+    expect(
+      screen.getByRole("heading", {
+        name: /Claro para pensar\.\s*Escuro para executar\./i,
+      })
+    ).toBeInTheDocument();
+
+    const lightImg = screen.getByRole("img", {
+      name: "Mesa minimalista iluminada com caderno aberto em papel creme e luz natural suave",
+    });
+    const darkImg = screen.getByRole("img", {
+      name: "Espaço de trabalho minimalista em modo escuro com caderno iluminado por luz âmbar",
+    });
+
+    expect(lightImg.getAttribute("src")).toMatch(/editorial-desk\.png/);
+    expect(darkImg.getAttribute("src")).toMatch(/studio-focus\.png/);
   });
 });

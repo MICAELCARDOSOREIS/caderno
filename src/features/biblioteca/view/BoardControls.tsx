@@ -1,8 +1,17 @@
 "use client";
 
 import {
+  AlignCenterHorizontal,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  CalendarPlus,
   Check,
+  Columns3,
+  Command,
   Copy,
+  Download,
+  FileDown,
+  FileText,
   Focus,
   Frame,
   Group,
@@ -14,7 +23,10 @@ import {
   Move,
   Presentation,
   Redo2,
+  Rows3,
   Settings2,
+  Sparkles,
+  Target,
   ThumbsUp,
   Timer,
   Trash2,
@@ -23,14 +35,21 @@ import {
   Unlock,
   X,
 } from "lucide-react";
-import type { BoardLayout } from "@/shared/lib/studio";
-import s from "../board.module.css";
-import type { BoardCommand, BoardObject, Camera, Point } from "../model/libraryTypes";
-import { enclosing } from "../viewmodel/boardPresentation";
+import type { BoardLayout, BoardMark } from "@/shared/lib/studio";
+import s from "./boardStyles";
+import type {
+  BoardCommand,
+  BoardKindFilter,
+  BoardObject,
+  Camera,
+  Point,
+} from "../model/libraryTypes";
+import { enclosing, isBoardFrame } from "../viewmodel/boardPresentation";
 
 export type { BoardCommand };
 
 export function BoardActions({
+  canFrame = true,
   selected,
   rootId,
   run,
@@ -38,6 +57,7 @@ export function BoardActions({
   close,
   searching,
 }: {
+  canFrame?: boolean;
   selected: BoardObject[];
   rootId: string;
   run: (action: BoardCommand) => void;
@@ -47,9 +67,30 @@ export function BoardActions({
 }) {
   const locked = selected.some((o) => o.item.layout?.locked);
   const grouped = selected.some((o) => o.item.layout?.group);
+  const singleNonFrame = selected.length === 1 && !isBoardFrame(selected[0].item);
+  const singleFrame = selected.length === 1 && isBoardFrame(selected[0].item);
   const actions = [
     ["center", Focus, "Centralizar seleção", !!selected.length],
     ["duplicate", Copy, "Duplicar", !!selected.length],
+    ["align-left", AlignStartVertical, "Alinhar à esquerda", selected.length >= 2 && !locked],
+    [
+      "align-center",
+      AlignCenterHorizontal,
+      "Centralizar horizontalmente",
+      selected.length >= 2 && !locked,
+    ],
+    ["align-top", AlignStartHorizontal, "Alinhar ao topo", selected.length >= 2 && !locked],
+    [
+      "distribute-h",
+      Columns3,
+      "Distribuir horizontalmente",
+      selected.length >= 3 && !locked,
+    ],
+    ["distribute-v", Rows3, "Distribuir verticalmente", selected.length >= 3 && !locked],
+    ["promote-task", CalendarPlus, "Enviar para Agenda", singleNonFrame],
+    ["promote-goal", Target, "Transformar em Meta", singleNonFrame],
+    ["frame-flashcards", Sparkles, "Gerar flashcards da moldura", singleFrame],
+    ["export-md", FileDown, "Exportar moldura (.md)", singleFrame],
     [
       "group",
       Group,
@@ -66,7 +107,7 @@ export function BoardActions({
       "Excluir seleção",
       !!selected.length && !locked && !selected.some((o) => o.item.id === rootId),
     ],
-    ["frame", Frame, "Criar moldura", !searching],
+    ["frame", Frame, "Criar moldura", canFrame && !searching],
     ["all", MousePointer2, "Selecionar tudo", !selected.length],
     ["arrange", LayoutGrid, "Organizar quadro", !selected.length && !searching],
     ["fit", Maximize, "Enquadrar quadro", !selected.length],
@@ -100,6 +141,7 @@ export function BoardActions({
 }
 
 export function BoardControls({
+  children,
   layout,
   patch,
   run,
@@ -114,7 +156,14 @@ export function BoardControls({
   moveByClick,
   canMoveByClick,
   onToggleMoveByClick,
+  toneFilter = "",
+  onToneFilterChange,
+  kindFilter = "all",
+  onKindFilterChange,
+  onOpenCommandPalette,
+  onOpenImportMarkdown,
 }: {
+  children?: React.ReactNode;
   layout: BoardLayout;
   patch: (patch: BoardLayout) => void;
   run: (action: BoardCommand) => void;
@@ -134,9 +183,16 @@ export function BoardControls({
   moveByClick?: boolean;
   canMoveByClick?: boolean;
   onToggleMoveByClick?: () => void;
+  toneFilter?: BoardMark["tone"] | "";
+  onToneFilterChange?: (next: BoardMark["tone"] | "") => void;
+  kindFilter?: BoardKindFilter;
+  onKindFilterChange?: (next: BoardKindFilter) => void;
+  onOpenCommandPalette?: () => void;
+  onOpenImportMarkdown?: () => void;
 }) {
   return (
     <div className={s.boardTools} data-board-controls="">
+      {children}
       <button
         type="button"
         title="Desfazer no quadro (Ctrl+Z)"
@@ -248,6 +304,58 @@ export function BoardControls({
             />
             Mostrar minimapa
           </label>
+          <strong>Exportar e importar</strong>
+          {onOpenCommandPalette && (
+            <button type="button" onClick={onOpenCommandPalette}>
+              <Command size={15} />
+              Paleta de comandos (Ctrl+K)
+            </button>
+          )}
+          {onOpenImportMarkdown && (
+            <button type="button" onClick={onOpenImportMarkdown}>
+              <FileText size={15} />
+              Importar Markdown (.md)
+            </button>
+          )}
+          <button type="button" onClick={() => run("export-md")}>
+            <FileDown size={15} />
+            Exportar Markdown (.md)
+          </button>
+          <button type="button" onClick={() => run("export-png")}>
+            <Download size={15} />
+            Exportar imagem (.png)
+          </button>
+          {onKindFilterChange && onToneFilterChange && (
+            <>
+              <strong>Filtro visual</strong>
+              <div className={s.filterRow}>
+                <select
+                  aria-label="Filtrar por tipo"
+                  value={kindFilter}
+                  onChange={(e) => onKindFilterChange(e.target.value as BoardKindFilter)}
+                >
+                  <option value="all">Todos os tipos</option>
+                  <option value="notes">Notas e formas</option>
+                  <option value="frames">Molduras</option>
+                  <option value="maps">Mapas e Mermaid</option>
+                  <option value="structured">Tabelas, Kanban e Páginas</option>
+                </select>
+                <select
+                  aria-label="Filtrar por papel"
+                  value={toneFilter}
+                  onChange={(e) => onToneFilterChange(e.target.value as BoardMark["tone"] | "")}
+                >
+                  <option value="">Todas as cores</option>
+                  <option value="work">Trabalho</option>
+                  <option value="focus">Foco</option>
+                  <option value="personal">Estudo</option>
+                  <option value="habit">Hábito</option>
+                  <option value="urgent">Urgente</option>
+                  <option value="done">Concluído</option>
+                </select>
+              </div>
+            </>
+          )}
           <small>Shift + clique para selecionar vários itens. Alt libera o arraste.</small>
         </section>
       )}

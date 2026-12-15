@@ -46,7 +46,9 @@ export function Reviews() {
           ) : (
             <>
               <p>
-                {item.title} · Restam {vm.pending.length} de {vm.queue.length} cartões
+                {item.title} · Restam {vm.pending.length} de {vm.queue.length} cartões · Etapa{" "}
+                {card.step + 1}/6
+                {vm.reviewedCount > 0 ? ` · ${vm.reviewedCount} revisado(s) hoje` : ""}
               </p>
               <h3 className="text-lg font-medium">{card.question}</h3>
               <textarea
@@ -65,10 +67,13 @@ export function Reviews() {
                 <>
                   <p>{card.answer}</p>
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="secondary" onClick={() => vm.rate(false)}>
+                    <Button variant="secondary" onClick={() => vm.rateDifficulty("hard")}>
                       Rever amanhã
                     </Button>
-                    <Button onClick={() => vm.rate(true)}>Acertei</Button>
+                    <Button onClick={() => vm.rateDifficulty("good")}>Acertei</Button>
+                    <Button variant="secondary" onClick={() => vm.rateDifficulty("easy")}>
+                      Fácil
+                    </Button>
                   </div>
                 </>
               )}

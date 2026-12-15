@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, Award, ThumbsUp, X } from "lucide-react";
 import type { BoardMark } from "@/shared/lib/studio";
 import type { LibraryItem } from "@/shared/types/domain";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import type { BoardObject, BoardTool, Box, Guides, Point } from "../model/libraryTypes";
 import { isBoardFrame, pointsToPath, strokeColor } from "../viewmodel/boardPresentation";
 

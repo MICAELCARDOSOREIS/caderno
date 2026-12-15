@@ -2,7 +2,7 @@
 
 import { Check, Loader2, Sparkles, X } from "lucide-react";
 import type { LibraryItem } from "@/shared/types/domain";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import { BOARD_AI_ACTIONS } from "../model/boardConstants";
 import type { BoardAiResult } from "../model/libraryTypes";
 import { useBoardAiViewModel } from "../viewmodel/useBoardAiViewModel";
@@ -10,14 +10,15 @@ import { useBoardAiViewModel } from "../viewmodel/useBoardAiViewModel";
 export type { BoardAiResult };
 
 type Props = {
+  only?: "mindmap" | "mermaid";
   boardTitle: string;
   selectedItems: LibraryItem[];
   onApply: (result: BoardAiResult) => void;
   onClose: () => void;
 };
 
-export function BoardAiPanel({ boardTitle, selectedItems, onApply, onClose }: Props) {
-  const [vm, actions] = useBoardAiViewModel(boardTitle, selectedItems);
+export function BoardAiPanel({ only, boardTitle, selectedItems, onApply, onClose }: Props) {
+  const [vm, actions] = useBoardAiViewModel(boardTitle, selectedItems, undefined, only);
 
   return (
     <aside className={s.aiPanel} role="region" aria-label="Assistente IA na grade">
@@ -30,7 +31,7 @@ export function BoardAiPanel({ boardTitle, selectedItems, onApply, onClose }: Pr
       </div>
 
       <div className={s.aiActions} role="group" aria-label="Tipo de geração">
-        {BOARD_AI_ACTIONS.map((item) => (
+        {BOARD_AI_ACTIONS.filter(item => !only || item.id === only).map((item) => (
           <button
             key={item.id}
             type="button"

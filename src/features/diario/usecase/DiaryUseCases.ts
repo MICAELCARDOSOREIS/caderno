@@ -1,3 +1,9 @@
+import type {
+  AgendaTask,
+  FocusSessionRecord,
+  GoalItem,
+  HabitItem,
+} from "@/shared/types/domain";
 import { QuotaExceededError, ValidationError } from "@/shared/model/errors/DomainErrors";
 import {
   MAX_EXTRA_SHEETS_PER_DAY,
@@ -594,5 +600,44 @@ export class DiaryUseCases implements IDiaryUseCases {
       dailyPrompt,
       firstWrittenDateFormatted,
     };
+  }
+
+  buildWeeklyReviewSummary(params: {
+    todayISO: string;
+    tasks: AgendaTask[];
+    habits: HabitItem[];
+    goals: GoalItem[];
+    focusSessions: FocusSessionRecord[];
+  }): string {
+    const end = civilDate(params.todayISO);
+    const start = new Date(end.getTime());
+    start.setUTCDate(start.getUTCDate() - 6);
+    const startISO = start.toISOString().slice(0, 10);
+
+    const tasksInWeek = params.tasks.filter(
+      (t) => t.date >= startISO && t.date <= params.todayISO,
+    );
+    const completedTasks = tasksInWeek.filter((t) => t.completed);
+    const focusMinutes = params.focusSessions
+      .filter((s) => s.date >= startISO && s.date <= params.todayISO)
+      .reduce((acc, s) => acc + s.minutes, 0);
+    const habitsDone = params.habits.filter((h) => h.completedToday).length;
+
+    const lines = [
+      `Período: ${this.formatCivilDate(startISO)} até ${this.formatCivilDate(params.todayISO)}`,
+      `• Tarefas concluídas na semana: ${completedTasks.length}/${tasksInWeek.length}`,
+      `• Minutos de foco acumulados: ${focusMinutes} min`,
+      `• Hábitos ativos concluídos hoje: ${habitsDone}/${params.habits.length}`,
+    ];
+
+    if (params.goals.length > 0) {
+      lines.push("", "Metas:");
+      for (const goal of params.goals.slice(0, 6)) {
+        lines.push(`• ${goal.title}: ${goal.current}/${goal.target} ${goal.unitLabel}`);
+      }
+    }
+
+    lines.push("", "Reflexão:", "• O que funcionou melhor nesta semana?", "• Qual será a prioridade nº 1 da próxima semana?");
+    return lines.join("\n");
   }
 }

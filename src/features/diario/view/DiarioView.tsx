@@ -12,7 +12,7 @@ import { Estante } from "./Estante";
 import { Editor, SheetPreview, stickerStyle } from "./Folhas";
 import { Paisagem } from "./Paisagem";
 import { inactiveSticker, useFolhas } from "./movimento";
-import s from "../diario.module.css";
+import s, { cssSelector, hasCssClass } from "./diarioStyles";
 
 export function DiarioView() {
   const [vm, actions] = useDiarioViewModel();
@@ -43,7 +43,7 @@ export function DiarioView() {
       const target = e.target;
       if (
         target instanceof Element &&
-        target.closest(`input, textarea, select, [contenteditable='true'], dialog[open], aside, header, .${s.shelf}`)
+        target.closest(`input, textarea, select, [contenteditable='true'], dialog[open], aside, header, ${cssSelector(s.shelf)}`)
       ) {
         return;
       }
@@ -243,7 +243,7 @@ export function DiarioView() {
           }}
           onClick={(e) => {
             if (!e.detail) return;
-            const firstLeaf = e.currentTarget.querySelector<HTMLElement>("." + s.leaf);
+            const firstLeaf = e.currentTarget.querySelector<HTMLElement>(cssSelector(s.leaf));
             if (!firstLeaf?.offsetWidth) return;
             const target = e.target as Element;
             if (
@@ -256,8 +256,8 @@ export function DiarioView() {
             const face = target.closest("section");
             if (!face) return;
             const rect = face.getBoundingClientRect();
-            if (e.clientX - rect.left < 24 && face.classList.contains(s.back)) actions.turn(vm.page - 1);
-            if (rect.right - e.clientX < 24 && face.classList.contains(s.front)) actions.turn(vm.page + 1);
+            if (e.clientX - rect.left < 24 && hasCssClass(face, s.back)) actions.turn(vm.page - 1);
+            if (rect.right - e.clientX < 24 && hasCssClass(face, s.front)) actions.turn(vm.page + 1);
           }}
         >
           {vm.page > 0 && vm.page < vm.backCover && (
@@ -524,6 +524,13 @@ export function DiarioView() {
               </div>
               <p>{summary.writtenInWindow} de 35 dias com registros</p>
               <progress aria-label="Dias com registros" max={35} value={summary.writtenInWindow} />
+              <button
+                type="button"
+                className={s.action}
+                onClick={actions.insertWeeklyReview}
+              >
+                Revisão semanal
+              </button>
             </div>,
             day(FIRST_SHEET_INDEX, vm.pages[0]),
           )}

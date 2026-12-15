@@ -2,7 +2,8 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Code2, Download, Ellipsis, GitBranch, Lock } from "lucide-react";
-import s from "../board.module.css";
+import s from "./boardStyles";
+import { EMPTY_MERMAID_CODE } from "../model/boardConstants";
 import type { MermaidLibraryItem, MermaidNode, Point } from "../model/libraryTypes";
 import { mermaidSize, parseMermaid } from "../viewmodel/boardPresentation";
 
@@ -35,7 +36,7 @@ export function BoardMermaid({
   onMoveKey,
   onOptions,
 }: Props) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(item.studio.code === EMPTY_MERMAID_CODE);
   const svgRef = useRef<SVGSVGElement>(null);
   const locked = Boolean(item.layout?.locked);
   const parsed = useMemo(() => parseMermaid(item.studio.code), [item.studio.code]);
@@ -135,7 +136,7 @@ export function BoardMermaid({
       >
         {parsed.error ? (
           <p className={s.mermaidError} role="status">
-            {parsed.error}
+            {item.studio.code === EMPTY_MERMAID_CODE ? "Escreva o código abaixo para visualizar o diagrama." : parsed.error}
           </p>
         ) : (
           <svg

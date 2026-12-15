@@ -57,10 +57,16 @@ export type Camera = Point & { zoom: number };
 export type BoardView = Camera;
 export type Guides = { x?: number; y?: number };
 
-export type BoardObject = { item: LibraryItem; box: Box; origin: Point };
+export type BoardObject = { item: LibraryItem; box: Box; rawBox?: Box; origin: Point };
 
-export type BoardTool = "select" | "marquee" | "pan" | "link" | "pen" | "highlighter";
+export type BoardTool = "select" | "marquee" | "pan" | "link" | "pen" | "highlighter" | "eraser";
 export type BoardGridMode = NonNullable<BoardLayout["grid"]>;
+export type BoardAlignment = "left" | "center" | "right" | "top" | "middle" | "bottom";
+export type BoardDistributeAxis = "horizontal" | "vertical";
+export type FrameProgress = { done: number; total: number };
+export type BoardLinkMeta = { label?: string; style?: "solid" | "dashed"; arrow?: boolean };
+export type BoardKindFilter = "all" | "notes" | "frames" | "maps" | "structured";
+
 export type BoardCommand =
   | "center"
   | "duplicate"
@@ -72,7 +78,17 @@ export type BoardCommand =
   | "arrange"
   | "all"
   | "present"
-  | "fit";
+  | "fit"
+  | "align-left"
+  | "align-center"
+  | "align-top"
+  | "distribute-h"
+  | "distribute-v"
+  | "promote-task"
+  | "promote-goal"
+  | "frame-flashcards"
+  | "export-md"
+  | "export-png";
 
 export type MarkDraft = Pick<LibraryItem, "id" | "title" | "content" | "mark">;
 
@@ -83,7 +99,15 @@ export type TimelineLibraryItem = LibraryItem & { studio: BoardTimelineData };
 export type MermaidLibraryItem = LibraryItem & { studio: MermaidDiagram };
 export type SketchLibraryItem = LibraryItem & { studio: Sketch };
 
-export type TemplateId = "brainstorm" | "swot" | "fluxograma" | "estudo" | "projeto";
+export type TemplateId =
+  | "brainstorm"
+  | "swot"
+  | "fluxograma"
+  | "estudo"
+  | "projeto"
+  | "cornell"
+  | "eisenhower"
+  | "weekly-review";
 
 export interface BoardTemplate {
   id: TemplateId;
@@ -147,6 +171,7 @@ export interface ParsedMermaid {
 export type BoardHistoryLink = { from: string; to: string };
 
 export type BoardHistoryPatchData = {
+  block?: LibraryItem["block"];
   layout?: BoardLayout;
   position?: { x: number; y: number };
   sheetWidth?: number;
@@ -195,6 +220,7 @@ export interface ReaderOutlineItem {
 }
 
 export type BoardEditorSlots = {
+  documentTools?: HTMLDivElement | null;
   side: HTMLDivElement | null;
   footer: HTMLDivElement | null;
   active: boolean;
@@ -203,6 +229,7 @@ export type BoardEditorSlots = {
 };
 
 export type StudyMode =
+  | "Traduzir" | "Exercícios" | "Feynman" | "Relações" | "Revisar" | "Níveis"
   | "Perguntar"
   | "Resumir"
   | "Flashcards"
@@ -229,3 +256,5 @@ export interface AddLibraryItemInput {
   spaceId: string;
   file?: File;
 }
+
+export type BoardMode = import("@/shared/lib/workspace-block").BlockKind | "planning" | "documents" | "maps" | "drawing" | "diagrams";

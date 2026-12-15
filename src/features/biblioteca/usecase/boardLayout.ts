@@ -10,6 +10,8 @@ import {
   SHEET_WIDTH,
 } from "../model/boardConstants";
 import type {
+  BoardAlignment,
+  BoardDistributeAxis,
   BoardObject,
   Box,
   Camera,
@@ -35,6 +37,7 @@ export const limitWidth = (width: number) =>
 export function isBoardDocument(item: LibraryItem): boolean {
   return (
     item.type === "Documento" &&
+    !item.block &&
     !item.sticky &&
     !item.studio &&
     !(item.fileId && /\.pdf$/i.test(item.fileName || ""))
@@ -366,4 +369,124 @@ export function arrange(objects: BoardObject[]) {
     x += box.w + gap;
   });
   return positions;
+}
+
+/** Alinha os objetos selecionados desbloqueados conforme o eixo/borda escolhido. */
+export function alignObjects(
+  objects: BoardObject[],
+  alignment: BoardAlignment,
+): Array<{ id: string; position: Point }> {
+  const movable = objects.filter((o) => !o.item.layout?.locked);
+  if (movable.length < 2) return [];
+
+  const bounds = enclosing(movable.map((o) => o.box));
+  const centerX = bounds.x + bounds.w / 2;
+  const centerY = bounds.y + bounds.h / 2;
+
+  return movable.map(({ item, box, origin }) => {
+    let nextX = origin.x;
+    let nextY = origin.y;
+
+    switch (alignment) {
+      case "left":
+        nextX = origin.x + (bounds.x - box.x);
+        break;
+      case "center":
+        nextX = origin.x + (centerX - (box.x + box.w / 2));
+        break;
+      case "right":
+        nextX = origin.x + (bounds.x + bounds.w - (box.x + box.w));
+        break;
+      case "top":
+        nextY = origin.y + (bounds.y - box.y);
+        break;
+      case "middle":
+        nextY = origin.y + (centerY - (box.y + box.h / 2));
+        break;
+      case "bottom":
+        nextY = origin.y + (bounds.y + bounds.h - (box.y + box.h));
+        break;
+    }
+
+    return {
+      id: item.id,
+      position: { x: Math.round(nextX), y: Math.round(nextY) },
+    };
+  });
+}
+
+/** Distribui uniformemente 3+ objetos desbloqueados ao longo do eixo horizontal ou vertical. */
+export function distributeObjects(
+  objects: BoardObject[],
+  axis: BoardDistributeAxis,
+): Array<{ id: string; position: Point }> {
+  const movable = objects.filter((o) => !o.item.layout?.locked);
+  if (movable.length < 3) return [];
+
+  const sorted = [...movable].sort((a, b) =>
+    axis === "horizontal"
+      ? a.box.x - b.box.x || a.box.y - b.box.y
+      : a.box.y - b.box.y || a.box.x - b.box.x,
+  );
+
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  const totalSpan =
+    axis === "horizontal"
+      ? last.box.x + last.box.w - first.box.x
+      : last.box.y + last.box.h - first.box.y;
+  const occupiedSpan = sorted.reduce(
+    (sum, o) => sum + (axis === "horizontal" ? o.box.w : o.box.h),
+    0,
+  );
+  const gap = Math.max(24, (totalSpan - occupiedSpan) / (sorted.length - 1));
+
+  let cursor = axis === "horizontal" ? first.box.x : first.box.y;
+  return sorted.map(({ item, box, origin }) => {
+    const pos =
+      axis === "horizontal"
+        ? { x: Math.round(origin.x + (cursor - box.x)), y: Math.round(origin.y) }
+        : { x: Math.round(origin.x), y: Math.round(origin.y + (cursor - box.y)) };
+    cursor += (axis === "horizontal" ? box.w : box.h) + gap;
+    return { id: item.id, position: pos };
+  });
+}
+
+/** Calcula caminho Bézier ancorado nas bordas mais próximas de dois blocos. */
+export function computeLinkGeometry(
+  boxA: Box,
+  boxB: Box,
+): { path: string; midX: number; midY: number } {
+  const cxA = boxA.x + boxA.w / 2;
+  const cyA = boxA.y + boxA.h / 2;
+  const cxB = boxB.x + boxB.w / 2;
+  const cyB = boxB.y + boxB.h / 2;
+  const dx = cxB - cxA;
+  const dy = cyB - cyA;
+
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const forward = dx >= 0;
+    const x1 = forward ? boxA.x + boxA.w : boxA.x;
+    const y1 = cyA;
+    const x2 = forward ? boxB.x : boxB.x + boxB.w;
+    const y2 = cyB;
+    const midX = (x1 + x2) / 2;
+    return {
+      path: `M${x1} ${y1} C${midX} ${y1},${midX} ${y2},${x2} ${y2}`,
+      midX,
+      midY: (y1 + y2) / 2,
+    };
+  }
+
+  const down = dy >= 0;
+  const x1 = cxA;
+  const y1 = down ? boxA.y + boxA.h : boxA.y;
+  const x2 = cxB;
+  const y2 = down ? boxB.y : boxB.y + boxB.h;
+  const midY = (y1 + y2) / 2;
+  return {
+    path: `M${x1} ${y1} C${x1} ${midY},${x2} ${midY},${x2} ${y2}`,
+    midX: (x1 + x2) / 2,
+    midY,
+  };
 }

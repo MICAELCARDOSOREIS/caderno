@@ -10,6 +10,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
+import { inLasso } from "../usecase/boardTransform";
 import { studioText, type BoardMark, type Diagram } from "@/shared/lib/studio";
 import type { LibraryItem } from "@/shared/types/domain";
 import type {
@@ -36,6 +37,7 @@ import {
   limitWidth,
   sheetWidth,
 } from "../usecase/boardLayout";
+import { localDelta } from "../usecase/boardTransform";
 import { moveConcept } from "../usecase/mapGeometry";
 
 export type DragState =
@@ -60,6 +62,7 @@ export type DragState =
   | { kind: "pan"; pointer: number; start: Point; origin: Point; moved: boolean }
   | {
       kind: "marquee";
+      path?: Point[];
       pointer: number;
       start: Point;
       current: Point;
@@ -136,8 +139,10 @@ type UseBoardInteractionsParams = {
   focusSlide: (index: number) => void;
   runCommand: (action: BoardCommand) => void;
   saveDiagram: (itemId: string, studio: Diagram, action?: "undo" | "redo") => void;
+  deleteLibraryItem: (id: string) => void;
   addLibraryItem: (input: Omit<LibraryItem, "id" | "addedLabel">) => string;
   updateLibraryItem: (id: string, patch: Partial<Omit<LibraryItem, "id">>) => void;
+  onToggleCommandPalette?: () => void;
 };
 
 export function useBoardInteractions(params: UseBoardInteractionsParams) {
@@ -176,13 +181,15 @@ export function useBoardInteractions(params: UseBoardInteractionsParams) {
     focusSlide,
     runCommand,
     saveDiagram,
+    deleteLibraryItem,
     addLibraryItem,
     updateLibraryItem,
+    onToggleCommandPalette,
   } = params;
 
   const [movingItems, setMovingItems] = useState<Map<string, Point>>();
   const [guides, setGuides] = useState<Guides>({});
-  const [marquee, setMarquee] = useState<{ start: Point; current: Point } | null>(null);
+  const [marquee, setMarquee] = useState<{ start: Point; current: Point; path?:Point[] } | null>(null);
   const [activeStroke, setActiveStroke] = useState<Point[] | null>(null);
   const [movingNode, setMovingNode] = useState<{
     itemId: string;
@@ -254,6 +261,18 @@ export function useBoardInteractions(params: UseBoardInteractionsParams) {
       return;
     }
 
+    if (tool === "eraser") {
+      const strokeId = target.closest("[data-stroke]")?.getAttribute("data-stroke");
+      const sketchId = target.closest("[data-sketch]")?.getAttribute("data-sketch");
+      const item = items.find(i => i.id === sketchId);
+      if (!strokeId || !item || item.layout?.locked || item.studio?.kind !== "sketch") return;
+      const strokes = item.studio.strokes.filter(stroke => stroke.id !== strokeId);
+      move(view);
+      if (strokes.length) updateLibraryItem(item.id, {studio: {...item.studio, strokes}});
+      else if (item.id !== documentId) deleteLibraryItem(item.id);
+      return;
+    }
+
     if (tool === "pen" || tool === "highlighter") {
       const worldPt = clientToWorld(e.clientX, e.clientY);
       setSelectedNode(null);
@@ -274,6 +293,7 @@ export function useBoardInteractions(params: UseBoardInteractionsParams) {
       setSelectedNode(null);
       drag.current = {
         kind: "marquee",
+        path:e.altKey?[worldPt]:undefined,
         pointer: e.pointerId,
         start: worldPt,
         current: worldPt,
@@ -486,7 +506,8 @@ export function useBoardInteractions(params: UseBoardInteractionsParams) {
       if (!d.moved) e.currentTarget.setPointerCapture?.(e.pointerId);
       d.moved = true;
       d.current = current;
-      setMarquee({ start: d.start, current });
+      d.path?.push(current);
+      setMarquee({ start: d.start, current, path:d.path });
       return;
     }
 
@@ -516,10 +537,10 @@ export function useBoardInteractions(params: UseBoardInteractionsParams) {
       move(view);
       setResizingFrame({ id: d.itemId, size: d.latest });
     } else if (d.kind === "node") {
-      const next = {
-        x: Math.round(d.origin.x + dx / view.zoom),
-        y: Math.round(d.origin.y + dy / view.zoom),
-      };
+      const item = mapItems.find(m => m.id === d.itemId);
+      if (!item) return;
+      const delta = localDelta(item, dx / view.zoom, dy / view.zoom);
+      const next = { x: Math.round(d.origin.x + delta.x), y: Math.round(d.origin.y + delta.y) };
       d.latest = next;
       move(view);
       setMovingNode({ itemId: d.itemId, nodeId: d.nodeId, body: d.body, point: next });
@@ -577,6 +598,7 @@ export function useBoardInteractions(params: UseBoardInteractionsParams) {
           };
           const hits = boardObjects
             .filter((o) => {
+              if (d.path) return inLasso(d.path,o.box);
               if (isBoardFrame(o.item)) {
                 const headerBox: Box = { x: o.box.x, y: o.box.y, w: o.box.w, h: 40 };
                 return intersects(rect, headerBox) || containsBox(rect, o.box);
@@ -691,6 +713,16 @@ export function useBoardInteractions(params: UseBoardInteractionsParams) {
       runCommand(e.shiftKey ? "ungroup" : "group");
       return;
     }
+    if (mod && key === "k" && onToggleCommandPalette) {
+      e.preventDefault();
+      onToggleCommandPalette();
+      return;
+    }
+    if (e.shiftKey && !mod && !e.altKey && key === "f") {
+      e.preventDefault();
+      runCommand("frame");
+      return;
+    }
     if (mod && key === "a") {
       e.preventDefault();
       runCommand("all");
@@ -720,7 +752,8 @@ export function useBoardInteractions(params: UseBoardInteractionsParams) {
   return {
     movingItems,
     guides,
-    marqueeBox,
+    marqueeBox:marquee?.path?null:marqueeBox,
+    lasso:marquee?.path,
     activeStroke,
     movingNode,
     resizing,

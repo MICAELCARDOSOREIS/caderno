@@ -151,4 +151,22 @@ describe("useFocoViewModel", () => {
     expect(saved).toBe(false);
     expect(result.current[0].priorityError).toBe("Erro simulado na prioridade.");
   });
+
+  it("conecta foco a tarefa pendente da Agenda via applyFocusTarget", () => {
+    const { result } = renderHook(() => useFocoViewModel(), {
+      wrapper: createWrapper(),
+    });
+
+    const taskTarget = result.current[0].focusTargets.find((t) => t.kind === "task");
+    expect(taskTarget).toBeDefined();
+
+    act(() => {
+      result.current[1].applyFocusTarget(taskTarget!.key);
+      result.current[1].setCompleteTaskOnFinish(true);
+    });
+
+    expect(result.current[0].selectedTargetKey).toBe(taskTarget!.key);
+    expect(result.current[0].priorityTitle).toBe(taskTarget!.title);
+    expect(result.current[0].completeTaskOnFinish).toBe(true);
+  });
 });

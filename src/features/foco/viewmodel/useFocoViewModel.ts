@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCaderno } from "@/shared/lib/caderno-store";
 import { getTodayISO } from "@/shared/lib/date";
 import { DomainError } from "@/shared/model/errors/DomainErrors";
@@ -25,6 +25,14 @@ export interface FocoTimerViewState {
   circleGeometry: FocusTimerCircleGeometry;
 }
 
+export interface FocusSelectableTarget {
+  key: string;
+  kind: "task" | "library";
+  title: string;
+  subtitle: string;
+  goalId?: string;
+}
+
 export interface FocoViewModelState {
   priorityTitle: string;
   priorityDescription: string;
@@ -33,6 +41,9 @@ export interface FocoViewModelState {
   linkedGoal?: GoalItem;
   tasks: AgendaTask[];
   goals: GoalItem[];
+  focusTargets: FocusSelectableTarget[];
+  selectedTargetKey: string;
+  completeTaskOnFinish: boolean;
   todaySummary: FocusSessionSummary;
   isBreak: boolean;
   timer: FocoTimerViewState;
@@ -48,6 +59,8 @@ export interface FocoViewModelActions {
   handlePrimaryTimerAction: () => void;
   selectDuration: (minutes: number) => boolean;
   savePriority: (input: FocusPriorityInput) => boolean;
+  applyFocusTarget: (targetKey: string) => void;
+  setCompleteTaskOnFinish: (value: boolean) => void;
   clearPriorityError: () => void;
   clearError: () => void;
 }
@@ -63,13 +76,47 @@ function getDomainErrorMessage(err: unknown, fallback: string): string {
 export function useFocoViewModel(
   focusUseCases: IFocusUseCases = defaultFocusUseCases,
 ): [FocoViewModelState, FocoViewModelActions] {
-  const { state, updateFocusDuration, updateFocusPriority } = useCaderno();
+  const { state, updateFocusDuration, updateFocusPriority, toggleTask, incrementGoal } =
+    useCaderno();
   const clock = useFocusTimer();
 
   const [priorityError, setPriorityError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedTargetKey, setSelectedTargetKey] = useState("");
+  const [completeTaskOnFinish, setCompleteTaskOnFinish] = useState(false);
+  const lastCompletedAtRef = useRef<number | null>(null);
 
   const todayISO = getTodayISO();
+
+  const focusTargets = useMemo<FocusSelectableTarget[]>(() => {
+    const taskTargets = (state.tasks ?? [])
+      .filter((t) => !t.completed)
+      .map((t) => ({
+        key: `task:${t.id}`,
+        kind: "task" as const,
+        title: t.title,
+        subtitle: t.subtitle || "Agenda",
+        goalId: t.goalId,
+      }));
+    const boardTargets = (state.library ?? [])
+      .filter(
+        (i) =>
+          !i.archived &&
+          !i.trashed &&
+          (i.boardId || i.sticky) &&
+          i.title &&
+          i.title !== "Sem título",
+      )
+      .slice(0, 12)
+      .map((i) => ({
+        key: `lib:${i.id}`,
+        kind: "library" as const,
+        title: i.title,
+        subtitle: i.subtitle || "Quadro",
+        goalId: i.layout?.linkedGoalId,
+      }));
+    return [...taskTargets, ...boardTargets];
+  }, [state.tasks, state.library]);
 
   const todaySummary = useMemo(
     () => focusUseCases.computeTodaySummary(state.focus, todayISO, state.goals),
@@ -156,6 +203,48 @@ export function useFocoViewModel(
     [focusUseCases, updateFocusPriority],
   );
 
+  const applyFocusTarget = useCallback(
+    (targetKey: string) => {
+      setSelectedTargetKey(targetKey);
+      const found = focusTargets.find((t) => t.key === targetKey);
+      if (!found) return;
+      updateFocusPriority(
+        found.title,
+        found.subtitle,
+        found.goalId ?? state.focus.goalId,
+      );
+    },
+    [focusTargets, state.focus.goalId, updateFocusPriority],
+  );
+
+  useEffect(() => {
+    if (clock.status !== "completed" || !clock.completedAt) return;
+    if (lastCompletedAtRef.current === clock.completedAt) return;
+    lastCompletedAtRef.current = clock.completedAt;
+    if (isBreak) return;
+
+    if (completeTaskOnFinish && selectedTargetKey.startsWith("task:")) {
+      const taskId = selectedTargetKey.slice(5);
+      const task = state.tasks.find((t) => t.id === taskId);
+      if (task && !task.completed) {
+        toggleTask?.(taskId);
+      }
+    }
+    if (state.focus.goalId) {
+      incrementGoal?.(state.focus.goalId);
+    }
+  }, [
+    clock.completedAt,
+    clock.status,
+    completeTaskOnFinish,
+    incrementGoal,
+    isBreak,
+    selectedTargetKey,
+    state.focus.goalId,
+    state.tasks,
+    toggleTask,
+  ]);
+
   return [
     {
       priorityTitle: state.focus.priorityTitle,
@@ -165,6 +254,9 @@ export function useFocoViewModel(
       linkedGoal,
       tasks: state.tasks,
       goals: state.goals,
+      focusTargets,
+      selectedTargetKey,
+      completeTaskOnFinish,
       todaySummary,
       isBreak,
       timer: {
@@ -187,6 +279,8 @@ export function useFocoViewModel(
       handlePrimaryTimerAction,
       selectDuration,
       savePriority,
+      applyFocusTarget,
+      setCompleteTaskOnFinish,
       clearPriorityError,
       clearError,
     },

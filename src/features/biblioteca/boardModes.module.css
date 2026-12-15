@@ -1,0 +1,168 @@
+/* Modos do quadro e ferramentas da folha ativa */
+.modes {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding-right: 6px;
+  margin-right: 4px;
+  border-right: 1px solid var(--line);
+}
+.modes button, .modes label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 7px;
+  border-radius: 20px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.modes button:hover { color: var(--ink); background: var(--surface-light-subtle); }
+.modes button[aria-pressed="true"], .modes label {
+  background: var(--ink);
+  color: var(--paper);
+}
+.modes label { display: none; position: relative; }
+.modes select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.modes label:focus-within { outline: 2px solid var(--role-work); }
+.documentTools { display: contents; }
+.formatPanel {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: -132px;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  width: min(300px, 90cqw);
+  max-height: calc(100cqh - 165px);
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 16px;
+  font-size: 13px;
+}
+.formatPanel strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.formatPanel > div, .formatPanel label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.formatPanel > div > button[type="button"] { min-width: 30px; }
+.formatPanel select {
+  width: 58%;
+  padding: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.formatPanel small { color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+@container (max-width: 1390px) {
+  .modes button:not([aria-pressed="true"]) span { display: none; }
+  .modes button { padding: 0 9px; }
+}
+@container (max-width: 960px) {
+  .modes button { display: none; }
+  .modes label { display: flex; gap: 2px; padding: 0 7px; }
+}
+@container (max-width: 800px) {
+  .modes { position: sticky; left: 0; background: var(--paper); }
+}
+@container (max-width: 660px) {
+  .formatPanel {
+    left: 50%;
+    transform: translateX(-50%);
+    top: calc(100% + 8px);
+  }
+}
+
+.shapeSlot { display: flex; position: relative; }
+.shapeSlot > button { position: relative; }
+.picker, .markTools {
+  position: absolute;
+  display: flex;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  pointer-events: auto;
+}
+.picker {
+  flex-direction: column;
+  left: calc(100% + 12px);
+  top: -30px;
+  width: min(312px, 90cqw);
+  padding: 12px 16px 16px;
+  gap: 12px;
+  max-height: calc(100cqh - 155px);
+  overflow-y: auto;
+}
+.picker > header, .find, .colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.picker > header { font-size: 15px; font-weight: 600; }
+.find { padding: 0 10px; background: var(--surface-light-subtle); border-radius: 10px; border: 1px solid var(--line); }
+.find:focus-within { outline: 2px solid var(--role-work); }
+.find input { width: 100%; padding: 10px 4px; outline: none; }
+.colors span {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  color: var(--paper);
+}
+.picker .colors button { min-width: 30px; flex: 1; }
+.picker summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.picker details { border-top: 1px solid var(--line); padding-top: 6px; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.picker .grid button { height: 44px; }
+.picker .grid .sample { width: 32px; height: 24px; fill: none; }
+.outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: color-mix(in srgb, var(--tone) 10%, var(--paper));
+  pointer-events: none;
+}
+.markTools {
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  gap: 3px;
+  padding: 5px;
+  max-width: calc(100% - 170px);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  align-items: center;
+}
+.markTools > * {
+  flex: none;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 0 8px;
+  height: 34px;
+  white-space: nowrap;
+}
+.markTools > input { width: 150px; border: 1px solid var(--line); }
+.markTools > button:hover, .markTools > select:hover { background: var(--surface-light-subtle); }
+.markTools > button[aria-pressed="true"] { color: var(--paper); background: var(--ink); }
+@container (max-width: 660px) {
+  [data-present]:has(.picker) .markTools { display: none; }
+  .shapeSlot { position: static; }
+  .picker { left: 50%; transform: translateX(-50%); top: calc(100% + 8px); max-height: calc(100cqh - 135px); }
+  .markTools { top: 112px; width: max-content; max-width: calc(100% - 20px); }
+}

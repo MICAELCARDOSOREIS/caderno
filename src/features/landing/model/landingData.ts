@@ -92,25 +92,25 @@ export const PILARES_PROVA: ProofPillar[] = [
   {
     number: "01",
     title: "Foco e Agenda 24h",
-    detail: "Prioridade única em blocos de 25 min e semana organizada por cor.",
+    detail: "Uma prioridade por vez em blocos de 25 min e compromissos ordenados por cor.",
     role: "focus",
   },
   {
     number: "02",
     title: "Diário e Hábitos",
-    detail: "Folhas pautadas com figurinhas, constância diária e metas claras.",
+    detail: "Folhas pautadas privadas para escrever com calma e constância diária sem pressão.",
     role: "personal",
   },
   {
     number: "03",
     title: "Estúdio e Chat IA",
-    detail: "Leitor de PDF, mapas mentais abertos e IA só com contexto aprovado.",
+    detail: "Leitor de PDF com mapas mentais e IA que só lê o que você autorizar.",
     role: "work",
   },
   {
     number: "04",
     title: "Dados sob seu controle",
-    detail: "Sem anúncios, backup livre em JSON/Markdown e cópia offline cifrada.",
+    detail: "Zero anúncios, exportação livre em JSON ou Markdown e cópia offline cifrada.",
     role: "habit",
   },
 ];
@@ -121,7 +121,7 @@ export const RECURSOS: FeatureResource[] = [
     eyebrow: "Escrita diária",
     title: "Diário em caderno",
     description:
-      "Escreva em folhas pautadas que viram de verdade, organize vários volumes na estante e cole figurinhas ilustradas mantendo seus textos privados fora da IA.",
+      "Escreva em folhas pautadas que viram de verdade, organize volumes na estante e cole figurinhas — com seus textos 100% privados fora da IA.",
     meta: "Privado · Virada de folha · Figurinhas",
     role: "personal",
     featured: true,
@@ -131,7 +131,7 @@ export const RECURSOS: FeatureResource[] = [
     eyebrow: "Estúdio e referências",
     title: "Biblioteca e mapas",
     description:
-      "Importe PDFs, DOCX, Markdown ou TXT, marque páginas importantes e expanda mapas mentais diretamente no quadro de cada material.",
+      "Importe PDFs, DOCX, Markdown ou TXT, grife trechos importantes e construa mapas mentais no quadro de cada material.",
     meta: "PDF até 15 MB · Mapas PNG/SVG/PDF · Grafo",
     role: "work",
     featured: true,
@@ -141,7 +141,7 @@ export const RECURSOS: FeatureResource[] = [
     eyebrow: "Prioridade única",
     title: "Foco do Dia",
     description:
-      "Escolha uma prioridade por vez, trabalhe em blocos de 25 minutos e mantenha a sessão ativa mesmo ao navegar entre telas ou recarregar.",
+      "Defina uma única prioridade por vez em blocos de 25 minutos, com o cronômetro ativo mesmo ao trocar de tela.",
     meta: "25:00 · Pausa persistente",
     role: "focus",
   },
@@ -150,7 +150,7 @@ export const RECURSOS: FeatureResource[] = [
     eyebrow: "Linha do tempo 24h",
     title: "Agenda em linha",
     description:
-      "Veja compromissos em ordem de horário, separe Trabalho e Pessoal com um toque e alterne entre semana, mês e Kanban.",
+      "Visualize o dia em ordem de horário, separe Trabalho e Pessoal com um toque e alterne entre semana, mês e Kanban.",
     meta: "Semana · Mês · Recorrência",
     role: "work",
   },
@@ -159,7 +159,7 @@ export const RECURSOS: FeatureResource[] = [
     eyebrow: "Constância sem pressão",
     title: "Hábitos leves",
     description:
-      "Marque hábitos do dia em segundos, acompanhe a semana em celeste e conecte tarefas ou blocos de foco às suas metas.",
+      "Marque hábitos em segundos, acompanhe sua constância semanal em celeste e conecte o progresso às suas metas.",
     meta: "1 toque · Progresso vinculado",
     role: "habit",
   },
@@ -168,7 +168,7 @@ export const RECURSOS: FeatureResource[] = [
     eyebrow: "Apoio com seu contexto",
     title: "Chat IA e figurinhas",
     description:
-      "Comece na Ajuda local ou conecte seus modelos de IA, aprove o contexto manualmente e gere figurinhas com /figura para colar no diário.",
+      "Use a Ajuda local ou conecte seu modelo de IA com aprovação manual de contexto e crie figurinhas com /figura.",
     meta: "Contexto optativo · /figura",
     role: "habit",
   },
@@ -180,21 +180,21 @@ export const COMO_FUNCIONA: HowItWorksStep[] = [
     role: "focus",
     title: "Crie sua conta gratuita",
     description:
-      "Entre em menos de um minuto em uma base limpa, sem anúncios, e gere seu código de recuperação.",
+      "Comece em menos de um minuto, sem anúncios, já com seu código de recuperação pessoal.",
   },
   {
     number: "02",
     role: "work",
-    title: "Organize prioridade e pauta",
+    title: "Defina o foco e a pauta",
     description:
-      "Defina o foco de 25 minutos, separe compromissos de trabalho e rotina pessoal e marque seus hábitos.",
+      "Escolha a prioridade de 25 minutos, organize compromissos por contexto e marque os hábitos do dia.",
   },
   {
     number: "03",
     role: "habit",
-    title: "Escreva, estude e exporte",
+    title: "Escreva, estude e leve seus dados",
     description:
-      "Registre o dia no diário pautado, estude com mapas na biblioteca e baixe seu backup quando quiser.",
+      "Registre ideias no diário, estude com mapas na biblioteca e exporte tudo em JSON ou Markdown quando quiser.",
   },
 ];
 

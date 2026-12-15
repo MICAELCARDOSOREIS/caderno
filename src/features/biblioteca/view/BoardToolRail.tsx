@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   BoxSelect,
   CalendarRange,
+  Eraser,
   FilePlus2,
   FileText,
   Frame,
@@ -18,27 +19,33 @@ import {
   Paperclip,
   PenTool,
   Plus,
-  Shapes,
   Sparkles,
   StickyNote,
   Table2,
   Type,
   Workflow,
 } from "lucide-react";
-import s from "../board.module.css";
+import type { BoardMode } from "../model/libraryTypes";
+import type { BoardMark } from "@/shared/lib/studio";
+import { ShapePicker } from "./ShapePicker";
+import modes from "../boardModes.module.css";
+import s from "./boardStyles";
 
-export type RailTool = "select" | "marquee" | "pan" | "link" | "pen" | "highlighter";
-type FlyoutId = "pointer" | "shapes" | "docs" | "more" | null;
+export type RailTool = "select" | "marquee" | "pan" | "link" | "pen" | "highlighter" | "eraser";
+type FlyoutId = "pointer" | "shapes" | null;
 
 type Props = {
+  mode: BoardMode;
+  onNewBlock?:()=>void;
+  documentToolsRef: (node: HTMLDivElement | null) => void;
+  onAddConcept?: () => void;
   tool: RailTool;
   aiOpen: boolean;
-  hasSelection: boolean;
   hasStickySelection: boolean;
   onChooseTool: (tool: RailTool) => void;
   onCreateFrame: () => void;
   onCreateText: () => void;
-  onCreateShape: () => void;
+  onCreateShape: (mark: BoardMark) => void;
   onCreateNote: () => void;
   onCreateSheet: () => void;
   onCreatePage: () => void;
@@ -54,9 +61,11 @@ type Props = {
 };
 
 export function BoardToolRail({
+  mode, onNewBlock,
+  documentToolsRef,
+  onAddConcept,
   tool,
   aiOpen,
-  hasSelection,
   hasStickySelection,
   onChooseTool,
   onCreateFrame,
@@ -95,9 +104,7 @@ export function BoardToolRail({
   }, [flyout]);
 
   const isPointerActive = tool === "select" || tool === "marquee" || tool === "pan";
-  const isDrawing = tool === "pen" || tool === "highlighter";
   const PointerIcon = tool === "marquee" ? BoxSelect : tool === "pan" ? Hand : MousePointer2;
-  const DrawIcon = tool === "highlighter" ? Highlighter : PenTool;
 
   function runAndClose(fn: () => void) {
     setFlyout(null);
@@ -107,6 +114,15 @@ export function BoardToolRail({
   function toggleFlyout(id: Exclude<FlyoutId, null>) {
     onClearNode();
     setFlyout((cur) => (cur === id ? null : id));
+  }
+
+  function action(label: string, Icon: typeof Plus, run: () => void, pressed?: boolean) {
+    return (
+      <button type="button" title={label} aria-label={label} aria-pressed={pressed}
+        onClick={() => runAndClose(run)}>
+        <Icon />
+      </button>
+    );
   }
 
   return (
@@ -155,7 +171,7 @@ export function BoardToolRail({
               <BoxSelect size={16} aria-hidden="true" />
               <span>
                 <strong>Selecionar área</strong>
-                <small>Arrastar caixa para seleção múltipla</small>
+                <small>Arraste uma caixa ou segure Alt para usar o laço</small>
               </span>
             </button>
             <button
@@ -175,207 +191,48 @@ export function BoardToolRail({
         )}
       </div>
 
-      <button
-        type="button"
-        title="Conectar materiais"
-        aria-label="Conectar materiais"
-        aria-pressed={tool === "link"}
-        onClick={() => {
-          setFlyout(null);
-          onChooseTool(tool === "link" ? "select" : "link");
-        }}
-      >
-        <Link2 />
-      </button>
-
+      {onNewBlock && action("Novo componente",Plus,onNewBlock)}
+      {mode === "documents" && <>
+        <i />
+        {action("Novo documento", FilePlus2, onCreateSheet)}
+        {action("Importar PDF ou documento", Paperclip, onAttachMaterial)}
+        {action("Novo slide em moldura", Frame, onCreateFrame)}
+        {action("Nova página em blocos", FileText, onCreatePage)}
+        <div className={modes.documentTools} ref={documentToolsRef} />
+      </>}
+      {mode === "maps" && <>
+        <i />
+        {action("Criar mapa mental", Network, () => onCreateMap(false))}
+        {action("Criar mapa em cartões", Workflow, () => onCreateMap(true))}
+        {onAddConcept && action("Adicionar conceito ao mapa", Plus, onAddConcept)}
+      </>}
+      {mode === "drawing" && <>
+        <i />
+        {action("Borracha", Eraser, () => onChooseTool(tool === "eraser" ? "select" : "eraser"), tool === "eraser")}
+        {action("Caneta", PenTool, () => onChooseTool("pen"), tool === "pen")}
+        {action("Marca-texto", Highlighter, () => onChooseTool("highlighter"), tool === "highlighter")}
+      </>}
+      {mode === "diagrams" && <>
+        <i />
+        {action("Novo diagrama Mermaid", GitBranch, onCreateMermaid)}
+        <ShapePicker open={flyout === "shapes"} toggle={() => toggleFlyout("shapes")}
+          insert={mark => runAndClose(() => onCreateShape(mark))} />
+        {action("Adicionar texto", Type, onCreateText)}
+        {action("Conectar formas", Link2, () => onChooseTool(tool === "link" ? "select" : "link"), tool === "link")}
+      </>}
+      {mode === "planning" && <>
+        <i />
+        {action("Nova nota", StickyNote, onCreateNote)}
+        {action("Conectar materiais", Link2, () => onChooseTool(tool === "link" ? "select" : "link"), tool === "link")}
+        {action("Nova moldura", Frame, onCreateFrame)}
+        <i />
+        {action(hasStickySelection ? "Converter notas em tabela" : "Nova tabela", Table2, onCreateTable)}
+        {action(hasStickySelection ? "Converter notas em Kanban" : "Novo Kanban", Kanban, onCreateKanban)}
+        {action("Nova linha do tempo", CalendarRange, onCreateTimeline)}
+        {action("Templates", LayoutTemplate, onOpenTemplates)}
+      </>}
+      {(mode === "planning" || mode === "maps" || mode === "diagrams") && <>
       <i />
-
-      <button
-        type="button"
-        title="Nova nota"
-        aria-label="Nova nota"
-        onClick={() => runAndClose(onCreateNote)}
-      >
-        <StickyNote />
-      </button>
-
-      <div className={s.toolSlot}>
-        <button
-          type="button"
-          aria-label="Texto e formas"
-          title="Texto solto e formas geométricas"
-          aria-expanded={flyout === "shapes"}
-          data-has-menu=""
-          onClick={() => toggleFlyout("shapes")}
-        >
-          <Shapes />
-        </button>
-        {flyout === "shapes" && (
-          <div className={s.toolFlyout} role="menu" aria-label="Texto e formas">
-            <button type="button" role="menuitem" onClick={() => runAndClose(onCreateText)}>
-              <Type size={16} aria-hidden="true" />
-              <span>
-                <strong>Adicionar texto</strong>
-                <small>Rótulo ou título direto na grade</small>
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => runAndClose(onCreateShape)}>
-              <Shapes size={16} aria-hidden="true" />
-              <span>
-                <strong>Formas</strong>
-                <small>Retângulo, elipse, losango e seta</small>
-              </span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      <button
-        type="button"
-        aria-label="Desenhar"
-        title="Desenhar à mão livre (Caneta e Marca-texto)"
-        aria-pressed={isDrawing}
-        onClick={() => {
-          setFlyout(null);
-          onChooseTool(isDrawing ? "select" : "pen");
-        }}
-      >
-        <DrawIcon />
-      </button>
-
-      <button
-        type="button"
-        aria-label="Nova moldura"
-        title={hasSelection ? "Envolver seleção em moldura" : "Nova moldura (Frame)"}
-        onClick={() => runAndClose(onCreateFrame)}
-      >
-        <Frame />
-      </button>
-
-      <div className={s.toolSlot}>
-        <button
-          type="button"
-          aria-label="Mapas e documentos"
-          title="Mapas mentais, Mermaid, folhas e anexos"
-          aria-expanded={flyout === "docs"}
-          data-has-menu=""
-          onClick={() => toggleFlyout("docs")}
-        >
-          <Network />
-        </button>
-        {flyout === "docs" && (
-          <div className={s.toolFlyout} role="menu" aria-label="Mapas e documentos">
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => runAndClose(() => onCreateMap(false))}
-            >
-              <Network size={16} aria-hidden="true" />
-              <span>
-                <strong>Criar mapa mental</strong>
-                <small>Conceitos em círculos · Tab e Enter</small>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => runAndClose(() => onCreateMap(true))}
-            >
-              <Workflow size={16} aria-hidden="true" />
-              <span>
-                <strong>Criar mapa em cartões</strong>
-                <small>Ramos compactos em cartões</small>
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => runAndClose(onCreateMermaid)}>
-              <GitBranch size={16} aria-hidden="true" />
-              <span>
-                <strong>Novo diagrama Mermaid</strong>
-                <small>Fluxograma, sequência ou mindmap</small>
-              </span>
-            </button>
-            <hr />
-            <button type="button" role="menuitem" onClick={() => runAndClose(onCreateSheet)}>
-              <FileText size={16} aria-hidden="true" />
-              <span>
-                <strong>Nova folha de texto</strong>
-                <small>Documento visual estilo Word</small>
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => runAndClose(onCreatePage)}>
-              <FilePlus2 size={16} aria-hidden="true" />
-              <span>
-                <strong>Criar página</strong>
-                <small>Blocos de texto, tabelas e tarefas</small>
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => runAndClose(onAttachMaterial)}>
-              <Paperclip size={16} aria-hidden="true" />
-              <span>
-                <strong>Adicionar material</strong>
-                <small>Anexar PDF, DOCX, livro ou link</small>
-              </span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className={s.toolSlot}>
-        <button
-          type="button"
-          aria-label="Mais blocos e templates"
-          title="Tabela, Kanban, Linha do tempo e Templates"
-          aria-expanded={flyout === "more"}
-          data-has-menu=""
-          onClick={() => toggleFlyout("more")}
-        >
-          <Plus />
-        </button>
-        {flyout === "more" && (
-          <div className={s.toolFlyout} role="menu" aria-label="Blocos estruturados e templates">
-            <button type="button" role="menuitem" onClick={() => runAndClose(onCreateTable)}>
-              <Table2 size={16} aria-hidden="true" />
-              <span>
-                <strong>Nova tabela</strong>
-                <small>
-                  {hasStickySelection
-                    ? "Converter notas selecionadas em tabela"
-                    : "Grade editável com linhas e colunas"}
-                </small>
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => runAndClose(onCreateKanban)}>
-              <Kanban size={16} aria-hidden="true" />
-              <span>
-                <strong>Novo Kanban</strong>
-                <small>
-                  {hasStickySelection
-                    ? "Converter notas selecionadas em cartões"
-                    : "Colunas de status e cartões"}
-                </small>
-              </span>
-            </button>
-            <button type="button" role="menuitem" onClick={() => runAndClose(onCreateTimeline)}>
-              <CalendarRange size={16} aria-hidden="true" />
-              <span>
-                <strong>Nova linha do tempo</strong>
-                <small>Roadmap com períodos e marcos</small>
-              </span>
-            </button>
-            <hr />
-            <button type="button" role="menuitem" onClick={() => runAndClose(onOpenTemplates)}>
-              <LayoutTemplate size={16} aria-hidden="true" />
-              <span>
-                <strong>Templates</strong>
-                <small>Brainstorm, SWOT, Estudo e Projeto</small>
-              </span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      <i />
-
       <button
         type="button"
         className={s.railAiBtn}
@@ -386,6 +243,7 @@ export function BoardToolRail({
       >
         <Sparkles />
       </button>
+      </>}
     </div>
   );
 }

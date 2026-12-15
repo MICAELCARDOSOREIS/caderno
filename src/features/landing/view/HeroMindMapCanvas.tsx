@@ -19,7 +19,7 @@ import {
   HERO_MIND_MAP_ZOOM_STEPS,
 } from "../model/landingData";
 import type { MindNode } from "../model/landingTypes";
-import styles from "../components/landing.module.css";
+import styles from "./landingStyles";
 
 export function HeroMindMapCanvas() {
   const [selectedId, setSelectedId] = useState<MindNode["id"]>("foco");

@@ -8,7 +8,7 @@ import { connections, records } from "@/shared/lib/knowledge";
 import type { LibraryItem } from "@/shared/types/domain";
 import { libraryUseCases as defaultLibraryUseCases } from "../di/container";
 import type { ILibraryUseCases } from "../usecase/LibraryUseCases";
-import { blocksOf, grade, parseCards, readerLabel } from "../usecase/libraryCatalog";
+import { blocksOf, grade, parseCards, readerLabel, type ReviewDifficulty } from "../usecase/libraryCatalog";
 
 export function useReviewsViewModel(
   libraryUseCases: ILibraryUseCases = defaultLibraryUseCases,
@@ -17,6 +17,7 @@ export function useReviewsViewModel(
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState("");
   const [revealed, setRevealed] = useState(false);
+  const [reviewedCount, setReviewedCount] = useState(0);
   const today = getTodayISO();
 
   const queue = state.library
@@ -36,13 +37,18 @@ export function useReviewsViewModel(
   }
 
   function rate(correct: boolean) {
+    rateDifficulty(correct ? "good" : "hard");
+  }
+
+  function rateDifficulty(rating: ReviewDifficulty) {
     if (!head) return;
     const { item, card } = head;
     updateLibraryItem(item.id, {
       reviews: item.reviews?.map((c) =>
-        c.id === card.id ? libraryUseCases.gradeReviewCard(c, correct, today) : c,
+        c.id === card.id ? libraryUseCases.gradeReviewByDifficulty(c, rating, today) : c,
       ),
     });
+    setReviewedCount((prev) => prev + 1);
     reset();
   }
 
@@ -87,8 +93,10 @@ export function useReviewsViewModel(
     queue,
     pending,
     head,
+    reviewedCount,
     reset,
     rate,
+    rateDifficulty,
     saveCardsForItem,
     countNewCards,
     grade,

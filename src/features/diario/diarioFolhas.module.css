@@ -1,0 +1,776 @@
+/* Aba dobrável 3D: capa escura "MEU MURAL" + mural anual 2026 em papel creme */
+.flapPeek {
+  display: none;
+}
+
+.flap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+  perspective: 1100px;
+}
+
+.flap[data-open="true"] {
+  pointer-events: auto;
+}
+
+.flapSheet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform-origin: right center;
+  transform: rotateY(90deg);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.54s cubic-bezier(0.24, 0.82, 0.25, 1),
+    opacity 0.18s ease 0.32s,
+    visibility 0s linear 0.54s;
+}
+
+.flap[data-open="true"] .flapSheet {
+  transform: rotateY(0deg);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 0.58s cubic-bezier(0.22, 0.86, 0.24, 1),
+    opacity 0.14s ease 0s,
+    visibility 0s linear 0s;
+}
+
+.flapCover,
+.flapWall {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+/* Verso externo: capa granulada escura estilo "THE WALL" */
+.flapCover {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 28px 20px 26px;
+  border-left: 2px solid color-mix(in srgb, var(--paper) 88%, transparent);
+  background-color: var(--surface-dark-bg);
+  background-image:
+    radial-gradient(circle at 18% 14%, color-mix(in srgb, var(--paper) 30%, transparent) 1px, transparent 1.2px),
+    radial-gradient(circle at 74% 38%, color-mix(in srgb, var(--paper) 22%, transparent) 0.9px, transparent 1.1px),
+    radial-gradient(circle at 36% 79%, color-mix(in srgb, var(--paper) 24%, transparent) 1px, transparent 1.2px),
+    radial-gradient(circle at 86% 84%, color-mix(in srgb, var(--paper) 18%, transparent) 0.8px, transparent 1px),
+    radial-gradient(circle at 52% 24%, color-mix(in srgb, var(--paper) 16%, transparent) 0.7px, transparent 0.9px),
+    radial-gradient(circle at 22% 62%, color-mix(in srgb, var(--paper) 15%, transparent) 0.7px, transparent 0.9px),
+    linear-gradient(125deg, #ffffff12 0%, transparent 45%, #0000005c 100%);
+  background-size: 47px 53px, 73px 67px, 109px 97px, 61px 71px, 31px 29px, 41px 37px, 100% 100%;
+  color: var(--text-dark-primary);
+  box-shadow:
+    inset -12px 0 22px -12px #000c,
+    0 22px 42px #00000066;
+}
+
+.flapCoverTitle {
+  display: grid;
+  gap: 2px;
+  max-width: 100%;
+  font: 900 clamp(36px, 5.6cqw, 58px)/0.88 var(--font-inter), sans-serif;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+  background: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--role-urgent) 80%, #ffffff),
+    var(--role-urgent) 54%,
+    color-mix(in srgb, var(--role-urgent) 78%, #000000)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.flapCoverSub {
+  font: 500 clamp(14px, 1.8cqw, 17px)/1.35 Georgia, serif;
+  color: color-mix(in srgb, var(--text-dark-primary) 90%, transparent);
+  max-width: 18ch;
+}
+
+.flapCoverCta {
+  margin-top: auto;
+  font: 700 22px/1.1 var(--font-note), Georgia, serif;
+  color: var(--role-urgent);
+  transform: rotate(-5deg);
+}
+
+/* Face interna: mural anual 2026 em papel creme claro */
+.flapWall {
+  transform: rotateY(0deg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(to right, #00000018, transparent 9%),
+    radial-gradient(ellipse at top right, #00000008, transparent 54%),
+    repeating-linear-gradient(88deg, #00000003 0 1px, transparent 1px 3px);
+  color: var(--ink);
+  box-shadow:
+    inset 1px 0 0 #00000014,
+    0 2px 0 var(--role-done),
+    0 5px 0 var(--surface-light-border),
+    0 22px 34px #00000044;
+}
+
+.wallHead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wallYear {
+  font: 700 13px/1 var(--font-mono), monospace;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.wallClose {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--ink) 68%, transparent);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.wallClose:hover {
+  background: var(--surface-light-border);
+  color: var(--ink);
+}
+
+.wallGrid {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.wallRow {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+}
+
+.wallMonth {
+  font: 700 9.5px/1 var(--font-mono), monospace;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+  user-select: none;
+}
+
+.wallDays {
+  height: 100%;
+  min-height: 10px;
+  display: grid;
+  grid-template-columns: repeat(31, minmax(0, 1fr));
+  gap: 1.5px;
+  align-items: stretch;
+  padding-block: 1px;
+}
+
+.wallCell {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.wallCell[data-level="1"] {
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.wallCell[data-level="2"] {
+  background: color-mix(in srgb, var(--ink) 60%, transparent);
+}
+
+.wallCell[data-level="3"] {
+  background: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+
+.wallCell[data-level="4"] {
+  background: var(--ink);
+}
+
+.wallCell[data-today="true"][data-level="0"] {
+  background: color-mix(in srgb, var(--role-urgent) 40%, transparent);
+}
+
+.wallCell:hover:not(:disabled) {
+  background: var(--role-urgent);
+  transform: scaleY(1.16);
+}
+
+.wallCell:focus-visible {
+  outline: 1.5px solid var(--role-urgent);
+  outline-offset: 1px;
+}
+
+.wallCell:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.wallSpacer {
+  display: block;
+}
+
+.wallMeta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+  font: 700 9px/1 var(--font-mono), monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+}
+
+.wallLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.wallLegend i {
+  display: inline-block;
+  width: 5px;
+  height: 10px;
+  border-radius: 1px;
+  font-style: normal;
+}
+
+.wallLegend i[data-level="1"] {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.wallLegend i[data-level="2"] {
+  background: color-mix(in srgb, var(--ink) 48%, transparent);
+}
+
+.wallLegend i[data-level="3"] {
+  background: color-mix(in srgb, var(--ink) 74%, transparent);
+}
+
+.wallLegend i[data-level="4"] {
+  background: var(--ink);
+}
+
+.wallTotal {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wallPrompt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px dotted var(--rule);
+}
+
+.wallPromptCopy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.wallPromptCopy small {
+  font-size: 9px;
+  color: var(--text-light-secondary);
+}
+
+.wallPromptCopy p {
+  font: 400 12.5px/1.25 Georgia, serif;
+  color: var(--ink);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.flapWall .action {
+  flex: none;
+  padding: 7px 11px;
+  min-height: 32px;
+  font-size: 11px;
+  gap: 5px;
+  background: var(--ink);
+  color: var(--surface-light-bg);
+}
+
+/* Estatísticas e calendário de 35 dias */
+.stats {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  overflow: visible;
+}
+
+.stats .number {
+  color: var(--role-work);
+  font-size: clamp(58px, 9cqw, 108px);
+}
+
+.stats hr {
+  border-color: var(--rule);
+}
+
+.stats .action {
+  background: var(--ink);
+  color: var(--surface-light-bg);
+}
+
+.perforated {
+  position: absolute;
+  top: 22px;
+  right: 12px;
+  writing-mode: vertical-rl;
+  font: 700 10px/1 var(--font-mono), monospace;
+  letter-spacing: 0.35em;
+  color: color-mix(in srgb, var(--ink) 28%, transparent);
+  user-select: none;
+}
+
+.statsHeader {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 16px;
+}
+
+.monthSeal {
+  flex: none;
+  width: 78px;
+  height: 78px;
+  border-radius: 999px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  background: var(--role-work);
+  color: #ffffff;
+  box-shadow: 0 4px 12px #0002;
+  outline: 1.5px dashed color-mix(in srgb, #ffffff 65%, transparent);
+  outline-offset: -5px;
+  transform: rotate(-8deg);
+  font-family: var(--font-mono), monospace;
+}
+
+.monthSeal strong {
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+
+.monthSeal span {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.nameBadge {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: grid;
+  justify-items: center;
+  min-width: 118px;
+  border-radius: 10px;
+  border: 3px solid var(--role-urgent);
+  background: var(--role-urgent);
+  box-shadow: 0 8px 18px #0003;
+  transform: rotate(-8deg);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.nameBadge span {
+  padding: 3px 10px 2px;
+  color: #ffffff;
+  font: 700 8px/1.2 var(--font-inter), sans-serif;
+  letter-spacing: 0.12em;
+}
+
+.nameBadge strong {
+  width: 100%;
+  padding: 5px 10px;
+  background: #ffffff;
+  color: #111111;
+  text-align: center;
+  font: 700 18px/1.15 var(--font-note), Georgia, serif;
+}
+
+.number {
+  font: 700 clamp(80px, 13cqw, 154px)/1 var(--font-inter), sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.09em;
+  color: var(--cloth);
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.grid button {
+  aspect-ratio: 1;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font: 14px var(--font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.grid button[data-written="true"] {
+  background: var(--role-habit);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.paper progress {
+  width: 100%;
+  height: 12px;
+  appearance: none;
+  border: 0;
+  background: var(--surface-light-border);
+  accent-color: var(--role-habit);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.paper progress::-webkit-progress-bar {
+  background: var(--surface-light-border);
+}
+
+.paper progress::-webkit-progress-value {
+  background: var(--role-habit);
+}
+
+/* Página da data (esquerda do editor) */
+.day {
+  position: relative;
+  overflow: visible;
+  gap: 12px;
+  background:
+    radial-gradient(ellipse 46% 34% at 62% 28%, #00000009 0%, transparent 72%),
+    radial-gradient(ellipse 38% 30% at 32% 52%, #00000008 0%, transparent 70%),
+    radial-gradient(ellipse at top right, #00000009, transparent 50%);
+}
+
+.day .number {
+  max-width: 58%;
+}
+
+.day input {
+  margin-top: auto;
+}
+
+.postcard {
+  position: absolute;
+  top: clamp(18px, 3cqw, 34px);
+  right: clamp(14px, 2.5cqw, 28px);
+  width: clamp(92px, calc(118px * var(--book-scale)), 138px);
+  transform: rotate(4.5deg);
+  color: var(--cloth);
+  background: var(--surface-light-bg);
+  text-align: center;
+  padding: 5px;
+  border-radius: 6px;
+  box-shadow:
+    0 1px 2px #0002,
+    0 8px 18px #0000001f;
+  pointer-events: none;
+}
+
+.postcardArt {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background-image: url(/diario/figuras.webp);
+  background-size: 200% 200%;
+  background-position: 0% 0%;
+}
+
+.postcard em {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+/* Editor de folha e adesivos */
+.sheetToolbar:empty {
+  display: none;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.line button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 6px 8px;
+}
+
+.line span {
+  padding-inline: 4px;
+}
+
+.editor input {
+  font: normal 27px Georgia, serif;
+}
+
+.writing {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 160px;
+  container-type: size;
+}
+
+.writing textarea {
+  --line-h: max(1.25em, calc(100cqh / 15));
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  resize: none;
+  line-height: var(--line-h);
+  padding: 0;
+  border: 0;
+  background: repeating-linear-gradient(
+    transparent 0 calc(var(--line-h) - 1px),
+    var(--rule) calc(var(--line-h) - 1px) var(--line-h)
+  );
+  font-family: var(--font-note), Georgia, serif;
+  font-size: clamp(16px, min(5.3cqh, 20px * var(--book-scale)), 24px);
+}
+
+.writing textarea:focus-visible {
+  outline: 1px dashed var(--role-personal);
+  outline-offset: 4px;
+}
+
+.stickerLayer {
+  container-type: size;
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+}
+
+.sticker,
+.tools {
+  --half: calc(var(--sticker-size) * var(--book-width, 100cqw) / 200 / var(--spread-cols, 2));
+  /* Na folha única, as pontas giradas também precisam caber na tela. */
+  --inset-x: calc(var(--half) * (var(--keep-inside, 0) * var(--rotation-factor) - 1));
+  --visible-x: clamp(var(--inset-x), var(--sticker-x), 100% - var(--half) * 2 - var(--inset-x));
+  --visible-y: clamp(-1 * var(--half), var(--sticker-y), 100% - var(--half));
+}
+
+.stickerLayer .sticker {
+  left: var(--visible-x) !important;
+  pointer-events: auto;
+}
+
+.book[data-turn-dir] .stickerLayer .sticker {
+  pointer-events: none;
+}
+
+@container (max-width: 690px) {
+  .book[data-turn-dir="next"] .stickerLayer .sticker[data-side="right"],
+  .book[data-turn-dir="prev"] .stickerLayer .sticker[data-side="left"] {
+    opacity: 0;
+  }
+}
+
+/* Espelha a face oposta e mostra apenas o que passa das três bordas livres. */
+.overhangBack {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(-1);
+  pointer-events: none;
+  filter: brightness(0) invert(0.95) drop-shadow(-1px 3px 3px #0003);
+}
+
+.front > .overhangBack {
+  clip-path: polygon(-100% -100%, 100% -100%, 100% 0, 0 0, 0 100%, 100% 100%, 100% 200%, -100% 200%);
+}
+
+.back > .overhangBack {
+  clip-path: polygon(0 -100%, 200% -100%, 200% 200%, 0 200%, 0 100%, 100% 100%, 100% 0, 0 0);
+}
+
+.overhangBack .sticker {
+  filter: none;
+}
+
+.sticker {
+  position: absolute;
+  top: var(--visible-y);
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  touch-action: none;
+  filter: drop-shadow(0 0.7px 0.6px #0003);
+  cursor: move;
+}
+
+.sticker[aria-pressed="false"] {
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.sticker > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sticker img {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.tools {
+  /* Mantém as alças no papel mesmo quando parte da figura fica para fora. */
+  --side: calc(2 * var(--half));
+  --x1: clamp(18px, var(--visible-x), 100% - 54px);
+  --y1: clamp(18px, var(--visible-y), 100% - 54px);
+  --x2: clamp(var(--x1) + 36px, var(--visible-x) + var(--side), 100% - 18px);
+  --y2: clamp(var(--y1) + 36px, var(--visible-y) + var(--side), 100% - 18px);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tools button {
+  position: absolute;
+  left: var(--x1);
+  top: var(--y1);
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-light-bg);
+  color: var(--ink);
+  border: 1px solid var(--surface-light-border);
+  box-shadow: 0 1px 4px #0002;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.tools button:nth-child(even) { left: var(--x2); }
+.tools button:nth-child(n + 3) { top: var(--y2); }
+.stage .tools button:last-child { cursor: nwse-resize; }
+
+.tools button:hover {
+  background: var(--surface-light-border);
+}
+
+.book[data-turn-dir] .tools {
+  display: none;
+}
+
+.editor dialog {
+  font: 16px/1.4 var(--font-inter), sans-serif;
+  color: var(--text-dark-primary);
+  color-scheme: inherit;
+  cursor: auto;
+}
+
+/* Faixas temporárias 3D para a curvatura da folha */
+.turn,
+.band {
+  position: absolute;
+  inset: 0 0 0 50%;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  z-index: 30;
+}
+
+.band {
+  left: 0;
+  right: auto;
+  transform-origin: left center;
+}
+
+.band > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+
+.band > div:last-child {
+  transform: rotateY(180deg);
+}
+
+.band :is(.front, .back) {
+  box-shadow: none;
+}
+
+/* A textura fina cria listras quando a perspectiva comprime o papel. */
+.band :is(.front, .back)::after {
+  background: linear-gradient(to right, #0002, transparent 8%);
+}
+
+.band :is(.day, .editor) > .sticker {
+  z-index: 1;
+}
+
+.turn .flap,
+.turn .flapPeek {
+  display: none;
+}
+

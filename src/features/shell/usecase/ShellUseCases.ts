@@ -262,6 +262,34 @@ export class ShellUseCases implements IShellUseCases {
           section: "Biblioteca",
           href: `/biblioteca?item=${encodeURIComponent(item.id)}`,
         })),
+      ...state.library
+        .filter((item) => !item.trashed && !item.archived && (item.reviews?.length ?? 0) > 0)
+        .flatMap((item) =>
+          (item.reviews ?? []).map((card) => ({
+            id: `rev-${item.id}-${card.id}`,
+            title: card.question,
+            body: card.answer,
+            subtitle: `${item.title} · Revisão ${card.due.split("-").reverse().join("/")}`,
+            section: "Flashcards",
+            href: `/biblioteca?item=${encodeURIComponent(item.id)}`,
+          })),
+        ),
+      ...Object.entries(state.diary ?? {}).flatMap(([date, entry]) => {
+        const sheetsList = [
+          { title: entry.title ?? "", text: entry.text ?? "" },
+          ...(entry.more ?? []),
+        ];
+        return sheetsList
+          .filter((sheet) => sheet.title.trim() || sheet.text.trim())
+          .map((sheet, index) => ({
+            id: `d-${date}-${index}`,
+            title: sheet.title.trim() || `Diário · ${date.split("-").reverse().join("/")}`,
+            body: sheet.text,
+            subtitle: `${date.split("-").reverse().join("/")} · Folha ${index + 1}`,
+            section: "Diário",
+            href: `/diario?data=${encodeURIComponent(date)}&folha=${index + 1}`,
+          }));
+      }),
       ...state.spaces.map((space) => ({
         id: `s-${space.id}`,
         title: space.name,

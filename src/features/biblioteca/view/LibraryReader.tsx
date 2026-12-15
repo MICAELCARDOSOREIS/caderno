@@ -6,7 +6,7 @@ import Link from "next/link";
 import { parseContentToSlides } from "@/shared/lib/artifact-export";
 import type { LibraryItem } from "@/shared/types/domain";
 import { RichTextContent, SlidesPreviewModal } from "@/shared/ui";
-import boardStyles from "../board.module.css";
+import boardStyles from "./boardStyles";
 import styles from "../library.module.css";
 import type { BoardEditorSlots } from "../model/libraryTypes";
 import { readerLabel } from "../viewmodel/boardPresentation";
@@ -20,6 +20,7 @@ import { ReaderNotesPanel } from "./ReaderNotesPanel";
 import { ReaderOutlinePanel } from "./ReaderOutlinePanel";
 import { ReaderPdfPage } from "./ReaderPdfPage";
 import { ReaderToolbar } from "./ReaderToolbar";
+import { DocumentTools } from "./DocumentTools";
 import { WordEditor } from "./WordEditor";
 
 export type { BoardEditorSlots };
@@ -197,6 +198,7 @@ export function Reader({
           )}
           {vm.mode === "word" && (
             <WordEditor
+              typography={item.typography}
               markdown={vm.draft}
               onChangeMarkdown={actions.pushContent}
               paperLight={vm.paperLight}
@@ -325,6 +327,9 @@ export function Reader({
   if (board) {
     return (
       <>
+        {vm.active && vm.editable && board.documentTools && createPortal(
+          <DocumentTools item={item} actions={actions} mode={vm.mode} />, board.documentTools,
+        )}
         {vm.active && <div className={boardStyles.editorToolbar}>{toolbar}</div>}
         {paper}
         {vm.active &&

@@ -5,10 +5,10 @@ import {
   pageLeft,
   rotationFactor,
 } from "../model/diaryGeometry";
-import s from "../diario.module.css";
+import s, { cssSelector, hasCssClass } from "./diarioStyles";
 
 export { pageLeft, rotationFactor };
-export const inactiveSticker = `button.${s.sticker}[aria-pressed="false"]`;
+export const inactiveSticker = `button${cssSelector(s.sticker)}[aria-pressed="false"]`;
 
 // Cada faixa acompanha a tangente da folha. A distância entre faixas
 // permanece constante ao longo do arco, inclusive ao cruzar a lombada.
@@ -41,7 +41,7 @@ function cloneStickersInto(
   stickerLayer: HTMLElement,
   side: "left" | "right",
 ) {
-  stickerLayer.querySelectorAll<HTMLElement>("." + s.sticker).forEach((item) => {
+  stickerLayer.querySelectorAll<HTMLElement>(cssSelector(s.sticker)).forEach((item) => {
     const leftPct = parseFloat(item.style.left);
     if (!Number.isFinite(leftPct)) return;
     const size = Number(item.style.getPropertyValue("--sticker-size"));
@@ -94,22 +94,22 @@ function prepareFace(
 
   // Inclui figurinhas da face ativa que ficam portaladas em .stickerLayer durante a edição.
   if (face.dataset.visible === "true") {
-    const stickerLayer = root.querySelector<HTMLElement>(":scope > ." + s.stickerLayer);
+    const stickerLayer = root.querySelector<HTMLElement>(`:scope > ${cssSelector(s.stickerLayer)}`);
     if (stickerLayer) {
-      const editorCopy = copy.querySelector<HTMLElement>("." + s.editor);
-      if (editorCopy && !editorCopy.querySelector("." + s.sticker)) {
+      const editorCopy = copy.querySelector<HTMLElement>(cssSelector(s.editor));
+      if (editorCopy && !editorCopy.querySelector(cssSelector(s.sticker))) {
         cloneStickersInto(editorCopy, stickerLayer, "right");
       }
-      const dayCopy = copy.querySelector<HTMLElement>("." + s.day);
-      if (dayCopy && !dayCopy.querySelector("." + s.sticker)) {
+      const dayCopy = copy.querySelector<HTMLElement>(cssSelector(s.day));
+      if (dayCopy && !dayCopy.querySelector(cssSelector(s.sticker))) {
         cloneStickersInto(dayCopy, stickerLayer, "left");
       }
     }
   }
 
   if (oppositeSide) {
-    copy.querySelector("." + s.overhangBack)?.remove();
-    const layer = root.querySelector<HTMLElement>(":scope > ." + s.stickerLayer);
+    copy.querySelector(cssSelector(s.overhangBack))?.remove();
+    const layer = root.querySelector<HTMLElement>(`:scope > ${cssSelector(s.stickerLayer)}`);
     if (layer) {
       const wrap = document.createElement("div");
       wrap.className = s.overhangBack;
@@ -119,14 +119,14 @@ function prepareFace(
   }
 
   // Prepara a face uma vez. Cada faixa recebe apenas as figuras que podem tocá-la.
-  const selector = `.${s.day}, .${s.editor}, .${s.overhangBack}`;
+  const selector = `${cssSelector(s.day)}, ${cssSelector(s.editor)}, ${cssSelector(s.overhangBack)}`;
   const groups = Array.from(copy.querySelectorAll<HTMLElement>(selector));
   const stickers = groups.flatMap((group, index) =>
-    Array.from(group.querySelectorAll<HTMLElement>(":scope > ." + s.sticker), (node) => {
+    Array.from(group.querySelectorAll<HTMLElement>(`:scope > ${cssSelector(s.sticker)}`), (node) => {
       node.remove();
       const size = parseFloat(node.style.width);
       const center = parseFloat(node.style.left) + size / 2;
-      const mirrored = group.classList.contains(s.overhangBack);
+      const mirrored = hasCssClass(group, s.overhangBack);
       return { node, index, center: mirrored ? 100 - center : center, size };
     }),
   );
@@ -150,9 +150,9 @@ function animateTurn(root: HTMLDivElement, from: number, page: number) {
     return;
   }
   // Remove qualquer camada de virada órfã antes de iniciar outra.
-  root.querySelectorAll(":scope > ." + s.turn).forEach((el) => el.remove());
+  root.querySelectorAll(`:scope > ${cssSelector(s.turn)}`).forEach((el) => el.remove());
 
-  const leaves = Array.from(root.children).filter((el) => el.classList.contains(s.leaf)) as HTMLElement[];
+  const leaves = Array.from(root.children).filter((el) => hasCssClass(el, s.leaf)) as HTMLElement[];
   if (!leaves.length || !leaves[0].offsetWidth) return;
 
   const low = Math.min(from, page);
@@ -372,14 +372,14 @@ export function useFolhas(
     suppressClick.current = false;
     if (e.pointerType !== "mouse" || e.button !== 0 || flap || running.current || drag.current) return;
     const root = e.currentTarget;
-    const firstLeaf = root.querySelector<HTMLElement>("." + s.leaf);
+    const firstLeaf = root.querySelector<HTMLElement>(cssSelector(s.leaf));
     if (!firstLeaf?.offsetWidth) return;
     const target = e.target as Element;
     const sticker = target.closest<HTMLElement>(inactiveSticker);
-    if (!sticker && target.closest("textarea,input,select,button:not(." + s.cover + ")")) return;
+    if (!sticker && target.closest(`textarea,input,select,button:not(${cssSelector(s.cover)})`)) return;
     const face = target.closest("section");
     if (!sticker && !face) return;
-    const left = sticker ? sticker.dataset.side === "left" : face?.classList.contains(s.back);
+    const left = sticker ? sticker.dataset.side === "left" : hasCssClass(face, s.back);
     const direction = left ? -1 : 1;
     const nextPage = page + direction;
     if (nextPage < 0 || nextPage > backCover) return;

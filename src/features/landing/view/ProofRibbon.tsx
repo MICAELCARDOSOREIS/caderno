@@ -1,6 +1,6 @@
 import { PILARES_PROVA } from "../model/landingData";
 import type { ProofPillar } from "../model/landingTypes";
-import styles from "../components/landing.module.css";
+import styles from "./landingStyles";
 
 const ROLE_COLORS: Record<ProofPillar["role"], string> = {
   focus: "var(--l-focus)",

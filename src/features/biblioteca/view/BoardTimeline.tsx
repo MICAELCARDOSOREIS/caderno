@@ -13,7 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { BoardTimelineData, TimelineMilestone } from "@/shared/lib/studio";
-import s from "../board.module.css";
+import s from "./boardStyles";
 import type { Point, TimelineLibraryItem } from "../model/libraryTypes";
 import { timelineSize } from "../viewmodel/boardPresentation";
 

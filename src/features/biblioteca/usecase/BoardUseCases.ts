@@ -1,15 +1,18 @@
 import { newDiagram, studioText, type Diagram } from "@/shared/lib/studio";
 import { DataSourceError } from "@/shared/model/errors/DomainErrors";
-import type { LibraryItem } from "@/shared/types/domain";
+import type { LibraryItem, ReviewCard } from "@/shared/types/domain";
 import type { ILibraryDataSource } from "../model/ILibraryDataSource";
 import type {
   AiConfigPayload,
   BoardAiAction,
   BoardAiExternalRequest,
   BoardAiResult,
+  BoardAlignment,
+  BoardDistributeAxis,
   BoardHistoryState,
   BoardObject,
   Box,
+  FrameProgress,
   Point,
   TemplateDraftItem,
   TemplateId,
@@ -20,7 +23,18 @@ import {
   removeBoardHistory,
   writeBoardHistory,
 } from "./boardHistoryStorage";
-import { arrange, isBoardFrame } from "./boardLayout";
+import {
+  alignObjects,
+  arrange,
+  containsBox,
+  distributeObjects,
+  isBoardFrame,
+  isKanbanItem,
+  isMapItem,
+  isMermaidItem,
+  isTableItem,
+  isTimelineItem,
+} from "./boardLayout";
 import { buildTemplateItems } from "./boardTemplates";
 
 export interface IBoardUseCases {
@@ -80,6 +94,31 @@ export interface IBoardUseCases {
     spot: Point,
   ): Omit<LibraryItem, "id" | "addedLabel">;
   computeFreeSpotForMap(boxes: Box[], mapHeaderHeight: number): Point;
+  buildAlignUpdates(
+    objects: BoardObject[],
+    alignment: BoardAlignment,
+  ): Array<{ id: string; position: Point }>;
+  buildDistributeUpdates(
+    objects: BoardObject[],
+    axis: BoardDistributeAxis,
+  ): Array<{ id: string; position: Point }>;
+  computeItemProgress(item: LibraryItem): FrameProgress;
+  computeFrameProgress(objects: BoardObject[], frameBox: Box): FrameProgress;
+  exportBoardToMarkdown(
+    documentItem: LibraryItem,
+    objects: BoardObject[],
+    frameId?: string,
+  ): string;
+  parseMarkdownToDrafts(
+    markdown: string,
+    boardId: string,
+    origin: Point,
+  ): Omit<LibraryItem, "id" | "addedLabel">[];
+  buildFlashcardsFromFrame(
+    objects: BoardObject[],
+    frameId: string,
+    todayIso: string,
+  ): ReviewCard[];
   boardHistoryStorageKey(email: string, boardId: string): string;
   readBoardHistory(
     storage: Pick<Storage, "getItem">,
@@ -469,6 +508,255 @@ export class BoardUseCases implements IBoardUseCases {
     const minX = Math.min(...boxes.map((b) => b.x));
     const maxY = Math.max(...boxes.map((b) => b.y + b.h));
     return { x: Math.round(minX), y: Math.round(maxY + mapHeaderHeight + 56) };
+  }
+
+  buildAlignUpdates(
+    objects: BoardObject[],
+    alignment: BoardAlignment,
+  ): Array<{ id: string; position: Point }> {
+    return alignObjects(objects, alignment);
+  }
+
+  buildDistributeUpdates(
+    objects: BoardObject[],
+    axis: BoardDistributeAxis,
+  ): Array<{ id: string; position: Point }> {
+    return distributeObjects(objects, axis);
+  }
+
+  computeItemProgress(item: LibraryItem): FrameProgress {
+    if (item.studio?.kind === "page") {
+      const tasks = item.studio.blocks.filter((b) => b.type === "tarefa");
+      return {
+        done: tasks.filter((b) => b.done).length,
+        total: tasks.length,
+      };
+    }
+    if (isKanbanItem(item)) {
+      const cols = item.studio.columns;
+      const doneColIds = new Set(
+        cols
+          .filter((c, index) => /conclu|feito|done/i.test(c.title) || index === cols.length - 1)
+          .map((c) => c.id),
+      );
+      const total = cols.reduce((sum, col) => sum + col.cards.length, 0);
+      const done = cols
+        .filter((col) => doneColIds.has(col.id))
+        .reduce((sum, col) => sum + col.cards.length, 0);
+      return { done, total };
+    }
+    if (isTimelineItem(item)) {
+      const milestones = item.studio.milestones;
+      return {
+        done: milestones.filter((m) => m.status === "concluido").length,
+        total: milestones.length,
+      };
+    }
+    return { done: 0, total: 0 };
+  }
+
+  computeFrameProgress(objects: BoardObject[], frameBox: Box): FrameProgress {
+    let done = 0;
+    let total = 0;
+    for (const obj of objects) {
+      if (isBoardFrame(obj.item)) continue;
+      if (!containsBox(frameBox, obj.box)) continue;
+      const progress = this.computeItemProgress(obj.item);
+      done += progress.done;
+      total += progress.total;
+    }
+    return { done, total };
+  }
+
+  exportBoardToMarkdown(
+    documentItem: LibraryItem,
+    objects: BoardObject[],
+    frameId?: string,
+  ): string {
+    const frames = objects.filter((o) => isBoardFrame(o.item));
+    const nonFrames = objects.filter((o) => !isBoardFrame(o.item));
+
+    const formatObject = (item: LibraryItem): string[] => {
+      const title = item.title?.trim() || "Sem título";
+      const linesOut = [`### ${title}`];
+      if (isTableItem(item)) {
+        const header = `| ${item.studio.columns.join(" | ")} |`;
+        const sep = `| ${item.studio.columns.map(() => "---").join(" | ")} |`;
+        const rows = item.studio.rows.map((r) => `| ${r.join(" | ")} |`);
+        linesOut.push(header, sep, ...rows);
+      } else if (isKanbanItem(item)) {
+        for (const col of item.studio.columns) {
+          linesOut.push(`- **${col.title}**`);
+          for (const card of col.cards) {
+            linesOut.push(`  - ${card.title}${card.note ? `: ${card.note}` : ""}`);
+          }
+        }
+      } else if (isTimelineItem(item)) {
+        for (const m of item.studio.milestones) {
+          linesOut.push(
+            `- [${m.status === "concluido" ? "x" : " "}] **${m.period}** — ${m.title}`,
+          );
+        }
+      } else if (isMermaidItem(item)) {
+        linesOut.push("```mermaid", item.studio.code, "```");
+      } else if (isMapItem(item)) {
+        for (const node of item.studio.nodes) {
+          linesOut.push(`- **${node.title || "Conceito"}**${node.text ? `: ${node.text}` : ""}`);
+        }
+      } else if (item.content?.trim()) {
+        linesOut.push(item.content.trim());
+      }
+      return linesOut;
+    };
+
+    if (frameId) {
+      const targetFrame = frames.find((f) => f.item.id === frameId);
+      if (!targetFrame) return `# ${documentItem.title || "Quadro"}\n`;
+      const members = nonFrames.filter((o) => containsBox(targetFrame.box, o.box));
+      const parts = [`# ${targetFrame.item.title || "Moldura"}`];
+      for (const m of members) {
+        parts.push("", ...formatObject(m.item));
+      }
+      return parts.join("\n") + "\n";
+    }
+
+    const parts = [`# ${documentItem.title || "Quadro"}`];
+    const assigned = new Set<string>();
+    for (const frame of frames) {
+      const members = nonFrames.filter((o) => containsBox(frame.box, o.box));
+      parts.push("", `## ${frame.item.title || "Moldura"}`);
+      for (const m of members) {
+        assigned.add(m.item.id);
+        parts.push("", ...formatObject(m.item));
+      }
+    }
+    const loose = nonFrames.filter((o) => !assigned.has(o.item.id));
+    if (loose.length > 0) {
+      if (frames.length > 0) parts.push("", "## Materiais avulsos");
+      for (const o of loose) {
+        parts.push("", ...formatObject(o.item));
+      }
+    }
+    return parts.join("\n") + "\n";
+  }
+
+  parseMarkdownToDrafts(
+    markdown: string,
+    boardId: string,
+    origin: Point,
+  ): Omit<LibraryItem, "id" | "addedLabel">[] {
+    const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+    let frameTitle = "Importado de Markdown";
+    const sections: Array<{ title: string; body: string[] }> = [];
+    let current: { title: string; body: string[] } | null = null;
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.startsWith("# ") && frameTitle === "Importado de Markdown") {
+        frameTitle = line.slice(2).trim() || frameTitle;
+        continue;
+      }
+      if (/^#{2,3}\s+/.test(line)) {
+        if (current) sections.push(current);
+        current = { title: line.replace(/^#{2,3}\s+/, "").trim() || "Seção", body: [] };
+        continue;
+      }
+      if (/^[-*]\s+/.test(line) && !current && sections.length < 24) {
+        const clean = line.replace(/^[-*]\s+/, "").trim();
+        sections.push({ title: clean.slice(0, 60), body: clean.length > 60 ? [clean] : [] });
+        continue;
+      }
+      if (!current) current = { title: "Anotações", body: [] };
+      current.body.push(line.replace(/^[-*]\s+/, "• "));
+    }
+    if (current && (current.body.length > 0 || current.title !== "Anotações")) {
+      sections.push(current);
+    }
+
+    const items = sections.slice(0, 24);
+    const cols = Math.min(3, Math.max(1, items.length));
+    const rows = Math.max(1, Math.ceil(items.length / cols));
+    const frameW = Math.max(520, cols * 232 + 48);
+    const frameH = Math.max(360, rows * 196 + 88);
+    const tones = ["work", "personal", "focus", "habit"] as const;
+
+    const frameDraft: Omit<LibraryItem, "id" | "addedLabel"> = {
+      title: frameTitle,
+      type: "Documento",
+      subtitle: "Moldura",
+      content: "",
+      sticky: true,
+      boardId,
+      position: { x: Math.round(origin.x), y: Math.round(origin.y) },
+      mark: { kind: "retângulo", tone: "work" },
+      layout: { frame: { w: frameW, h: frameH } },
+    };
+
+    const noteDrafts: Omit<LibraryItem, "id" | "addedLabel">[] = items.map((sec, index) => ({
+      title: sec.title.slice(0, 120),
+      content: sec.body.join("\n").slice(0, 2000),
+      sticky: true,
+      type: "Documento",
+      subtitle: "Nota do quadro",
+      boardId,
+      position: {
+        x: Math.round(origin.x + 36 + (index % cols) * 232),
+        y: Math.round(origin.y + 58 + Math.floor(index / cols) * 196),
+      },
+      mark: { kind: "nota", tone: tones[index % tones.length] },
+    }));
+
+    return [frameDraft, ...noteDrafts];
+  }
+
+  buildFlashcardsFromFrame(
+    objects: BoardObject[],
+    frameId: string,
+    todayIso: string,
+  ): ReviewCard[] {
+    const frame = objects.find((o) => isBoardFrame(o.item) && o.item.id === frameId);
+    if (!frame) return [];
+    const members = objects.filter((o) => !isBoardFrame(o.item) && containsBox(frame.box, o.box));
+    const seen = new Set<string>();
+    const cards: ReviewCard[] = [];
+
+    const pushCard = (question: string, answer: string) => {
+      const q = question.trim();
+      const a = answer.trim();
+      if (!q || !a) return;
+      const key = `${q.toLowerCase()}::${a.toLowerCase()}`;
+      if (seen.has(key) || cards.length >= 30) return;
+      seen.add(key);
+      cards.push({ id: crypto.randomUUID(), question: q, answer: a, due: todayIso, step: 0 });
+    };
+
+    for (const { item } of members) {
+      if (isMapItem(item)) {
+        for (const node of item.studio.nodes) {
+          pushCard(node.title || "Conceito", node.text || item.title || "Conceito do mapa");
+        }
+        continue;
+      }
+      if (isTableItem(item)) {
+        for (const row of item.studio.rows) {
+          if (row.length >= 2) {
+            pushCard(row[0], row.slice(1).filter(Boolean).join(" · "));
+          }
+        }
+        continue;
+      }
+      const title =
+        item.title && item.title !== "Sem título" ? item.title : item.subtitle || "Estudo";
+      const content = item.content?.trim() || "";
+      if (content) {
+        pushCard(title, content);
+      } else if (title !== "Estudo") {
+        pushCard(`O que é "${title}"?`, `Item da moldura ${frame.item.title || "Quadro"}`);
+      }
+    }
+
+    return cards;
   }
 
   boardHistoryStorageKey(email: string, boardId: string): string {

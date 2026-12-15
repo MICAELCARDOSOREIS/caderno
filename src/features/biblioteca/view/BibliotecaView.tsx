@@ -22,6 +22,7 @@ import { Vault } from "./Vault";
 import { CreateStudio } from "@/shared/ui/studio/Studio";
 
 export function BibliotecaView() {
+  const [dropped,drop]=React.useState<File>();
   const [vm, actions] = useBibliotecaViewModel();
   const {
     all,
@@ -105,7 +106,7 @@ export function BibliotecaView() {
               actions.setReadingId(null);
             }}
             options={actions.setOptionsId}
-            add={() => actions.setAddModalOpen(true)}
+            add={file=>{drop(file);actions.setAddModalOpen(true);}}
             catalog={() => actions.navigateBoard("")}
           />
         )
@@ -435,8 +436,9 @@ export function BibliotecaView() {
         </Modal>
       )}
       <AddLibraryItemModal
+        key={dropped?.name??"manual"} initialFile={dropped}
         open={addModalOpen}
-        onClose={() => actions.setAddModalOpen(false)}
+        onClose={() => {drop(undefined);actions.setAddModalOpen(false);}}
         onAdd={actions.addItem}
       />
 

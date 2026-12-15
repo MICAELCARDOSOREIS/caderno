@@ -101,11 +101,41 @@ export function parseCards(text: string): { question: string; answer: string }[]
     .slice(0, 30);
 }
 
+export type ReviewDifficulty = "hard" | "good" | "easy";
+
 export function grade(card: ReviewCard, correct: boolean, today: string): ReviewCard {
   const step = correct ? Math.min(card.step + 1, 5) : 0;
   const date = new Date(today + "T12:00:00Z");
   date.setUTCDate(date.getUTCDate() + [1, 1, 3, 7, 14, 30][step]);
   return { ...card, step, due: date.toISOString().slice(0, 10) };
+}
+
+export function gradeDifficulty(
+  card: ReviewCard,
+  rating: ReviewDifficulty,
+  today: string,
+): ReviewCard {
+  if (rating === "hard") return grade(card, false, today);
+  if (rating === "good") return grade(card, true, today);
+  const step = Math.min(card.step + 2, 5);
+  const date = new Date(today + "T12:00:00Z");
+  date.setUTCDate(date.getUTCDate() + [1, 1, 3, 7, 14, 30][step]);
+  return { ...card, step, due: date.toISOString().slice(0, 10) };
+}
+
+export function getDueReviewCards(
+  items: LibraryItem[],
+  today: string,
+): Array<{ item: LibraryItem; card: ReviewCard }> {
+  return items
+    .flatMap((item) =>
+      item.archived || item.trashed
+        ? []
+        : (item.reviews ?? [])
+            .filter((card) => card.due <= today)
+            .map((card) => ({ item, card })),
+    )
+    .sort((a, b) => a.card.due.localeCompare(b.card.due));
 }
 
 export function excerpts(items: LibraryItem[], query: string): string {

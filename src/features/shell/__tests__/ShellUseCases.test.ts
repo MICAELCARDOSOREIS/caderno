@@ -328,5 +328,35 @@ describe("ShellUseCases", () => {
         "caderno-prefs:user@example.com",
       );
     });
+
+    it("indexa entradas do Diário e Flashcards individuais na busca global", () => {
+      const useCases = makeUseCases();
+      const state = {
+        ...INITIAL_CADERNO_STATE,
+        diary: {
+          "2026-12-15": { title: "Reflexão MVVM", text: "Resumo da arquitetura" },
+        },
+        library: [
+          {
+            ...INITIAL_CADERNO_STATE.library[0],
+            reviews: [
+              {
+                id: "card-1",
+                question: "O que faz o ViewModel?",
+                answer: "Orquestra estado e ações",
+                due: "2026-12-15",
+                step: 0,
+              },
+            ],
+          },
+        ],
+      };
+
+      const items = useCases.buildSearchItems(state);
+      expect(items.some((i) => i.section === "Diário" && i.title === "Reflexão MVVM")).toBe(true);
+      expect(
+        items.some((i) => i.section === "Flashcards" && i.title === "O que faz o ViewModel?"),
+      ).toBe(true);
+    });
   });
 });

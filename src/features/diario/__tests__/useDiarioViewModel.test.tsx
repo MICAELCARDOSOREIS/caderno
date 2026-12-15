@@ -123,6 +123,7 @@ describe("useDiarioViewModel & useDiaryStickersViewModel", () => {
       formatMonthYear: (k) => base.formatMonthYear(k),
       buildYearWall: (y, d, t) => base.buildYearWall(y, d, t),
       buildVolumeSummary: (p) => base.buildVolumeSummary(p),
+      buildWeeklyReviewSummary: (p) => base.buildWeeklyReviewSummary(p),
     };
 
     const { result } = renderHook(() => useDiarioViewModel(spyUseCases), {

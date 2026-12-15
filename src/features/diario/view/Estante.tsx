@@ -3,7 +3,7 @@ import { BookMarked, ChevronDown, Download, Minus, Pencil, Plus, Trash2 } from "
 import { MAX_JOURNALS } from "@/shared/types/diary";
 import { Button, Modal } from "@/shared/ui";
 import type { DiaryJournalMode, Journal } from "../model/diaryTypes";
-import s from "../diario.module.css";
+import s from "./diarioStyles";
 
 type Props = {
   active: string;

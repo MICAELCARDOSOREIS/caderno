@@ -9,16 +9,17 @@ import { useAddLibraryItemViewModel } from "../viewmodel/useAddLibraryItemViewMo
 
 interface AddLibraryItemModalProps {
   open: boolean;
+  initialFile?:File;
   onClose: () => void;
   onAdd: (input: Omit<LibraryItem, "id" | "addedLabel">) => void;
 }
 
 export function AddLibraryItemModal({
-  open,
+  open, initialFile,
   onClose,
   onAdd,
 }: AddLibraryItemModalProps) {
-  const [vm, actions] = useAddLibraryItemViewModel(onAdd, onClose);
+  const [vm, actions] = useAddLibraryItemViewModel(onAdd, onClose,undefined,initialFile);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -122,10 +123,12 @@ export function AddLibraryItemModal({
           <label>
             Anexar arquivo (opcional, até 15 MB)
             <input
+              aria-label="Escolher arquivo"
               type="file"
               accept=".pdf,.docx,.txt,.md,.markdown"
               onChange={(e) => actions.handleFileChange(e.target.files?.[0])}
             />
+            {vm.fileName && <small>{vm.fileName}</small>}
             <span className="mt-1 block text-xs">PDF, DOCX, TXT ou Markdown</span>
           </label>
         </div>

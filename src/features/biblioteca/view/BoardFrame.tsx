@@ -1,10 +1,10 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import { Ellipsis, Frame, Lock, Scaling } from "lucide-react";
 import type { LibraryItem } from "@/shared/types/domain";
-import s from "../board.module.css";
-import type { Point } from "../model/libraryTypes";
+import s from "./boardStyles";
+import type { FrameProgress, Point } from "../model/libraryTypes";
 import { limitFrameSize } from "../viewmodel/boardPresentation";
 
 type Props = {
@@ -13,6 +13,7 @@ type Props = {
   width: number;
   height: number;
   memberCount: number;
+  progress?: FrameProgress;
   tool: "select" | "marquee" | "pan" | "link";
   selected: boolean;
   onSelect: (additive: boolean) => void;
@@ -23,12 +24,13 @@ type Props = {
   onOptions: () => void;
 };
 
-export function BoardFrame({
+export const BoardFrame = memo(function BoardFrame({
   item,
   point,
   width,
   height,
   memberCount,
+  progress,
   tool,
   selected,
   onSelect,
@@ -102,6 +104,14 @@ export function BoardFrame({
           />
         )}
         <span className={s.frameCount}>{countLabel}</span>
+        {progress && progress.total > 0 && (
+          <span
+            className={s.frameProgress}
+            aria-label={`Progresso: ${progress.done} de ${progress.total}`}
+          >
+            {progress.done}/{progress.total}
+          </span>
+        )}
         {locked && <Lock size={13} aria-label="Moldura travada" className={s.frameLock} />}
         <button
           type="button"
@@ -143,4 +153,4 @@ export function BoardFrame({
       )}
     </section>
   );
-}
+});

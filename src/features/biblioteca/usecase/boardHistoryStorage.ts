@@ -1,3 +1,4 @@
+import { workspaceBlockSchema } from "@/shared/lib/workspace-block";
 import { z } from "zod";
 import { boardLayoutSchema, boardMarkSchema, studioSchema } from "@/shared/lib/studio";
 import type {
@@ -13,6 +14,7 @@ const MAX_HISTORY_BYTES = 256 * 1024;
 const patchDataSchema = z
   .object({
     layout: boardLayoutSchema.nullable().optional(),
+    block: workspaceBlockSchema.nullable().optional(),
     position: z.object({ x: z.number(), y: z.number() }).nullable().optional(),
     sheetWidth: z.number().nullable().optional(),
     mark: boardMarkSchema.nullable().optional(),
