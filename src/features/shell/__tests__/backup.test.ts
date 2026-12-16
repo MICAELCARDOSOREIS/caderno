@@ -12,6 +12,13 @@ const backup = {
 };
 
 describe("Importação do backup", () => {
+  it("preserva o documento A4 do quadro e rejeita uma lista vazia de páginas", () => {
+    const boardDocument = { title: "Aula", pages: ["Uma", "Duas"], width: 480, x: 15, y: 20 };
+    const data = { ...backup, library: [{ ...backup.library[0], boardDocument }] };
+    expect(backupSchema.parse(data).library[0].boardDocument).toEqual(boardDocument);
+    boardDocument.pages = [];
+    expect(backupSchema.safeParse(data).success).toBe(false);
+  });
   it("mantém as páginas do diário e rejeita datas inválidas", () => {
     const entry = { title: "Viagem", text: "Dia de sol" };
     const diary = { "2026-12-01": entry };

@@ -2,16 +2,14 @@
 
 import {
   Ellipsis,
-  LayoutGrid,
-  List,
+  FileText, BookOpen, Link2,
   PanelsTopLeft,
   Pin,
   Star,
 } from "lucide-react";
 import type { LibraryItem } from "@/shared/types/domain";
-import { Badge, Button, Card } from "@/shared/ui";
+import { Button, Card } from "@/shared/ui";
 import styles from "../library.module.css";
-import { LIBRARY_TYPE_ROLE_MAP } from "../model/boardConstants";
 import { readerLabel } from "../viewmodel/boardPresentation";
 
 type Props = {
@@ -26,7 +24,6 @@ type Props = {
   roots: Map<string, LibraryItem>;
   allChildren: Map<string, LibraryItem[]>;
   readerUrl: (item: LibraryItem) => string | undefined;
-  onSetGrid: (grid: boolean) => void;
   onSetChecked: (ids: string[]) => void;
   onOpenAddModal: () => void;
   onNavigateBoard: (id: string, reading?: string) => void;
@@ -49,7 +46,6 @@ export function BibliotecaCatalogTable({
   roots,
   allChildren,
   readerUrl,
-  onSetGrid,
   onSetChecked,
   onOpenAddModal,
   onNavigateBoard,
@@ -61,30 +57,7 @@ export function BibliotecaCatalogTable({
 }: Props) {
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-center justify-between gap-2 px-3 py-3 sm:px-4">
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <h2 className="font-semibold">{trash ? "Lixeira" : "Materiais salvos"}</h2>
-          <span className="text-xs text-[var(--text-dark-secondary)]">{itemsCountLabel}</span>
-        </div>
-        <div className={styles.tools}>
-          <button
-            title="Lista"
-            aria-label="Lista"
-            aria-pressed={!grid}
-            onClick={() => onSetGrid(false)}
-          >
-            <List size={18} />
-          </button>
-          <button
-            title="Grade"
-            aria-label="Grade"
-            aria-pressed={grid}
-            onClick={() => onSetGrid(true)}
-          >
-            <LayoutGrid size={18} />
-          </button>
-        </div>
-      </div>
+      <span role="status" className="sr-only">{itemsCountLabel}</span>
       {filteredItems.length === 0 ? (
         <div className="border-t border-[var(--surface-dark-border)] px-6 py-12 text-center">
           <p className="text-sm font-medium text-[var(--text-dark-primary)]">
@@ -111,16 +84,21 @@ export function BibliotecaCatalogTable({
           >
             <thead>
               <tr className="border-t border-[var(--surface-dark-border)] text-xs text-[var(--text-dark-secondary)]">
-                <th className="py-3 pl-4 pr-2 font-medium">Tipo</th>
-                <th className="py-3 px-4 font-medium">Material</th>
-                <th className="py-3 px-4 font-medium">Adicionado</th>
-                <th className="py-3 pl-4 pr-6 text-right font-medium">Ação</th>
+                <th className="py-3 pl-4 pr-2 font-medium"><span className="sr-only">Tipo</span></th>
+                <th className="py-3 px-4 font-medium">Nome</th>
+                <th className="py-3 px-4 font-medium">Última edição</th>
+                <th className="py-3 pl-4 pr-6 text-right font-medium"><span className="sr-only">Ações</span></th>
               </tr>
             </thead>
             <tbody>
               {filteredItems.map((item) => {
                 const parent = item.boardId && roots.get(item.boardId);
-                const childPage = parent && item.studio?.kind === "page" ? item.id : "";
+                const childPage = !item.studio && !item.isBoard && !item.sticky && readerLabel(item) ? item.id : "";
+                const external = item.url && /^https?:\/\//i.test(item.url) && !item.fileId && !item.studio && !trash ? item.url : "";
+                const Icon = item.type === "Livro" ? BookOpen : item.type === "Link" ? Link2 :
+                  item.studio || item.isBoard || !childPage ? PanelsTopLeft : FileText;
+                const kind = item.isBoard ? "Quadro" : item.studio?.kind === "map" ? "Mapa mental" :
+                  item.studio ? item.subtitle || "Quadro" : item.type;
                 const target =
                   parent ||
                   (!item.boardId &&
@@ -134,7 +112,7 @@ export function BibliotecaCatalogTable({
                     key={item.id}
                     className="border-t border-[var(--surface-dark-border)] transition-colors hover:bg-[var(--surface-dark-elevated)]/40"
                   >
-                    <td className="py-4 pl-4 pr-2 align-middle whitespace-nowrap">
+                    <td className="py-2.5 pl-4 pr-2 align-middle whitespace-nowrap">
                       {selecting && !trash && (
                         <input
                           className="mr-2 accent-current"
@@ -150,27 +128,11 @@ export function BibliotecaCatalogTable({
                           }
                         />
                       )}
-                      <Badge role={LIBRARY_TYPE_ROLE_MAP[item.type]}>
-                        {item.sticky
-                          ? "Nota"
-                          : item.studio?.kind === "map"
-                            ? "Mapa mental"
-                            : item.studio?.kind === "mermaid"
-                              ? "Diagrama"
-                              : item.studio?.kind === "sketch"
-                                ? "Desenho"
-                                : item.studio?.kind === "table"
-                                  ? "Tabela"
-                                  : item.studio?.kind === "kanban"
-                                    ? "Kanban"
-                                    : item.studio?.kind === "timeline"
-                                      ? "Roadmap"
-                                      : item.studio
-                                        ? "Página"
-                                        : item.type}
-                      </Badge>
+                      <span className={styles.materialIcon} title={kind}>
+                        <Icon size={18} aria-hidden="true" /><span className="sr-only">{kind}</span>
+                      </span>
                     </td>
-                    <td className="py-4 px-4 align-middle [overflow-wrap:anywhere]">
+                    <td className="py-2.5 px-4 align-middle [overflow-wrap:anywhere]">
                       {item.cover && /^https:\/\//i.test(item.cover) && (
                         <span
                           className="float-left mr-3 block h-16 w-11 rounded bg-cover bg-center"
@@ -179,7 +141,9 @@ export function BibliotecaCatalogTable({
                           }}
                         />
                       )}
-                      {target && !trash ? (
+                      {external ? (
+                        <a className={styles.documentTitle} href={external} target="_blank" rel="noopener noreferrer">{item.title}</a>
+                      ) : target && !trash && (item.type !== "Livro" || childPage) ? (
                         <a
                           href={
                             "/biblioteca?" +
@@ -188,7 +152,7 @@ export function BibliotecaCatalogTable({
                               ...(childPage ? { ler: childPage } : {}),
                             })
                           }
-                          title={"Abrir quadro de " + target.title}
+                          title={childPage ? "Ler " + item.title : "Abrir quadro de " + target.title}
                           className={styles.documentTitle}
                           onClick={(event) => {
                             if (
@@ -245,7 +209,7 @@ export function BibliotecaCatalogTable({
                           .join(" · ")}
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--text-dark-secondary)]">
-                        {item.subtitle !== "Material salvo na biblioteca" && item.subtitle}
+                        {!item.studio && item.subtitle !== kind && item.subtitle !== "Material salvo na biblioteca" && item.subtitle !== "Documento gerado no Chat IA" && item.subtitle}
                         {item.url && /^https?:\/\//i.test(item.url) && (
                           <span className="mt-1 block truncate text-[var(--text-dark-primary)]">
                             {item.url.split("/")[2]}
@@ -267,10 +231,10 @@ export function BibliotecaCatalogTable({
                           </Button>
                         )}
                     </td>
-                    <td className="py-4 px-4 align-middle text-xs text-[var(--text-dark-secondary)] tabular-nums whitespace-nowrap">
-                      {item.addedLabel}
+                    <td className="py-2.5 px-4 align-middle text-xs text-[var(--text-dark-secondary)] tabular-nums whitespace-nowrap">
+                      {item.editedAt ? new Date(item.editedAt).toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" }) : "Adicionado em " + item.addedLabel}
                     </td>
-                    <td className="py-4 pl-2 pr-4 text-right align-middle whitespace-nowrap">
+                    <td className="py-2.5 pl-2 pr-4 text-right align-middle whitespace-nowrap">
                       <div className="inline-flex flex-wrap items-center gap-1">
                         {trash ? (
                           <Button
@@ -294,36 +258,6 @@ export function BibliotecaCatalogTable({
                                 fill={item.favorite ? "currentColor" : "none"}
                               />
                             </button>
-                            {target && (
-                              <button
-                                className={styles.boardLink}
-                                onClick={() => onNavigateBoard(target.id, childPage)}
-                                aria-label={"Abrir quadro de " + target.title}
-                                title="Abrir quadro"
-                              >
-                                <PanelsTopLeft size={16} /> Quadro
-                              </button>
-                            )}
-                            {item.studio ? null : readerLabel(item) ? (
-                              !target && (
-                                <a
-                                  href={readerUrl(item)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--surface-dark-elevated)] px-3 text-sm font-medium hover:underline"
-                                >
-                                  {readerLabel(item)} <span aria-hidden="true">↗</span>
-                                </a>
-                              )
-                            ) : (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => onOpenItem(item.id)}
-                              >
-                                Abrir →
-                              </Button>
-                            )}
                             <button
                               type="button"
                               onClick={() => onOpenOptions(item.id)}

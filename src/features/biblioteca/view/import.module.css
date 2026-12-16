@@ -1,0 +1,78 @@
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface-dark-bg);
+}
+.modes button, .options summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  cursor: pointer;
+  color: var(--text-dark-secondary);
+  font-size: 14px;
+}
+.modes button { justify-content: center; border-radius: 10px; }
+.modes button:hover, .options summary:hover { color: var(--text-dark-primary); }
+.modes button[aria-pressed="true"] {
+  background: var(--text-dark-primary);
+  color: var(--surface-dark-bg);
+  font-weight: 600;
+}
+.attachment { position: relative; }
+.drop {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 26px 14px;
+  border: 1px dashed var(--text-dark-muted);
+  border-radius: 14px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.drop > * { pointer-events: none; }
+.drop strong { overflow-wrap: anywhere; max-width: 100%; font-weight: 600; }
+.drop span { color: var(--text-dark-secondary); font-size: 12px; }
+.drop:hover, .drop[data-dragging="true"] {
+  background: var(--surface-dark-elevated);
+  border-color: var(--text-dark-primary);
+}
+.drop:focus-within, .field input:focus-visible {
+  outline: 2px solid var(--text-dark-primary);
+  outline-offset: 2px;
+}
+.attachment button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 10px;
+  cursor: pointer;
+}
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-dark-secondary);
+}
+.field input {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--surface-dark-border);
+  border-radius: 12px;
+  color: var(--text-dark-primary);
+  background: var(--surface-dark-bg);
+  font-size: 15px;
+}
+.options { border-block: 1px solid var(--surface-dark-border); }
+.options summary { justify-content: space-between; min-height: 48px; }
+.options summary::-webkit-details-marker { display: none; }
+.options[open] summary svg { transform: rotate(180deg); }
+.options[open] > :not(summary) { margin-bottom: 14px; }
+@media (max-width: 400px) {
+  .modes button { flex-direction: column; padding: 6px 0; font-size: 13px; }
+  .field input { font-size: 16px; }
+}

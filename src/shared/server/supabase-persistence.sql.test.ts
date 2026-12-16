@@ -10,7 +10,7 @@ import { GET as historyGet, DELETE as historyDelete } from "@/app/api/history/ro
 import { POST as recoveryPost } from "@/app/api/recovery/route";
 import { GET as memoryGet, PUT as memoryPut } from "@/app/api/memory/route";
 import { GET as mcpAccessGet, POST as mcpAccessPost } from "@/app/api/mcp-access/route";
-import { GET as libraryFileGet, POST as libraryFilePost } from "@/app/api/library/files/route";
+import { DELETE as libraryFileDelete, GET as libraryFileGet, POST as libraryFilePost } from "@/app/api/library/files/route";
 import { stubEnv, unstubAllEnvs } from "@/shared/lib/test-stubs";
 import { getAiConfig, getAiCredentials, saveAiConfig } from "./ai-config";
 import {
@@ -231,6 +231,54 @@ describe("Persistência PostgreSQL (Supabase) + Storage privado (ADR-007)", () =
     );
     expect(dlRes.status).toBe(200);
     expect(Buffer.from(await dlRes.arrayBuffer()).equals(pdfBytes)).toBe(true);
+
+    const childBytes = Buffer.from("%PDF-1.4\nConteudo filho");
+    const childUpload = await libraryFilePost(new NextRequest("https://example.com/api/library/files", {
+      method: "POST",
+      headers: { cookie, "x-library-account": encodeURIComponent(email), "sec-fetch-site": "same-origin" },
+      body: childBytes,
+    }));
+    const { id: childFileId } = await childUpload.json();
+    const childStorageKey = (await pg.query<{ storage_key: string }>(
+      "SELECT storage_key FROM library_files WHERE owner = $1 AND id = $2",
+      [userId, childFileId],
+    )).rows[0].storage_key;
+    expect(buckets.has(`caderno-library/${childStorageKey}`)).toBe(true);
+    const current = await (await sessionGet(jsonReq("/api/session", "GET", undefined, cookie))).json();
+    current.state.library = [
+      { id: "board", title: "Quadro", type: "Documento", subtitle: "", addedLabel: "", trashed: true, fileId },
+      { id: "child", title: "Filho", type: "Documento", subtitle: "", addedLabel: "", boardId: "board", fileId: childFileId },
+      { id: "active", title: "Ativo", type: "Documento", subtitle: "", addedLabel: "", fileId },
+    ];
+    expect((await dataPut(jsonReq("/api/data", "PUT", current, cookie))).status).toBe(200);
+    const savedSnapshot = await (await sessionGet(jsonReq("/api/session", "GET", undefined, cookie))).json();
+
+    const usage = await (await libraryFileGet(
+      new NextRequest("https://example.com/api/library/files", { headers: { cookie } }),
+    )).json();
+    expect(usage.usedBytes).toBe(pdfBytes.length + childBytes.length);
+    expect(usage.reclaimableBytes).toBe(childBytes.length);
+
+    const deleteRequest = (ids: string[], revision: number) => new NextRequest("https://example.com/api/library/files", {
+      method: "DELETE",
+      headers: {
+        cookie,
+        "Content-Type": "application/json",
+        "x-library-account": encodeURIComponent(email),
+        "sec-fetch-site": "same-origin",
+      },
+      body: JSON.stringify({ ids, revision }),
+    });
+    expect((await libraryFileDelete(deleteRequest([fileId], savedSnapshot.revision))).status).toBe(409);
+    expect((await libraryFileDelete(deleteRequest([childFileId], savedSnapshot.revision - 1))).status).toBe(409);
+    expect(buckets.has(`caderno-library/${childStorageKey}`)).toBe(true);
+    const purgeResponse = await libraryFileDelete(deleteRequest([childFileId], savedSnapshot.revision));
+    expect(purgeResponse.status).toBe(200);
+    expect(await purgeResponse.json()).toMatchObject({ revision: savedSnapshot.revision + 1 });
+    expect(buckets.has(`caderno-library/${childStorageKey}`)).toBe(false);
+    expect((await pg.query("SELECT id FROM library_files WHERE owner = $1 AND id = $2", [userId, childFileId])).rows).toHaveLength(0);
+    const afterPurge = await (await sessionGet(jsonReq("/api/session", "GET", undefined, cookie))).json();
+    expect(afterPurge.state.library.map((item: { id: string }) => item.id)).toEqual(["active"]);
 
     // 2. Figurinha do Diário cifrada em repouso no bucket privado
     const webpBytes = Buffer.concat([Buffer.from("RIFF\x10\x00\x00\x00WEBPVP8 "), Buffer.from("payload-sticker")]);

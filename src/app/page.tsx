@@ -16,6 +16,14 @@ export const metadata: Metadata = {
     type: "website",
     locale: "pt_BR",
     siteName: "Caderno.",
+    images: [
+      {
+        url: "/landing/editorial-desk.png",
+        width: 1200,
+        height: 675,
+        alt: "Caderno. — Foco, agenda, diário e estudos em um só lugar",
+      },
+    ],
   },
 };
 

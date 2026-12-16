@@ -1,7 +1,7 @@
 import { purgeableLibraryFileIds, purgeableLibraryItemIds } from "@/shared/lib/library-trash";
 import { DataSourceError, ValidationError } from "@/shared/model/errors/DomainErrors";
 import type { LibraryItem, ReviewCard } from "@/shared/types/domain";
-import { LIBRARY_FILTER_OPTIONS, STUDY_MODES } from "../model/boardConstants";
+import { STUDY_MODES } from "../model/boardConstants";
 import type { ILibraryDataSource } from "../model/ILibraryDataSource";
 import type {
   AddLibraryItemInput,
@@ -151,21 +151,25 @@ export class LibraryUseCases implements ILibraryUseCases {
       );
 
     const counts: Record<LibraryFilter, number> = {
-      Todos: library.length,
-      Documentos: library.filter((i) => i.type === "Documento").length,
-      Livros: library.filter((i) => i.type === "Livro").length,
-      Links: library.filter((i) => i.type === "Link").length,
+      Todos: library.length, Quadros: 0, Arquivos: 0, Livros: 0, Links: 0, Favoritos: 0,
     };
-
-    const type = LIBRARY_FILTER_OPTIONS.find((o) => o.key === activeFilter)?.matchType;
     const filteredItems = library
-      .filter((i) => !type || type === i.type)
+      .filter(item => {
+        const group = item.type === "Link" ? "Links" : item.type === "Livro" ? "Livros"
+          : item.isBoard || item.studio || (!item.fileId && item.content === undefined && !item.url)
+            ? "Quadros" : "Arquivos";
+        counts[group]++;
+        if (item.favorite) counts.Favoritos++;
+        return activeFilter === "Todos" || activeFilter === group ||
+          (activeFilter === "Favoritos" && item.favorite);
+      })
       .sort((a, b) => {
         if (section === "Recentes" || order === "Último acesso") {
           return (b.accessed || 0) - (a.accessed || 0);
         }
         return (
           Number(!!b.pinned) - Number(!!a.pinned) ||
+          (order === "Última edição" ? (b.editedAt ?? 0) - (a.editedAt ?? 0) : 0) ||
           (order === "Título" ? a.title.localeCompare(b.title, "pt-BR") : 0)
         );
       });
@@ -262,15 +266,23 @@ export class LibraryUseCases implements ILibraryUseCases {
   }
 
   validateNewItem(input: AddLibraryItemInput, existingLibrary: LibraryItem[]) {
-    const trimmedTitle = input.title.trim();
+    const trimmedUrl = input.url.trim();
+    let address: URL | undefined;
+    if (trimmedUrl || input.type === "Link") {
+      try {
+        address = new URL(trimmedUrl);
+      } catch {
+        throw new ValidationError("Cole um endereço completo, como https://exemplo.com.");
+      }
+      if (!/^https?:\/\//i.test(trimmedUrl)) {
+        throw new ValidationError("Use um endereço que comece com https:// ou http://.");
+      }
+    }
+    const trimmedTitle = input.title.trim() || (input.type === "Link" ? address?.hostname : "");
     if (!trimmedTitle) {
       throw new ValidationError("Informe um título para o material.");
     }
     const trimmedSubtitle = input.subtitle.trim() || "Material salvo na biblioteca";
-    const trimmedUrl = input.url.trim();
-    if (trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
-      throw new ValidationError("Use um endereço que comece com https:// ou http://.");
-    }
 
     const collection = input.collection.trim();
     const tags = input.tagsRaw

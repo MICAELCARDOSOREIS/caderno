@@ -711,6 +711,7 @@ export function CadernoProvider({ children, initialState }: {
         ...input,
         id: `lib-${crypto.randomUUID()}`,
         addedLabel: getShortDateLabel(),
+        editedAt: Date.now(),
       };
       setState((prev) => ({
         ...prev,
@@ -722,9 +723,17 @@ export function CadernoProvider({ children, initialState }: {
   );
 
   const updateLibraryItem = useCallback((itemId: string, patch: Partial<Omit<LibraryItem, "id">>) => {
+    const now = Date.now();
+    const fields = Object.keys(patch).filter(key =>
+      !["accessed", "favorite", "pinned", "archived", "trashed", "page", "reading"].includes(key)
+    ) as (keyof typeof patch)[];
     setState((prev) => ({
       ...prev,
-      library: prev.library.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
+      library: prev.library.map(item => {
+        if (item.id !== itemId) return item;
+        const changed = fields.some(key => patch[key] !== item[key]);
+        return { ...item, ...patch, ...(changed ? { editedAt: now } : {}) };
+      }),
     }));
   }, []);
 

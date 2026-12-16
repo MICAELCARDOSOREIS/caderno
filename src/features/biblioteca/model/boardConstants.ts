@@ -3,15 +3,8 @@ import type { BoardMark } from "@/shared/lib/studio";
 import type { LibraryItem, SemanticRole } from "@/shared/types/domain";
 import type { BoardTemplate, LibraryFilter, StudyMode } from "./libraryTypes";
 
-export const LIBRARY_FILTER_OPTIONS: {
-  key: LibraryFilter;
-  label: string;
-  matchType?: LibraryItem["type"];
-}[] = [
-  { key: "Todos", label: "Todos" },
-  { key: "Documentos", label: "Documentos", matchType: "Documento" },
-  { key: "Livros", label: "Livros", matchType: "Livro" },
-  { key: "Links", label: "Links", matchType: "Link" },
+export const LIBRARY_FILTER_OPTIONS: LibraryFilter[] = [
+  "Todos", "Quadros", "Arquivos", "Livros", "Links", "Favoritos",
 ];
 
 export const LIBRARY_TYPE_ROLE_MAP: Record<LibraryItem["type"], SemanticRole> = {

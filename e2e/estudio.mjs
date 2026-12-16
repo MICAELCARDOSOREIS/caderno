@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function studio(page, button, snapshot) {
-  let dialog=page.getByRole("dialog");
+  const dialog=page.getByRole("dialog");
   const click=name=>dialog.getByRole("button",{name,exact:true}).click();
   const output=process.env.CADERNO_CAPTURAS;
   const waitForSave=test=>page.waitForResponse(r=>r.url().endsWith("/api/data") && test(r.request().postDataJSON().state));
@@ -12,67 +11,17 @@ export async function studio(page, button, snapshot) {
     assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
   };
   await button("Abrir cópia no Quadro").click();
-  await page.getByLabel("Título do mapa").fill("Catálogo digital");
-  assert.equal(await dialog.count(),0);
-  const map=page.locator("[data-map-group]");
-  const first=map.locator("[data-node]").first();
-  const position=await first.getAttribute("transform");
-  const grip=map.getByRole("button",{name:/Mover conceito/}).first();
-  await grip.focus();
-  await grip.press("Shift+ArrowRight");
-  assert.notEqual(await first.getAttribute("transform"),position);
-  await button("Desfazer no mapa").click();
-  assert.equal(await first.getAttribute("transform"),position);
-  await button("Refazer no mapa").click();
-  await button("Enquadrar tudo").click();
-  for(const format of ["PNG","SVG","PDF"]){
-    const download=page.waitForEvent("download",{timeout:12000});
-    await button("Exportar mapa").click();
-    await button(format).click();
-    const file=await download;
-    const bytes=await readFile(await file.path());
-    assert.ok(bytes.length>1500);
-    if(format==="SVG") assert.ok(bytes.toString().includes("implementa"));
-    if(format==="PDF") assert.equal(bytes.toString("ascii",0,4),"%PDF");
-    if(format==="PNG") assert.equal(bytes[0],137);
-    if(output) await file.saveAs(join(output,"editado."+format.toLowerCase()));
-  }
-  await page.setViewportSize({width:375,height:812});
-  await button("Adicionar conceito").click();
-  await page.getByLabel("Nome de Novo conceito",{exact:true}).fill("Teste");
-  await button("Conexões").click();
-  await page.getByLabel("Conectar ao conceito").selectOption({index:1});
-  await page.getByLabel("Rótulo da conexão").fill("valida");
-  const save=waitForSave(s=>s.library.some(i=>i.studio?.edges?.some(e=>e.label==="valida")));
-  await button("Conectar").click();
-  assert.ok((await save).ok());
+  await page.getByRole("region", {name:/Quadro de /}).waitFor();
+  assert.equal(await page.locator("[data-map-group]").count(), 0);
   await button("Catálogo").click();
-  await button("Abrir quadro de Catálogo digital").click();
-  assert.equal(await map.locator("[data-node]").count(),6);
+  await button("Novo quadro").click();
+  await dialog.getByLabel("Nome", {exact:true}).fill("Estudo");
+  const created=waitForSave(s=>s.library.some(i=>i.title==="Estudo"));
+  await button("Criar quadro").click();
+  assert.ok((await created).ok());
+  await page.getByRole("region", {name:"Quadro de Estudo"}).waitFor();
   await button("Catálogo").click();
-  await page.getByLabel("Modelo da página").selectOption("Estudo");
-  await button("Criar página").click();
-  assert.equal(await dialog.count(), 0);
-  dialog=page.getByRole("region",{name:"Página do quadro"});
-  await dialog.getByLabel("Título na Biblioteca").fill("Catálogo de estudos");
-  await dialog.getByLabel("Bloco 2",{exact:true}).fill("/tarefa");
-  await click("/tarefa");
-  await dialog.getByLabel("Bloco 2",{exact:true}).fill("Revisar contratos");
-  await dialog.getByLabel("Linha 1 coluna 1").fill("Interface");
-  await click("+ imagem");
-  await dialog.getByLabel("Escolher imagem").setInputFiles("public/caderno-192.png");
-  await dialog.locator("picture img").waitFor();
-  await dialog.getByRole("combobox",{name:"Capa"}).selectOption("Grade");
-  await click("Duas colunas");
-  await capture("pagina-celular");
-  await page.setViewportSize({width:1366,height:850});
-  await click("Ler página");
-  await capture("pagina");
-  await click("Concluir");
-  await page.getByText("Salvando…",{exact:true}).waitFor({state:"hidden"});
-  await button("Catálogo").click();
-  assert.equal(await button("Editar página").count(), 0);
-  dialog=page.getByRole("dialog");
+  await page.getByText("Ferramentas", {exact:true}).click();
   await button("Grafo de conhecimento").click();
   const linked=waitForSave(s=>s.links?.length===1);
   await click("Vincular");
@@ -80,11 +29,11 @@ export async function studio(page, button, snapshot) {
   await capture("grafo");
   await click("Fechar modal");
   const state=await snapshot();
-  assert.ok(state.library.some(i=>i.studio?.blocks?.some(b=>b.image)));
+  assert.ok(state.library.some(i=>i.isBoard && i.title==="Estudo"));
   await page.goto("/chat");
   await button("Contexto do projeto").click();
   await dialog.getByRole("checkbox").check();
-  await dialog.locator("pre").filter({hasText:"Interface"}).waitFor();
+  await dialog.locator("pre").filter({hasText:"Estudo"}).waitFor();
   await click("Usar apenas no próximo envio");
   const input=page.getByLabel("Mensagem",{exact:true});
   for (const expected of [true,false]) {
@@ -94,7 +43,7 @@ export async function studio(page, button, snapshot) {
     await input.press("Enter");
     const payload=(await request).postDataJSON();
     assert.equal(!!payload.context,expected);
-    if(expected) assert.ok(payload.context.includes("Revisar contratos")&&payload.context.includes("Catálogo digital"));
+    if(expected) assert.ok(payload.context.includes("Estudo")&&payload.context.includes("Catálogo"));
     await page.getByText(expected?"Primeira análise":"Segunda análise",{exact:true}).waitFor();
   }
   await page.evaluate(()=>{

@@ -84,23 +84,29 @@ Este documento consolida as **regras de negócio oficiais** do **Caderno.**, ver
 
 ## RN-08 — Biblioteca e Quadro Interativo (`/biblioteca`)
 
-1. **Catálogo e Quadro por documento:** a Biblioteca abre no catálogo (filtros `Todos`, `Documentos`, `Livros`, `Links`, busca sem acentos, favoritos, lixeira e pastas com subpastas). Abrir um documento leva ao seu **Quadro interativo** com todos os elementos vinculados (`boardId`).
+> **Etapa atual de reconstrução** — O Quadro abre com grade pontilhada e uma ação **Documento**. Cada quadro pode ter um documento de texto simples, com nome próprio e páginas A4 adicionadas manualmente. O conteúdo, a largura e a posição são salvos automaticamente. O catálogo e a leitura explícita de documentos continuam disponíveis. Os materiais salvos permanecem intactos. As ferramentas descritas abaixo são referência da versão anterior.
+
+1. **Catálogo da Biblioteca.** Ações principais **Novo quadro** e **Importar**. Abas Todos, Quadros, Arquivos, Livros, Links e Favoritos. A busca ignora acentos. O título abre o quadro, o leitor, o endereço externo ou os detalhes do material. O menu do item reúne detalhes, nome, duplicação, pasta, fixação, arquivo e lixeira. A data de edição não muda ao abrir ou favoritar. Na falta dela, o catálogo identifica a data de inclusão.
 2. **Edição direta na grade (sem janelas separadas):**
    - **Folhas de texto (Word/Markdown):** editáveis diretamente na grade, redimensionáveis (largura entre `280 px` e `1600 px`), com formatação completa, versões, post-its e Assistente IA integrado.
    - **Mapas mentais:** exibidos expandidos diretamente no quadro nos estilos **Círculos** (conceito circular + caixa de explicação arrastável de forma independente) e **Cartões** (cartões arredondados com ramificações curvas), com edição inline, conexões de ida e volta, alinhamento em linha e exportação em **PNG, SVG e PDF**.
-   - **Elementos visuais e estruturados:** post-its nas 6 cores semânticas, textos soltos, formas (`retângulo`, `elipse`, `losango`, `seta`), desenho livre (`BoardSketch`), diagramas **Mermaid**, **Kanban**, **Tabela**, **Linha do tempo**, cronômetro no quadro e **Templates** prontos.
+   - **Elementos visuais e estruturados:** post-its nas 6 cores semânticas, textos soltos, 16 formas editáveis com busca, desenho livre com borracha por traço (`BoardSketch`), diagramas **Mermaid**, **Kanban**, **Tabela**, **Linha do tempo**, cronômetro no quadro e **Templates** opcionais. Novos blocos manuais começam sem dados de exemplo.
    - **Páginas em blocos:** suporte a blocos `/texto`, `/título`, `/tarefa`, `/tabela`, `/imagem` e duas colunas.
 3. **Grade, organização e navegação:**
    - Malha adaptável ao zoom (`Pontilhado`, `Quadriculado` ou `Liso`), alinhamento automático com guias temporárias (`Alt` libera o arraste), **Organizar quadro** sem sobreposição (respeitando itens travados, grupos, molduras e a largura mínima do cabeçalho de mapas mentais).
-   - Seleção múltipla (`Shift + clique` e seleção em área), agrupamento/desagrupamento, duplicação, bloqueio/desbloqueio, exclusão reversível, menu contextual por botão direito (inclusive sobre nós do mapa mental sem seleção de texto ativa) e histórico de **Desfazer/Refazer** do quadro (até 50 ações) preservando preferências de grade.
+   - Seleção múltipla (`Shift + clique` e seleção em área), agrupamento/desagrupamento, duplicação, bloqueio/desbloqueio, exclusão reversível, menu contextual por botão direito (inclusive sobre nós do mapa mental sem seleção de texto ativa) e histórico de **Desfazer/Refazer** do quadro (até 50 ações) preservando preferências de grade. O histórico fica neste navegador, por conta e quadro, e não sincroniza entre dispositivos.
+   - **Mover seleção por clique:** qualquer item selecionado pode ser reposicionado com um único clique no destino, sem arrastar; `Escape` cancela o modo.
+   - Arquivar ou mover um quadro-raiz para a lixeira oculta seus itens-filhos. Desarquivar ou restaurar a raiz recupera o acesso; esvaziar a lixeira remove permanentemente a raiz e seus filhos.
    - **Molduras (Frames):** agrupam visualmente e movem seus itens internos juntos ao arrastar o cabeçalho, redimensionáveis entre `280×200 px` e `2400×1800 px`.
    - **Minimapa** interativo e **Modo apresentação em tela cheia** (`data-present="true"`), ocultando controles de edição e permitindo navegar entre molduras com botões ou `ArrowLeft` / `ArrowRight` e sair com `Escape`.
 4. **Anexos e cotas (`/api/library/files`):**
    - Tamanho máximo por anexo: **15 MiB** (`15 * 1024 * 1024 bytes`).
    - Cota total de anexos por conta: **150 MiB** (`150 * 1024 * 1024 bytes`), verificada atomicamente no banco.
    - Armazenamento em bucket privado `caderno-library` no Supabase Storage quando configurado, ou `BYTEA`/`BLOB` no banco como fallback.
+   - A Biblioteca informa uso e espaço recuperável. Esvaziar a lixeira exige confirmação, valida a revisão sob bloqueio da conta e atualiza os itens removidos e a revisão no mesmo fluxo transacional; só exclui anexos não compartilhados por itens ativos. Falhas são informadas e podem ser tentadas novamente.
 5. **Estudo assistido e revisão espaçada:**
    - **Estudar com IA** envia exclusivamente os materiais selecionados pelo usuário após confirmação explícita.
+   - Na IA do Quadro, o texto exato enviado a um modelo externo é exibido antes do envio e requer autorização. Se o contexto mudar, é necessário gerar e aprovar uma nova prévia.
    - **Flashcards:** até **30 pares** por resposta salvos no primeiro material indicado sem duplicar perguntas.
    - **Revisão espaçada:** acertos agendam nos intervalos de **1, 3, 7, 14 e 30 dias**; erros reiniciam o intervalo para **1 dia**. A fila faz parte do backup da conta.
 

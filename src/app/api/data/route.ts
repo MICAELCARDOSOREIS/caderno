@@ -1,3 +1,4 @@
+import { workspaceBlockSchema } from "@/shared/lib/workspace-block";
 import { artSchema, diarySchema, journalsSchema } from "@/shared/types/diary";
 import type { NextRequest } from "next/server";
 import { getSession, validMutation } from "@/shared/server/session";
@@ -27,6 +28,7 @@ export async function PUT(request: NextRequest) {
   if (lists.some(key => state[key].some((item: { id?: unknown }) => typeof item?.id !== "string"))) {
     return new Response(null, { status: 400 });
   }
+  if (state.library.some((item: { block?:unknown }) => item.block !== undefined && !workspaceBlockSchema.safeParse(item.block).success)) return new Response(null, { status: 400 });
   for (const conversation of state.conversations) {
     if (Array.isArray(conversation.messages) && conversation.messages.some((message: {art?:unknown}) =>
       message?.art !== undefined && !artSchema.safeParse(message.art).success)) return new Response(null, { status: 400 });

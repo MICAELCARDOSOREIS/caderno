@@ -17,6 +17,8 @@ export function matches(item: LibraryItem, query: string): boolean {
   const text = normalize(
     [
       item.title,
+      item.boardDocument?.title,
+      ...(item.boardDocument?.pages ?? []),
       item.subtitle,
       item.type,
       item.content,

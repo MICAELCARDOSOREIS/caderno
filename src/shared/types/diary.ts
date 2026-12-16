@@ -106,6 +106,7 @@ export const journalsSchema = z.array(z.object({
   id: z.uuid(),
   name: z.string().trim().min(1).max(36),
   entries: diarySchema.unwrap(),
+  coverStickers: z.array(stickerSchema).max(MAX_STICKERS_PER_SHEET).optional(),
 })).max(MAX_JOURNALS).refine(items => new Set(items.map(item => item.id)).size === items.length).optional();
 
 export type Journal = NonNullable<z.infer<typeof journalsSchema>>[number];

@@ -268,7 +268,19 @@ try {
   await inspect(space, "espacos");
   await page.setViewportSize({ width: 1366, height: 850 });
   await page.goto("/biblioteca");
-  await button("Adicionar item").click();
+  await button("Importar").click();
+  const importScreens = process.env.CADERNO_CAPTURAS_IMPORTAR || process.env.CADERNO_CAPTURAS;
+  const importer = page.getByRole("dialog", {name:"Importar material"});
+  for (const width of [320, 1366]) {
+    await page.setViewportSize({width, height: 812});
+    for (const kind of ["Livro", "Link", "Arquivo"]) {
+      await importer.getByRole("button", {name:kind, exact:true}).click();
+      assert.ok(await importer.locator(":scope > div").evaluate(el => el.scrollWidth <= el.clientWidth));
+      if (importScreens) await importer.locator(":scope > div").screenshot({
+        path: join(importScreens, "importar-" + kind + "-" + width + ".png"),
+      });
+    }
+  }
   const printStyle = await page.addStyleTag({ content: "@media print { body::after { display:block; break-before:page; content:'Segunda página'; } }" });
   const pdf = await page.pdf();
   await printStyle.evaluate(el => el.remove());
@@ -277,7 +289,7 @@ try {
   });
   const upload = page.waitForResponse(r => r.url().endsWith("/api/data") &&
     r.request().postDataJSON().state.library.some(i => i.fileId));
-  await button("Salvar material").click();
+  await button("Importar arquivo").click();
   assert.ok((await upload).ok());
   const [material] = (await snapshot()).library;
   assert.equal(material.title, "Apostila");
@@ -287,15 +299,7 @@ try {
   const openReader = async title => {
     const row = page.locator("tr").filter({has:page.getByText(title,{exact:true})});
     assert.equal(await row.getByRole("link", { name: /^Ler / }).count(), 0);
-    await row.getByRole("button", { name: "Abrir quadro de " + title }).click();
-    if (title !== "Apostila") {
-      await page.getByLabel("Editor visual estilo Word").waitFor();
-      assert.equal(await button("Voltar ao quadro").count(), 0);
-      return page;
-    }
-    const card = page.locator('[data-main="true"]');
-    assert.equal(await card.getByRole("link").getAttribute("target"), null);
-    await card.getByRole("link").click();
+    await row.getByRole("link", {name:title, exact:true}).click();
     await page.waitForURL(url => url.searchParams.has("quadro") && url.searchParams.has("ler"));
     return page;
   };
@@ -343,13 +347,13 @@ try {
     ["Resumo.md", Buffer.from("# Conteúdo Markdown")],
     ["Anexo.docx", Buffer.from(zipSync({ "word/document.xml": strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Conteúdo do DOCX</w:t></w:r></w:p></w:body></w:document>') }))],
   ]) {
-    await button("Adicionar item").click();
+    await button("Importar").click();
     await page.locator('dialog input[type=file]').setInputFiles({
       name, buffer, mimeType: "application/octet-stream",
     });
     const stored = page.waitForResponse(r => r.url().endsWith("/api/data") &&
       r.request().postDataJSON().state.library[0]?.fileName === name);
-    await button("Salvar material").click();
+    await button("Importar arquivo").click();
     const storedRes = await stored;
     assert.ok(storedRes.ok(), `stored ${name} failed with ${storedRes.status()}`);
     assert.ok((await snapshot()).library[0].content.includes("Conteúdo"));
@@ -437,8 +441,8 @@ try {
       assert.equal((await snapshot()).library[0].related.length,1);
     }
     await doc.getByRole("button", { name: "Visualizar" }).click();
-    await doc.locator("[data-editor] article").waitFor();
-    const text = await doc.locator("[data-editor] article").innerText();
+    await doc.locator("main article").waitFor();
+    const text = await doc.locator("main article").innerText();
     assert.ok(text.includes(name.endsWith(".txt") ? "Fim do texto" : "Conteúdo"));
     assert.ok(await doc.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.getByRole("button", {name:"Catálogo"}).click();
@@ -543,6 +547,7 @@ try {
     await stream.write(text);
     await stream.close();
   }, realNote);
+  await page.getByText("Ferramentas", {exact:true}).click();
   await button("Obsidian Mind").click();
   await button("Escolher cofre").click();
   if (realNote) {

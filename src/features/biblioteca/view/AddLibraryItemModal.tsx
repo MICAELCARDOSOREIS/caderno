@@ -1,176 +1,142 @@
 "use client";
 
-import React from "react";
+import { useState, type FormEvent } from "react";
+import { BookOpen, ChevronDown, FileText, Link2, UploadCloud, X } from "lucide-react";
 import type { LibraryItem } from "@/shared/types/domain";
 import { Button, Modal, SpaceLinkSelect } from "@/shared/ui";
 import styles from "../library.module.css";
+import s from "./import.module.css";
 import { LIBRARY_TYPES } from "../model/boardConstants";
 import { useAddLibraryItemViewModel } from "../viewmodel/useAddLibraryItemViewModel";
 
 interface AddLibraryItemModalProps {
   open: boolean;
-  initialFile?:File;
+  initialFile?: File;
   onClose: () => void;
   onAdd: (input: Omit<LibraryItem, "id" | "addedLabel">) => void;
 }
 
-export function AddLibraryItemModal({
-  open, initialFile,
-  onClose,
-  onAdd,
-}: AddLibraryItemModalProps) {
-  const [vm, actions] = useAddLibraryItemViewModel(onAdd, onClose,undefined,initialFile);
+const modes = {
+  Documento: { icon: FileText, label: "Arquivo", action: "Importar arquivo" },
+  Livro: { icon: BookOpen, label: "Livro", action: "Salvar livro" },
+  Link: { icon: Link2, label: "Link", action: "Salvar link" },
+};
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget as HTMLFormElement);
-    await actions.submit({
+export function AddLibraryItemModal({ open, initialFile, onClose, onAdd }: AddLibraryItemModalProps) {
+  const [vm, actions] = useAddLibraryItemViewModel(onAdd, onClose, undefined, initialFile);
+  const [dragging, setDragging] = useState(false);
+  const book = vm.type === "Livro";
+  const link = vm.type === "Link";
+  const document = vm.type === "Documento";
+  const ready = link ? vm.url.trim() : vm.title.trim();
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void actions.submit({
       collection: String(data.get("collection") || ""),
       tagsRaw: String(data.get("tags") || ""),
     });
   }
 
+  const attachment = (
+    <div className={s.attachment}>
+      <label
+        className={s.drop}
+        data-dragging={dragging}
+        onDragOver={event => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => {
+          event.preventDefault();
+          setDragging(false);
+          actions.handleFileChange(event.dataTransfer.files[0]);
+        }}
+      >
+        <input
+          aria-label="Escolher arquivo"
+          className="sr-only"
+          type="file"
+          accept=".pdf,.docx,.txt,.md,.markdown"
+          onChange={event => {
+            actions.handleFileChange(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
+        {vm.fileName ? <FileText size={22} /> : <UploadCloud size={26} />}
+        <strong>{vm.fileName || "Escolher arquivo"}</strong>
+        <span>{vm.fileName ? "Trocar arquivo" : "PDF, DOCX, TXT ou Markdown · até 15 MB"}</span>
+      </label>
+      {vm.fileName && (
+        <button type="button" aria-label="Remover arquivo" onClick={() => actions.handleFileChange()}>
+          <X size={17} />
+        </button>
+      )}
+    </div>
+  );
+
+  const title = (
+    <label className={s.field}>
+      {link ? "Título (opcional)" : "Título"}
+      <input value={vm.title} onChange={e => actions.setTitle(e.target.value)}
+        placeholder={book ? "Nome do livro" : link ? "Usar o nome do site" : "Nome do documento"} />
+    </label>
+  );
+  const address = (
+    <label className={s.field}>
+      {link ? "Endereço do link" : "Link (opcional)"}
+      <input type="url" inputMode="url" value={vm.url} onChange={e => actions.setUrl(e.target.value)}
+        placeholder="https://exemplo.com" />
+    </label>
+  );
+  const description = (
+    <label className={s.field}>
+      {book ? "Autor (opcional)" : "Descrição (opcional)"}
+      <input value={vm.subtitle} onChange={e => actions.setSubtitle(e.target.value)} />
+    </label>
+  );
+
   return (
-    <Modal
-      open={open}
-      onClose={actions.resetAndClose}
-      title="Adicionar item"
-      subtitle="Só o título é obrigatório. Se anexar um arquivo, usamos o nome dele como título."
-    >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <span className="block text-xs font-medium text-[var(--text-dark-secondary)]">
-            Tipo de material
-          </span>
-          <div
-            className="mt-2 grid grid-cols-3 gap-2"
-            role="group"
-            aria-label="Tipo de material"
-          >
-            {LIBRARY_TYPES.map((itemType) => {
-              const selected = vm.type === itemType;
+    <Modal open={open} onClose={actions.resetAndClose} title="Importar material">
+      <form onSubmit={handleSubmit} noValidate>
+        <fieldset disabled={vm.busy} className="min-w-0 space-y-4">
+          <div className={s.modes} role="group" aria-label="Tipo de material">
+            {LIBRARY_TYPES.map(type => {
+              const { icon: Icon, label } = modes[type];
               return (
-                <button
-                  key={itemType}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => actions.setType(itemType)}
-                  className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
-                    selected
-                      ? "border-white bg-[#f5f5f5] text-[#111111]"
-                      : "border-[var(--surface-dark-border)] bg-[var(--surface-dark-elevated)] text-[var(--text-dark-secondary)] hover:text-white"
-                  }`}
-                >
-                  {itemType}
+                <button key={type} type="button" aria-pressed={vm.type === type}
+                  onClick={() => actions.setType(type)}>
+                  <Icon size={16} aria-hidden="true" /> {label}
                 </button>
               );
             })}
           </div>
-        </div>
-
-        <div>
-          <label
-            htmlFor="library-item-title"
-            className="block text-xs font-medium text-[var(--text-dark-secondary)]"
-          >
-            Título
-          </label>
-          <input
-            id="library-item-title"
-            type="text"
-            value={vm.title}
-            onChange={(e) => actions.setTitle(e.target.value)}
-            placeholder="Ex.: Guia de arquitetura"
-            className="mt-1.5 w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2.5 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-muted)] focus:border-white/40 focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="library-item-subtitle"
-            className="block text-xs font-medium text-[var(--text-dark-secondary)]"
-          >
-            Descrição ou autor
-          </label>
-          <input
-            id="library-item-subtitle"
-            type="text"
-            value={vm.subtitle}
-            onChange={(e) => actions.setSubtitle(e.target.value)}
-            placeholder="Ex.: Escopo, autor ou resumo curto"
-            className="mt-1.5 w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2.5 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-muted)] focus:border-white/40 focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="library-item-url"
-            className="block text-xs font-medium text-[var(--text-dark-secondary)]"
-          >
-            Link (opcional)
-          </label>
-          <input
-            id="library-item-url"
-            type="url"
-            value={vm.url}
-            onChange={(e) => actions.setUrl(e.target.value)}
-            placeholder="https://exemplo.com/material"
-            className="mt-1.5 w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-bg)] px-3.5 py-2.5 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-muted)] focus:border-white/40 focus:outline-none"
-          />
-        </div>
-
-        <div className={styles.fields}>
-          <label>
-            Anexar arquivo (opcional, até 15 MB)
-            <input
-              aria-label="Escolher arquivo"
-              type="file"
-              accept=".pdf,.docx,.txt,.md,.markdown"
-              onChange={(e) => actions.handleFileChange(e.target.files?.[0])}
-            />
-            {vm.fileName && <small>{vm.fileName}</small>}
-            <span className="mt-1 block text-xs">PDF, DOCX, TXT ou Markdown</span>
-          </label>
-        </div>
-        {vm.busy && <p role="status">Processando arquivo…</p>}
-        <details className={styles.disclosure}>
-          <summary>Organizar em coleção, etiquetas ou espaço</summary>
-          <div className={styles.fields}>
-            <label>
-              Coleção
-              <input
-                name="collection"
-                list="existing-collections"
-                placeholder="Nova ou existente"
-              />
-            </label>
-            <label>
-              Etiquetas
-              <input name="tags" placeholder="Estudo, Trabalho" />
-            </label>
+          {document && attachment}
+          {link && address}
+          {(!document || vm.fileName) && title}
+          {book && description}
+          <details className={s.options}>
+            <summary>Mais opções <ChevronDown size={16} /></summary>
+            {document && !vm.fileName && title}
+            {!book && description}
+            {!link && address}
+            {book && attachment}
+            <div className={styles.fields}>
+              <label>Pasta<input name="collection" list="existing-collections" placeholder="Nova ou existente" /></label>
+              <label>Etiquetas<input name="tags" placeholder="Estudo, Trabalho" /></label>
+            </div>
+            <SpaceLinkSelect id="library-item-space" spaces={vm.spaces} value={vm.spaceId} onChange={actions.setSpaceId} />
+          </details>
+          {vm.error && <p role="alert" className="text-sm text-[var(--role-urgent)]">{vm.error}</p>}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button variant="ghost" onClick={actions.resetAndClose}>Cancelar</Button>
+            <Button type="submit" disabled={!ready || vm.busy} variant="primary">
+              {vm.busy ? "Importando…" : document && !vm.fileName && ready ? "Salvar documento" : modes[vm.type].action}
+            </Button>
           </div>
-          <SpaceLinkSelect
-            id="library-item-space"
-            spaces={vm.spaces}
-            value={vm.spaceId}
-            onChange={actions.setSpaceId}
-          />
-        </details>
-
-        {vm.error ? (
-          <p role="alert" className="text-xs text-[var(--role-urgent)]">
-            {vm.error}
-          </p>
-        ) : null}
-
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={actions.resetAndClose}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={vm.busy} variant="primary">
-            Salvar material
-          </Button>
-        </div>
+        </fieldset>
       </form>
     </Modal>
   );

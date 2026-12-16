@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCaderno } from "@/shared/lib/caderno-store";
-import { newDiagram, studioText } from "@/shared/lib/studio";
 import type { LibraryItem } from "@/shared/types/domain";
 import {
   boardUseCases as defaultBoardUseCases,
@@ -11,7 +10,6 @@ import {
 import type { LibraryFileUsage, LibraryFilter } from "../model/libraryTypes";
 import type { IBoardUseCases } from "../usecase/BoardUseCases";
 import type { ILibraryUseCases } from "../usecase/LibraryUseCases";
-import { isBoardDocument } from "../usecase/boardLayout";
 import { buildReaderRoute, readerLabel } from "../usecase/libraryCatalog";
 
 export function useReaderLinks() {
@@ -114,7 +112,6 @@ export function useBibliotecaViewModel(
       (item) =>
         item.id === readingId &&
         (item.id === board.id || item.boardId === board.id) &&
-        !isBoardDocument(item) &&
         !item.sticky &&
         !item.studio &&
         readerLabel(item),
@@ -237,27 +234,31 @@ export function useBibliotecaViewModel(
     setOrder("Adicionados");
   }
 
-  function createPageFromCatalog(title: string, studio: NonNullable<LibraryItem["studio"]>) {
-    const id = addLibraryItem({
-      title,
-      studio,
-      content: studioText(studio),
-      type: "Documento",
-      subtitle: "Página em blocos",
-    });
+  function createBoard(title: string) {
+    if (!title.trim()) return;
+    resetFilters();
+    const id = addLibraryItem({ title: title.trim(), type: "Documento", subtitle: "", isBoard: true });
     navigateBoard(id);
   }
 
-  function createMapFromCatalog() {
-    const data = newDiagram();
+  function duplicateItem(item: LibraryItem) {
+    const children = projection.children.get(item.id) ?? [];
+    const copyTitle = ("Cópia de " + item.title).slice(0, 180);
     const id = addLibraryItem({
-      title: "Novo mapa",
-      studio: data,
-      content: studioText(data),
-      type: "Documento",
-      subtitle: "Mapa mental",
+      ...item, title: copyTitle, favorite: false, pinned: false, archived: false,
+      accessed: undefined, layout: item.layout && { ...item.layout, linkMeta: undefined },
     });
-    navigateBoard(id);
+    const ids = new Map([[item.id, id]]);
+    for (const child of children) {
+      ids.set(child.id, addLibraryItem({ ...child, boardId: id, accessed: undefined }));
+    }
+    for (const source of [item, ...children]) {
+      if (source.related?.length) {
+        updateLibraryItem(ids.get(source.id)!, { related: source.related.map(ref => ids.get(ref) ?? ref) });
+      }
+    }
+    setOptionsId("");
+    resetFilters();
   }
 
   function addItem(input: Omit<LibraryItem, "id" | "addedLabel">) {
@@ -376,8 +377,8 @@ export function useBibliotecaViewModel(
       openItem,
       navigateBoard,
       resetFilters,
-      createPageFromCatalog,
-      createMapFromCatalog,
+      createBoard,
+      duplicateItem,
       addItem,
       toggleFavorite,
       restoreFromTrash,

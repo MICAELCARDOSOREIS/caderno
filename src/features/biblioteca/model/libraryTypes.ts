@@ -10,7 +10,7 @@ import type {
 } from "@/shared/lib/studio";
 import type { LibraryItem } from "@/shared/types/domain";
 
-export type LibraryFilter = "Todos" | "Documentos" | "Livros" | "Links";
+export type LibraryFilter = "Todos" | "Quadros" | "Arquivos" | "Livros" | "Links" | "Favoritos";
 
 export type LibrarySection =
   | "Ativos"

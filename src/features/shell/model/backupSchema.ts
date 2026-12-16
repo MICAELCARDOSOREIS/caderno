@@ -1,3 +1,4 @@
+import { workspaceBlockSchema } from "@/shared/lib/workspace-block";
 import { z } from "zod";
 import { actionSchema } from "@/shared/lib/assistant-actions";
 import { boardLayoutSchema, boardMarkSchema, graphLink, studioSchema } from "@/shared/lib/studio";
@@ -87,7 +88,21 @@ export const backupSchema = z.object({
   library: z.array(
     z.object({
       boardId: id.optional(),
+      boardDocument: z.object({
+        title: text.trim().min(1).max(180),
+        pages: z.array(text).min(1),
+        width: number.min(280).max(1600),
+        x: number.nonnegative().optional(),
+        y: number.nonnegative(),
+      }).optional(),
+      block: workspaceBlockSchema.optional(),
       position: z.object({ x: number, y: number }).optional(),
+      typography: z.object({
+        font: z.enum(["sans-serif", "serif", "monospace"]).optional(),
+        size: number.min(10).max(48).optional(),
+        align: z.enum(["left", "center", "right", "justify"]).optional(),
+        spacing: number.min(1).max(3).optional(),
+      }).optional(),
       sheetWidth: number.min(280).max(1600).optional(),
       layout: boardLayoutSchema.optional(),
       mark: boardMarkSchema.optional(),
@@ -111,6 +126,8 @@ export const backupSchema = z.object({
       trashed: flag.optional(),
       archived: flag.optional(),
       accessed: number.optional(),
+      editedAt: number.optional(),
+      isBoard: flag.optional(),
       truncated: flag.optional(),
       notes: text.optional(),
       tags: z.array(text).optional(),

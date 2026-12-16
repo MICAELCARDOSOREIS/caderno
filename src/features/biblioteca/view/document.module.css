@@ -1,0 +1,117 @@
+.viewport.viewport {
+  overflow: auto;
+  touch-action: auto;
+  cursor: default;
+  background-size: 20px 20px;
+  background-attachment: local;
+  scroll-padding-top: 76px;
+}
+.viewport .create, .document .add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 10px 16px;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.viewport .create {
+  margin: 16px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.viewport .create:hover { opacity: .86; }
+.document {
+  width: 794px;
+  max-width: calc(100% - 16px);
+  margin: 16px auto 0;
+  padding-bottom: 32px;
+  color: var(--ink);
+  user-select: text;
+}
+.toolbar, .page, .document .add {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.toolbar {
+  position: sticky;
+  z-index: 1;
+  top: 8px;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 12px;
+}
+.toolbar input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 6px;
+  text-overflow: ellipsis;
+  color: inherit;
+}
+.toolbar input:focus { outline: 1px solid var(--muted); }
+.toolbar button, .page .resize {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.toolbar button:hover, .page .resize:hover, .document .add:hover {
+  background: var(--surface-light-subtle);
+  color: var(--ink);
+}
+.toolbar .move, .page .resize { touch-action: none; user-select: none; }
+.viewport .toolbar .move { cursor: grab; }
+.viewport .toolbar .move:active { cursor: grabbing; }
+.status, .number { font-size: 12px; color: var(--muted); }
+.status:not(:empty) { padding: 0 6px; }
+.page {
+  aspect-ratio: 210 / 297;
+  position: relative;
+  margin-top: 14px;
+  border-radius: 3px;
+  container-type: inline-size;
+}
+.page textarea {
+  position: absolute;
+  inset: 8% 9%;
+  width: 82%;
+  height: 84%;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: clamp(15px, 2.6cqw, 18px);
+  line-height: 1.65;
+  outline: none;
+  scrollbar-width: thin;
+}
+.page:focus-within { border-color: var(--muted); }
+.number { position: absolute; bottom: 3%; left: 9%; }
+.viewport .page .resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+.document .add { margin: 16px auto 0; }
+.fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 76px;
+  background: var(--surface-light-subtle);
+}
+.fullscreen::backdrop { background: var(--surface-light-subtle); }

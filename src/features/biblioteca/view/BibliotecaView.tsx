@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Archive, Pin, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Copy, FolderInput, Pencil, Upload, LayoutGrid, List, Archive, Pin, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { AppShell } from "@/features/shell";
 import { readingStates } from "@/shared/types/domain";
 import { Button, Modal } from "@/shared/ui";
@@ -19,10 +19,9 @@ import { Reviews } from "./Reviews";
 import { Study } from "./Study";
 import { Transfer } from "./Transfer";
 import { Vault } from "./Vault";
-import { CreateStudio } from "@/shared/ui/studio/Studio";
 
 export function BibliotecaView() {
-  const [dropped,drop]=React.useState<File>();
+  const [form, setForm] = useState<"Novo quadro" | "Renomear" | "Mover para pasta" | null>(null);
   const [vm, actions] = useBibliotecaViewModel();
   const {
     all,
@@ -53,7 +52,6 @@ export function BibliotecaView() {
     clear,
     itemsCountLabel,
     roots,
-    children,
     allChildren,
     filteredItems,
     counts,
@@ -77,12 +75,9 @@ export function BibliotecaView() {
   return (
     <AppShell
       breadcrumb={board ? "Biblioteca / " + board.title : "Biblioteca"}
-      primaryAction={
-        <Button variant="primary" onClick={() => actions.setAddModalOpen(true)}>
-          <Plus className="h-4 w-4" />
-          {board ? "Adicionar ao quadro" : "Adicionar item"}
-        </Button>
-      }
+      primaryAction={board && (
+        <Button onClick={() => actions.navigateBoard("")}>Catálogo</Button>
+      )}
     >
       {board ? (
         readingItem ? (
@@ -94,40 +89,21 @@ export function BibliotecaView() {
             }}
           />
         ) : (
-          <LibraryBoard
-            key={board.id}
-            documentItem={board}
-            items={[board, ...(children.get(board.id) ?? [])]}
-            read={(id) => actions.navigateBoard(board.id, id)}
-            open={actions.openItem}
-            pageId={vm.readingId === null ? "" : vm.readingId || board.id}
-            closePage={() => {
-              if (vm.readingId) actions.navigateBoard(board.id, "", true);
-              actions.setReadingId(null);
-            }}
-            options={actions.setOptionsId}
-            add={file=>{drop(file);actions.setAddModalOpen(true);}}
-            catalog={() => actions.navigateBoard("")}
-          />
+          <LibraryBoard key={board.id} board={board} />
         )
       ) : (
         <div className={styles.catalog}>
           <header className={styles.heading}>
-            <div>
-              <h1>Biblioteca</h1>
-              <p>Abra um documento para organizar notas, mapas e arquivos no quadro dele.</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Knowledge />
-              <Vault />
-              <Reviews />
+            <h1>Biblioteca</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" onClick={() => setForm("Novo quadro")}>
+                <Plus size={17} /> Novo quadro
+              </Button>
+              <Button onClick={() => actions.setAddModalOpen(true)}>
+                <Upload size={16} /> Importar
+              </Button>
             </div>
           </header>
-          <CreateStudio
-            attach={() => actions.setAddModalOpen(true)}
-            onCreatePage={actions.createPageFromCatalog}
-            onCreateMap={actions.createMapFromCatalog}
-          />
 
           {clear && reading.length > 0 && (
             <section>
@@ -181,31 +157,6 @@ export function BibliotecaView() {
             </section>
           )}
           <div className="space-y-4">
-            <div hidden={!all.length}>
-              <nav aria-label="Tipos de material" className={styles.types}>
-                {LIBRARY_FILTER_OPTIONS.map((option) => {
-                  const isActive = activeFilter === option.key;
-                  const count = counts[option.key];
-
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => actions.setActiveFilter(option.key)}
-                    >
-                      {option.label} <span>{count}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-              <datalist id="existing-collections">
-                {collections.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </div>
-
             <div className="min-w-0 space-y-4">
               {all.length > 0 && (
                 <div className="flex items-center gap-2">
@@ -219,22 +170,52 @@ export function BibliotecaView() {
                       aria-label="Buscar na Biblioteca"
                       value={searchQuery}
                       onChange={(e) => actions.setSearchQuery(e.target.value)}
-                      placeholder="Buscar por título, autor, conteúdo ou etiqueta…"
+                      placeholder="Buscar…"
                       className="w-full rounded-xl border border-[var(--surface-dark-border)] bg-[var(--surface-dark-card)] py-2.5 pl-11 pr-4 text-sm text-[var(--text-dark-primary)] placeholder:text-[var(--text-dark-muted)] focus:border-white/30 focus:outline-none"
                     />
                   </div>
 
                   <button
                     type="button"
+                    aria-label="Filtros"
                     aria-expanded={filtersOpen}
                     aria-controls="library-filters"
                     onClick={() => actions.setFiltersOpen(!filtersOpen)}
                     className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[var(--surface-dark-border)] px-3 text-sm hover:bg-[var(--surface-dark-card)] aria-expanded:bg-[var(--surface-dark-elevated)]"
                   >
-                    <SlidersHorizontal size={16} aria-hidden="true" /> Filtros
+                    <SlidersHorizontal size={16} aria-hidden="true" /> <span className="hidden sm:inline">Filtros</span>
                   </button>
+                  <div className={styles.viewSwitch}>
+                    <button aria-label="Lista" title="Lista" aria-pressed={!grid} onClick={() => actions.setGrid(false)}><List size={17} /></button>
+                    <button aria-label="Grade" title="Grade" aria-pressed={grid} onClick={() => actions.setGrid(true)}><LayoutGrid size={17} /></button>
+                  </div>
                 </div>
               )}
+              <div hidden={!all.length}>
+                <nav aria-label="Tipos de material" className={styles.types}>
+                  {LIBRARY_FILTER_OPTIONS.map((option) => {
+                    const isActive = activeFilter === option;
+                    const count = counts[option];
+
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => actions.setActiveFilter(option)}
+                      >
+                        {option} <span>{count}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+                <datalist id="existing-collections">
+                  {collections.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </div>
+
               <div id="library-filters" hidden={!filtersOpen || !all.length}>
                 <div className={styles.fields}>
                   <label>
@@ -284,7 +265,7 @@ export function BibliotecaView() {
                       disabled={section === "Recentes"}
                       onChange={(e) => actions.setOrder(e.target.value)}
                     >
-                      {["Adicionados", "Título", "Último acesso"].map((o) => (
+                      {["Adicionados", "Última edição", "Título", "Último acesso"].map((o) => (
                         <option key={o}>{o}</option>
                       ))}
                     </select>
@@ -379,7 +360,6 @@ export function BibliotecaView() {
                 roots={roots}
                 allChildren={allChildren}
                 readerUrl={actions.readerUrl}
-                onSetGrid={actions.setGrid}
                 onSetChecked={actions.setChecked}
                 onOpenAddModal={() => actions.setAddModalOpen(true)}
                 onNavigateBoard={actions.navigateBoard}
@@ -406,13 +386,48 @@ export function BibliotecaView() {
                     </button>
                   </>
                 )}
-                <Transfer />
+                <Reviews />
+                <details className="basis-full">
+                  <summary className="w-fit cursor-pointer">Ferramentas</summary>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <Knowledge />
+                    <Vault />
+                    <Transfer />
+                  </div>
+                </details>
               </div>
             </div>
           </div>
         </div>
       )}
-      {options && (
+      {form && (
+        <Modal open title={form} onClose={() => setForm(null)}>
+          <form className="space-y-5" onSubmit={event => {
+            event.preventDefault();
+            const value = String(new FormData(event.currentTarget).get("value") ?? "").trim();
+            if (form !== "Mover para pasta" && !value) return;
+            if (form === "Novo quadro") actions.createBoard(value);
+            else if (options) {
+              actions.updateLibraryItem(options.id, form === "Renomear" ? { title: value } : { collection: value });
+              actions.setOptionsId("");
+            }
+            setForm(null);
+          }}>
+            <label className={styles.fields} style={{display:"block"}}>
+              {form === "Mover para pasta" ? "Pasta (deixe em branco para remover)" : "Nome"}
+              <input name="value" autoFocus required={form !== "Mover para pasta"} maxLength={180}
+                pattern={form === "Mover para pasta" ? undefined : ".*\\S.*"}
+                list={form === "Mover para pasta" ? "existing-collections" : undefined}
+                defaultValue={form === "Renomear" ? options?.title : options?.collection} />
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" onClick={() => setForm(null)}>Cancelar</Button>
+              <Button type="submit" variant="primary">{form === "Novo quadro" ? "Criar quadro" : "Salvar"}</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {options && !form && (
         <Modal open title={options.title} onClose={() => actions.setOptionsId("")}>
           <div className={styles.actions}>
             <button
@@ -423,6 +438,9 @@ export function BibliotecaView() {
             >
               Detalhes e anotações
             </button>
+            <button onClick={() => setForm("Renomear")}><Pencil size={17} /> Renomear</button>
+            <button onClick={() => actions.duplicateItem(options)}><Copy size={17} /> Duplicar</button>
+            <button onClick={() => setForm("Mover para pasta")}><FolderInput size={17} /> Mover para pasta</button>
             <button onClick={() => actions.togglePin(options)}>
               <Pin size={17} /> {options.pinned ? "Desafixar" : "Fixar no topo"}
             </button>
@@ -436,9 +454,8 @@ export function BibliotecaView() {
         </Modal>
       )}
       <AddLibraryItemModal
-        key={dropped?.name??"manual"} initialFile={dropped}
         open={addModalOpen}
-        onClose={() => {drop(undefined);actions.setAddModalOpen(false);}}
+        onClose={() => actions.setAddModalOpen(false)}
         onAdd={actions.addItem}
       />
 

@@ -8,6 +8,17 @@ import { libraryUseCases as defaultLibraryUseCases } from "../di/container";
 import type { AddLibraryItemInput } from "../model/libraryTypes";
 import type { ILibraryUseCases } from "../usecase/LibraryUseCases";
 
+type Draft = { title: string; subtitle: string; url: string; file?: File };
+
+function drafts(file?: File): Record<LibraryItem["type"], Draft> {
+  const empty = { title: "", subtitle: "", url: "" };
+  return {
+    Documento: { ...empty, file, title: file?.name.replace(/\.[^.]+$/, "") ?? "" },
+    Livro: empty,
+    Link: empty,
+  };
+}
+
 export function useAddLibraryItemViewModel(
   onAdd: (input: Omit<LibraryItem, "id" | "addedLabel">) => void,
   onClose: () => void,
@@ -16,19 +27,21 @@ export function useAddLibraryItemViewModel(
 ) {
   const { state } = useCaderno();
   const [type, setType] = useState<LibraryItem["type"]>("Documento");
-  const [title, setTitle] = useState(initialFile?.name.replace(/\.[^.]+$/, "")??"");
-  const [subtitle, setSubtitle] = useState("");
-  const [url, setUrl] = useState("");
+  const [forms, setForms] = useState(() => drafts(initialFile));
+  const { title, subtitle, url, file } = forms[type];
+
+  function change(patch: Partial<Draft>) {
+    setForms(current => ({ ...current, [type]: { ...current[type], ...patch } }));
+    setError("");
+  }
+
   const [spaceId, setSpaceId] = useState("");
   const [error, setError] = useState("");
-  const [file, setFile] = useState<File|undefined>(initialFile);
   const [busy, setBusy] = useState(false);
 
   function clear() {
     setType("Documento");
-    setTitle("");
-    setSubtitle("");
-    setUrl("");
+    setForms(drafts());
     setSpaceId("");
     setError("");
     onClose();
@@ -36,18 +49,24 @@ export function useAddLibraryItemViewModel(
 
   function resetAndClose() {
     if (busy) return;
-    setFile(undefined);
     clear();
   }
 
   function handleFileChange(nextFile?: File) {
-    setFile(nextFile);
-    if (nextFile && !title) {
-      setTitle(nextFile.name.replace(/\.[^.]+$/, ""));
+    if (busy) return;
+    if (nextFile && (!nextFile.size || nextFile.size > 15 * 1024 ** 2 || !/\.(pdf|docx|txt|md|markdown)$/i.test(nextFile.name))) {
+      setError("Escolha um PDF, DOCX, TXT ou Markdown não vazio de até 15 MB.");
+      return;
     }
+    const autoTitle = file?.name.replace(/\.[^.]+$/, "");
+    change({
+      file: nextFile,
+      title: !title.trim() || title === autoTitle ? nextFile?.name.replace(/\.[^.]+$/, "") ?? "" : title,
+    });
   }
 
   async function submit(input: Pick<AddLibraryItemInput, "collection" | "tagsRaw">) {
+    if (busy) return;
     let validated: ReturnType<ILibraryUseCases["validateNewItem"]>;
     try {
       validated = libraryUseCases.validateNewItem(
@@ -92,7 +111,6 @@ export function useAddLibraryItemViewModel(
       ...attachment,
       ...validated.draft,
     });
-    setFile(undefined);
     clear();
   }
 
@@ -109,13 +127,13 @@ export function useAddLibraryItemViewModel(
       fileName:file?.name,
     },
     {
-      setType,
-      setTitle: (next: string) => {
-        setTitle(next);
-        if (error) setError("");
+      setType: (next: LibraryItem["type"]) => {
+        setType(next);
+        setError("");
       },
-      setSubtitle,
-      setUrl,
+      setTitle: (title: string) => change({ title }),
+      setSubtitle: (subtitle: string) => change({ subtitle }),
+      setUrl: (url: string) => change({ url }),
       setSpaceId,
       handleFileChange,
       resetAndClose,

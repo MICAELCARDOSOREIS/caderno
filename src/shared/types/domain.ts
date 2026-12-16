@@ -108,7 +108,16 @@ export interface ReviewCard {
   step: number;
 }
 
+export interface BoardDocument {
+  title: string;
+  pages: string[];
+  width: number;
+  x?: number;
+  y: number;
+}
+
 export interface LibraryItem {
+  boardDocument?: BoardDocument;
   block?: import("../lib/workspace-block").WorkspaceBlock;
   boardId?: string;
   layout?: import("../lib/studio").BoardLayout;
@@ -133,6 +142,8 @@ export interface LibraryItem {
   archived?: boolean;
   trashed?: boolean;
   accessed?: number;
+  editedAt?: number;
+  isBoard?: boolean;
   collection?: string;
   tags?: string[];
   reading?: typeof readingStates[number];
