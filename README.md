@@ -1,5 +1,11 @@
 # Caderno.
 
+![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-111111?style=flat-square)
+![Node.js 24](https://img.shields.io/badge/Node.js-24-111111?style=flat-square)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-111111?style=flat-square)
+![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-111111?style=flat-square)
+![Idioma pt-BR](https://img.shields.io/badge/idioma-pt--BR-111111?style=flat-square)
+
 Organizador pessoal calmo em preto e branco para seu foco, sua agenda, seus hábitos, seu diário e seus estudos — onde cada cor tem uma única responsabilidade.
 
 ## Sobre o Projeto
@@ -65,3 +71,16 @@ O `npm test` usa `--maxWorkers=2` por segurança de memória (11 GiB RAM). O `np
 - **Recuperação de conta:** gere e guarde o código de 160 bits em **Configurações → Recuperação da conta** (confirmando a senha atual). Um novo código substitui o anterior. Em **Entrar → Esqueci minha senha**, use e-mail, código e nova senha; o código é de uso único e revoga todas as sessões anteriores. Não há recuperação por e-mail sem código salvo.
 - **Foco resiliente:** o cronômetro registra o término pelo prazo final (`endsAt`), preservando minutos e progresso mesmo após recarregar a página, sem duplicação.
 - **Voz e IA:** no Chat, o ditado usa o reconhecimento do navegador (que pode processar áudio remotamente) — revise antes de enviar. O Diário pessoal nunca entra no contexto automático da IA.
+
+## Como Contribuir
+
+Contribuições são bem-vindas! Antes de abrir uma issue ou enviar um Pull Request:
+
+1. Leia o [Guia de Contribuição](CONTRIBUTING.md) para configurar o ambiente local, entender as regras de arquitetura (`npm run check:arch`), o sistema de design e o padrão de commits.
+2. Siga nosso [Código de Conduta](CODE_OF_CONDUCT.md).
+3. Para relatar vulnerabilidades de segurança, consulte a [Política de Segurança](SECURITY.md) (não abra issues públicas).
+4. Acompanhe a evolução do projeto no [Changelog](CHANGELOG.md).
+
+## Licença
+
+Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE) para mais detalhes.
